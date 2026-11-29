@@ -1,7 +1,7 @@
 {
   "name": "massive-engine",
-  "version": "2.0.0",
-  "description": "MASSIVE ENGINE 2.0 — 依存ライブラリなしの汎用 WebGL 2 3Dゲームエンジン（物理・地形・描画・環境・ゲームランタイム）",
+  "version": "3.0.0",
+  "description": "MASSIVE ENGINE 3.0 — 依存ライブラリなしの汎用 WebGL 2 3Dゲームエンジン（物理・地形・描画・環境・ゲームランタイム）",
   "type": "module",
   "main": "dist/massive-engine.esm.js",
   "module": "dist/massive-engine.esm.js",

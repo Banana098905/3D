@@ -26,10 +26,10 @@ export const EVENT_TRIGGER_ENTER = 'triggerenter', EVENT_TRIGGER_STAY = 'trigger
 const ALL = 0xffffffff;
 
 class PairRecord {
-  constructor() { this.key = 0; this.a = 0; this.b = 0; this.ha = 0; this.hb = 0; this.ua = null; this.ub = null; this.stamp = 0; this.isNew = false; this.trigger = false; this.contact = new Contact(); }
+  constructor() { this.key = 0; this.a = 0; this.b = 0; this.ha = 0; this.hb = 0; this.ua = null; this.ub = null; this.stamp = 0; this.isNew = false; this.trigger = false; this.triggerA = false; this.triggerB = false; this.contact = new Contact(); }
 }
 export class CollisionEvent {
-  constructor() { this.type = ''; this.a = 0; this.b = 0; this.trigger = false; this.nx = 0; this.ny = 0; this.nz = 0; this.depth = 0; this.px = 0; this.py = 0; this.pz = 0; this.toi = -1; this.userA = null; this.userB = null; }
+  constructor() { this.type = ''; this.a = 0; this.b = 0; this.trigger = false; this.triggerA = false; this.triggerB = false; this.nx = 0; this.ny = 0; this.nz = 0; this.depth = 0; this.px = 0; this.py = 0; this.pz = 0; this.toi = -1; this.userA = null; this.userB = null; }
 }
 
 const DEFAULTS = { broadphase: 'hash', cellSize: 0, maxSpan: 512, fatMargin: 0.15, emitStay: true, onEvent: null, ccdClamp: false, checkDuplicates: false, onWarning: null };
@@ -212,7 +212,7 @@ export class CollisionWorld {
   _getRec() { return this._pairPool.pop() || new PairRecord(); }
   _evt(type, rec) {
     let e = this._evPool[this.eventCount]; if (!e) e = this._evPool[this.eventCount] = new CollisionEvent(); this.events[this.eventCount++] = e;
-    const c = rec.contact; e.type = type; e.a = rec.ha; e.b = rec.hb; e.trigger = rec.trigger; e.nx = c.nx; e.ny = c.ny; e.nz = c.nz; e.depth = c.depth; e.px = c.px; e.py = c.py; e.pz = c.pz; e.toi = c.toi; e.userA = rec.ua; e.userB = rec.ub;
+    const c = rec.contact; e.type = type; e.a = rec.ha; e.b = rec.hb; e.trigger = rec.trigger; e.triggerA = rec.triggerA; e.triggerB = rec.triggerB; e.nx = c.nx; e.ny = c.ny; e.nz = c.nz; e.depth = c.depth; e.px = c.px; e.py = c.py; e.pz = c.pz; e.toi = c.toi; e.userA = rec.ua; e.userB = rec.ub;
     if (this.onEvent) this.onEvent(e); return e;
   }
   _filterOK(i, j) { return (this.layer[i] & this.mask[j]) !== 0 && (this.layer[j] & this.mask[i]) !== 0; }
@@ -222,7 +222,7 @@ export class CollisionWorld {
     if (rec && (rec.ha !== ha || rec.hb !== hb)) { this._endRecord(rec); rec = undefined; } // 添字が再利用された別の衝突体
     if (rec) { if (rec.stamp === this.stepId) return false; rec.contact.set(c); rec.stamp = this.stepId; rec.isNew = false; return true; }
     rec = this._getRec(); rec.key = key; rec.a = a; rec.b = b; rec.ha = ha; rec.hb = hb; rec.ua = this.userData[a]; rec.ub = this.userData[b]; rec.stamp = this.stepId; rec.isNew = true;
-    rec.trigger = !!((this.flags[a] | this.flags[b]) & F_TRIGGER); rec.contact.set(c); this.pairs.set(key, rec); this._newPairs.push(rec); return true;
+    rec.triggerA = !!(this.flags[a] & F_TRIGGER); rec.triggerB = !!(this.flags[b] & F_TRIGGER); rec.trigger = rec.triggerA || rec.triggerB; rec.contact.set(c); this.pairs.set(key, rec); this._newPairs.push(rec); return true;
   }
   _endRecord(rec) { this._ended.push(rec); this.pairs.delete(rec.key); } // 呼び出し側がすぐ新しい記録を同じキーで登録する
   /** ブロードフェーズからのコールバック: フィルタを通ったペアを候補バッファへ（ナローフェーズは後でまとめて実行して時間を分けて計測する）。 */

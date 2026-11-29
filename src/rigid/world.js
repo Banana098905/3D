@@ -43,7 +43,7 @@ export const RIGID_DEFAULTS = {
   frictionCombine: 'sqrt', restitutionCombine: 'max',
   broadphase: 'auto', cellSize: 0, bruteForceThreshold: 24, treeFatMargin: 0.1,
   interpolate: false, autoUnbindRemovedNodes: true,
-  onWarning: null, onContactBegin: null, onContactEnd: null
+  onWarning: null, onContactBegin: null, onContactStay: null, onContactEnd: null
 };
 
 /* ------------------------------------------------------------------ マニフォールド保管（SoA, 再利用） */
@@ -95,6 +95,7 @@ export class RigidBodyWorld {
     this.awake = new Int32Array(256); this.nAwake = 0; this.statList = new Int32Array(256); this.nStat = 0; this.planes = new Int32Array(16); this.nPlanes = 0;
     this._listsDirty = true; this.bp = null; this._bpKind = ''; this._cell = 0; this._cellN = 0;
     this.cur = new ManifoldSet(); this.prev = new ManifoldSet(); this.ptab = new PairTable();
+    this._sleepStay = [];
     this.pairBuf = new Int32Array(2048); this.nPairs = 0; this.constraints = [];
     this.corr = new Int32Array(256); this.nCorr = 0;
     this._onPair = (i, j) => { this._rawPairs++; if (this.nPairs * 2 + 2 > this.pairBuf.length) { const p = new Int32Array(this.pairBuf.length * 2); p.set(this.pairBuf); this.pairBuf = p; } this.pairBuf[this.nPairs * 2] = i; this.pairBuf[this.nPairs * 2 + 1] = j; this.nPairs++; };
@@ -219,7 +220,7 @@ export class RigidBodyWorld {
     this.alloc.clear(); this.count = 0; this.constraints.length = 0; this.cur.n = 0; this.prev.n = 0; this.timestep.reset(); this.alpha = 0;
     this.bp = null; this._bpKind = ''; this._cell = 0; this._listsDirty = true; this.nAwake = 0; this.nStat = 0; this.nPlanes = 0; return this;
   }
-  dispose() { if (this.disposed) return; this.clear(); this.disposed = true; this.options.onContactBegin = null; this.options.onContactEnd = null; }
+  dispose() { if (this.disposed) return; this.clear(); this.disposed = true; this.options.onContactBegin = null; this.options.onContactStay = null; this.options.onContactEnd = null; }
 
   /* ================================================================== 状態の取得・設定（無効ハンドルは安全に false / null） */
   getPosition(h, out = [0, 0, 0]) { const i = this._idx(h); if (i < 0) return null; out[0] = this.pos[i * 3]; out[1] = this.pos[i * 3 + 1]; out[2] = this.pos[i * 3 + 2]; return out; }
@@ -529,7 +530,7 @@ export class RigidBodyWorld {
   /* ================================================================== ナローフェーズ（マニフォールド生成・前フレームとの対応付け） */
   _narrowphase(dt) {
     const o = this.options, margin = o.contactMargin, cur = this.prev, prev = this.cur; // swap: 直前の cur が prev になる
-    this.cur = cur; this.prev = prev; cur.n = 0; prev.matched.fill(0, 0, prev.n);
+    this.cur = cur; this.prev = prev; cur.n = 0; this._sleepStay.length = 0; prev.matched.fill(0, 0, prev.n);
     const pt = this.ptab; pt.reset(prev.n); for (let m = 0; m < prev.n; m++) pt.put(prev.a[m], prev.b[m], m);
     this._begin.length = 0; this._ended.length = 0; this._unsupported = 0;
     const pb = this.pairBuf, np = this.nPairs;
@@ -544,6 +545,14 @@ export class RigidBodyWorld {
           if (nx * cx + ny * cy + nz * cz - off > Math.abs(nx) * ex + Math.abs(ny) * ey + Math.abs(nz) * ez) continue;
           this._rawPairs++; this._pair(i, pl, margin);
         }
+      }
+    }
+    // Sleeping contacts are intentionally omitted from the solver's current manifolds.
+    // Preserve their last confirmed pair solely for Stay delivery until either body wakes.
+    for (let m = 0; m < prev.n; m++) if (!prev.matched[m]) {
+      const a = prev.a[m], b = prev.b[m];
+      if (this.live[a] && this.live[b] && this.gen[a] === prev.ga[m] && this.gen[b] === prev.gb[m] && (this.sleepState[a] || this.sleepState[b])) {
+        prev.matched[m] = 1; this._sleepStay.push(this._handleOf(a), this._handleOf(b), prev.fl[m] & MF_SENSOR);
       }
     }
     // 終了イベント
@@ -578,7 +587,7 @@ export class RigidBodyWorld {
     const cnt = out.count; cur.cnt[m] = cnt;
     // 前ステップとの対応付け
     const pm = this.ptab.get(lo, hi), prev = this.prev; let ok = pm >= 0 && prev.ga[pm] === this.gen[lo] && prev.gb[pm] === this.gen[hi];
-    if (ok) prev.matched[pm] = 1; else if (!sens || true) this._begin.push(lo, hi, sens ? 1 : 0);
+    if (ok) { prev.matched[pm] = 1; cur.matched[m] = 1; } else this._begin.push(lo, hi, sens ? 1 : 0);
     const R = this.rotm, ra = lo * 9, P = this.pos, warm = o.warmStarting && ok && !sens;
     for (let p = 0; p < cnt; p++) {
       const k = m * 4 + p, x = out.p[p * 3], y = out.p[p * 3 + 1], z = out.p[p * 3 + 2];
@@ -799,6 +808,8 @@ export class RigidBodyWorld {
     const o = this.options;
     if (o.onContactBegin && this._begin.length) for (let k = 0; k < this._begin.length; k += 3) { const a = this._begin[k], b = this._begin[k + 1]; if (this.live[a] && this.live[b]) o.onContactBegin(this._handleOf(a), this._handleOf(b), this._begin[k + 2] === 1); }
     if (o.onContactEnd && this._ended.length) for (let k = 0; k < this._ended.length; k += 3) { const a = this._ended[k], b = this._ended[k + 1]; if (this.live[a] && this.live[b]) o.onContactEnd(this._handleOf(a), this._handleOf(b), this._ended[k + 2] === 1); }
+    if (o.onContactStay) { const cs = this.cur; for (let m = 0; m < cs.n; m++) if (cs.matched[m]) { const a = cs.a[m], b = cs.b[m]; if (this.live[a] && this.live[b]) o.onContactStay(this._handleOf(a), this._handleOf(b), (cs.fl[m] & MF_SENSOR) !== 0); } }
+    if (o.onContactStay) for (let k = 0; k < this._sleepStay.length; k += 3) if (this.isValid(this._sleepStay[k]) && this.isValid(this._sleepStay[k + 1])) o.onContactStay(this._sleepStay[k], this._sleepStay[k + 1], this._sleepStay[k + 2] !== 0);
   }
 
   /* ================================================================== クエリ */

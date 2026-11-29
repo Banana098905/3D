@@ -9,7 +9,7 @@
 - `FogSystem` applies camera-distance and height-dependent fog to regular mesh shading. Local and volumetric fog are not implemented.
 - `createDecal()` clips a static mesh snapshot into a planar patch; it does not update when the target deforms or moves. `createText3D()` is updateable multiline canvas text on a plane, not extruded glyph geometry.
 - Fixed, Spring, Slider, Cone, and axis-bounded Generic 6-DOF constraints are available experimentally. They use the existing iterative solver and have not been characterized as a production-grade constraint solver.
-- `saveGame()` stores scene JSON, clock state, named GameObject transforms/tags/layers/enabled flags, rigid-body pose/velocities/sleep state, environment serialization, and terrain edit journals. Restore matches GameObjects by name and does not recreate missing object/body definitions, arbitrary script/behavior state, or scene transitions. External assets that cannot be embedded remain unresolved.
+- `saveGame()` stores scene JSON, clock state, named GameObject transforms/tags/layers/enabled flags, rigid-body pose/velocities/sleep state, environment serialization, and terrain edit journals. `GameSaveStore` writes versioned JSON slots to an injected synchronous Storage-compatible adapter; storage quota and permissions remain the host application's responsibility. Restore matches GameObjects by name and does not recreate missing object/body definitions, arbitrary script/behavior state, or scene transitions. External assets that cannot be embedded remain unresolved.
 
 ## 対応ブラウザ
 - **必須**: WebGL 2（`canvas.getContext('webgl2')`）。`isSupported()` で判定できます。
@@ -67,10 +67,10 @@
 - GPU 時間は測っていない（剛体は CPU のみ）。
 
 ## 1.3 追加分の制限（Game Runtime Core）
-- シーン切替は「旧シーンを解放してから読み込む」方式のみ。旧シーンを動かしたまま裏で読み込むプリロード、レベルストリーミング、加算的シーン（複数同時）は未実装。
-- ECS の親子はライフサイクル・有効/無効・検索のためで、ワールド変換は合成しない（見た目の親子は Node のシーングラフを使う）。
+- `onPreload(ctx)` によるデータ/アセット先読みは実装済み。シーンオブジェクトを裏で作る完全なプリロード、レベルストリーミング、加算的シーン（複数同時実行）は未実装。通常の `load()` は切替前に旧シーンを解放する。
+- ECS の親子ワールド行列は `World.getWorldMatrix()` で取得できる。任意のNode同期には `GameObjects.enableNodeHierarchySync()` を使う。同期対象はNode付きの非剛体親子のみで、Nodeのない中間Entityや剛体を通した階層変換、物理位置のローカル化は行わない。解除時はNodeのローカルTRSを保つため、ワールド位置が変わることがある。
 - タグは 32 種まで、レイヤーは 32 まで。
-- トリガーに「滞在中」イベントはない（Enter/Exit のみ）。
+- トリガー/接触のStayイベントを固定ステップごとに配送する。Sleeping中の通常剛体は最後に確認した接触ペアを使ってStayを続けるため、ナローフェーズで接触形状は再計算しない。Sleeping中に静的コライダー等を外部から動かした場合は、対象剛体を `wakeUp()` して再判定させる。センサーはスリープしない。
 - `overlapAABB` / `overlapSphere` は剛体の AABB に基づく近似。厳密な形状判定ではない。
 - 剛体付きエンティティのスケールは生成時に 1 回だけ Node へ反映（実行中のスケール変更は反映しない）。
 - シーン解放は Node の GPU バッファを解放するため、ジオメトリを共有しているとシーン切替後の次の描画で再アップロードされる。

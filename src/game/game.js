@@ -108,6 +108,7 @@ export class Game extends Emitter {
     const o = Object.assign({ interpolate: true, onWarning: m => this.emit('warning', { message: m }) }, options);
     o.fixedTimeStep = this._fixedDt; delete o.maxFrameDt; // Game のループが時間管理を持つ
     o.onContactBegin = (a, b, s) => { this.objects._onContact(1, a, b, s); if (options.onContactBegin) options.onContactBegin(a, b, s); };
+    o.onContactStay = (a, b, s) => { this.objects._onContact(3, a, b, s); if (options.onContactStay) options.onContactStay(a, b, s); };
     o.onContactEnd = (a, b, s) => { this.objects._onContact(2, a, b, s); if (options.onContactEnd) options.onContactEnd(a, b, s); };
     this.rigid = new RigidBodyWorld(o); return this.rigid;
   }
@@ -158,7 +159,7 @@ export class Game extends Emitter {
     const p = this._profiler, w = this.world;
     this._run(this._hooks.fixed, fdt); this.scenes._fixed(fdt); w.runPhase('fixed', fdt);
     if (this.rigid) { if (p) p.begin('physics'); this.rigid.step(fdt); if (p) p.end('physics'); }
-    if (this.collision) this.collision.step();
+    if (this.collision) { this.collision.step(); this.objects.dispatchCollisionWorldEvents(this.collision); }
     this.objects.dispatchContacts(); w.flush(); this.objects.pullPhysics();
     if (this.input) this.input.afterFixedStep();
   }

@@ -24,8 +24,10 @@
  */
 import { HandleAllocator, HANDLE_INDEX_LIMIT } from '../handles.js';
 import { MassiveEngineError, Pool } from '../util.js';
+import { mat4 } from '../math.js';
 
 const TYPES = { f64: Float64Array, f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array, u16: Uint16Array, i8: Int8Array, u8: Uint8Array };
+const TRS_FIELDS = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'sx', 'sy', 'sz'];
 const OP_DESTROY = 1, OP_REMOVE = 2, OP_ENABLE = 3, OP_DISABLE = 4;
 export const PHASES = ['fixed', 'update', 'late'];
 
@@ -87,6 +89,8 @@ export class World {
     this.systems = { fixed: [], update: [], late: [] }; this.tags = new Map(); this.tagOf = []; this.layerNames = ['default']; this.layerSets = [];
     this.nameIndex = new Map(); this.prefabs = new Map(); this.pools = []; this.onError = o.onError || null;
     this.defaultOwner = 0; this.count = 0; this._iter = 0; this._ops = new Float64Array(256); this._nOps = 0; this._stack = new Int32Array(64);
+    this._transformChain = []; this._transformLocal = mat4.create(); this._transformA = mat4.create(); this._transformB = mat4.create();
+    this._transformPosition = new Float64Array(3); this._transformRotation = new Float64Array(4); this._transformScale = new Float64Array(3);
     this._destroyHooks = []; this._createHooks = []; this.stats = { created: 0, destroyed: 0, systemMs: 0 };
     this._grow(Math.max(16, o.capacity || 1024));
   }
@@ -261,6 +265,35 @@ export class World {
   getParent(h) { const i = this.indexOf(h); return i < 0 || this.parent[i] < 0 ? 0 : this.alloc.handleAt(this.parent[i]); }
   /** 直接の子のハンドルを out へ詰めて返す（out は length を 0 に戻して再利用される）。 */
   getChildren(h, out = []) { out.length = 0; const i = this.indexOf(h); if (i < 0) return out; for (let c = this.firstChild[i]; c >= 0; c = this.nextSib[c]) out.push(this.alloc.handleAt(c)); return out; }
+
+  /**
+   * 指定エンティティのローカル Transform と ECS の親階層を合成したワールド行列を out へ書く。
+   * Transform は {x,y,z,qx,qy,qz,qw,sx,sy,sz} の SoA コンポーネント。親に同コンポーネントが
+   * 無い場合、その親は単位変換として扱う。無効なエンティティまたは対象 Transform が無ければ null。
+   * out は 16 要素以上の Float32Array / Float64Array 等を渡せる。既定では毎回 Float64Array を作る。
+   */
+  getWorldMatrix(h, transform = 'Transform', out = new Float64Array(16)) {
+    const i = this.indexOf(h); if (i < 0) return null;
+    const c = this.component(transform);
+    if (c.storage !== 'soa') throw new TypeError('getWorldMatrix: TRS フィールドを持つ SoA コンポーネントが必要です。');
+    for (let f = 0; f < TRS_FIELDS.length; f++) if (!c.data[TRS_FIELDS[f]]) throw new TypeError('getWorldMatrix: TRS フィールド x,y,z,qx,qy,qz,qw,sx,sy,sz を持つ SoA コンポーネントが必要です。');
+    if (!out || out.length < 16) throw new RangeError('getWorldMatrix: out は 16 要素以上必要です。');
+    if (!this.hasIndex(i, c)) return null;
+    const chain = this._transformChain; chain.length = 0;
+    for (let n = i; n >= 0; n = this.parent[n]) chain.push(n);
+    let acc = this._transformA, next = this._transformB, first = true;
+    for (let k = chain.length - 1; k >= 0; k--) {
+      const n = chain[k]; if (!this.alive[n] || !this.hasIndex(n, c)) continue;
+      const d = c.data, p = this._transformPosition, q = this._transformRotation, s = this._transformScale;
+      p[0] = d.x[n]; p[1] = d.y[n]; p[2] = d.z[n]; q[0] = d.qx[n]; q[1] = d.qy[n]; q[2] = d.qz[n]; q[3] = d.qw[n]; s[0] = d.sx[n]; s[1] = d.sy[n]; s[2] = d.sz[n];
+      mat4.compose(this._transformLocal, p, q, s);
+      if (first) { mat4.copy(acc, this._transformLocal); first = false; }
+      else { mat4.multiply(next, acc, this._transformLocal); const swap = acc; acc = next; next = swap; }
+    }
+    if (first) return null;
+    for (let k = 0; k < 16; k++) out[k] = acc[k];
+    return out;
+  }
 
   /* ---------------- タグ・レイヤー・検索 ---------------- */
   tagSet(bit) { let s = this._tagSets && this._tagSets[bit]; if (!s) { this._tagSets = this._tagSets || []; s = this._tagSets[bit] = new SparseSet(64); } return s; }

@@ -1,5 +1,16 @@
 # 変更履歴
 
+## 3.0.0 — ECS ワールド変換 APIとシーン先読み（ソース版）
+- 追加: `World.getWorldMatrix(entity, transformComponent, out)` で ECS 親階層の TRS 変換を合成。親に Transform がない場合は単位変換として扱い、既存のローカル Transform データと親子APIは変更しない。
+- 互換性: 既存APIは維持。生成済みの `dist/` とルートバンドルは更新していないため、バンドル版は1.5.0、ソース版は3.0.0。
+- 制限: ECS行列は問い合わせ時に計算する。Node連携は任意で、Node付き非剛体親子だけを同期する。物理座標をローカル化する用途には使わない。
+- 確認: テストコードを追加したが、テスト・ビルド・実行・ブラウザ確認は行っていない。
+- 追加: `SceneManager.preload()` / `unpreload()` / `clearPreloads()` と制限付き `ScenePreloadContext`。`onPreload` でデータ/アセットを準備し、同じJSON paramsの `load()` へ結果とアセット参照を引き継ぐ。シーンオブジェクト生成や同時実行は対象外。
+- 追加: `GameObjects.enableNodeHierarchySync()` による任意のECS→Node親子同期。Nodeを持つ非剛体の直接の親子を late-update で接続し、解除時はブリッジが作った接続のみシーン直下へ戻す。
+- 追加: 剛体物理と `CollisionWorld` の `onTriggerStay` / `onCollisionStay` および Game イベント配送。Stayは固定ステップ後に配信し、CollisionWorldでは `userData` をGameObjectハンドルに対応させる。
+- 改善: Sleeping中の通常剛体も直近の有効接触ペアを使って `onContactStay` を継続配送する。形状の再判定が必要な場合は `wakeUp(handle)` を呼ぶ。
+- 修正: `CollisionWorld` のイベントにペアごとの `triggerA` / `triggerB` を含め、Collider削除時のExitでもTrigger側を特定可能にする。
+
 ## 2.0.0 — 汎用エンジン拡張（ソース版）
 - 追加: 実験的な `HingeConstraint`（ローカルアンカー/軸、角度制限、トルク制限モーター）。メインモジュールからも公開。
 - 追加: `PostProcessPipeline` と WebGL2 の画面合成パス。Posterization / ordered dithering / outline / pixelation の切替、調整可能な解像度スケールを提供。
@@ -20,6 +31,8 @@
 - 追加: `SkeletalAnimator` の `clip.events` と `onEvent` コールバックでタイムラインイベントを通知。
 - 修正: Day/Night のライト方向を正規化し、昼夜の即時設定が更新間隔設定時も直ちに反映されるよう変更。
 - 改善: Save/Load が0のゲーム速度を維持し、既存エンティティのレイヤーとタグ集合を正確に復元。
+- 追加: `validateGameSave()` / `parseGameSave()` / `stringifyGameSave()` を公開し、復元前の構造・数値検証と外部ストレージ用JSON変換を追加。固定シミュレーション時計の復元先も修正。
+- 追加: `GameSaveStore` が名前空間付きセーブスロットの保存・読込・列挙・削除を提供。Storage互換オブジェクトを注入する方式で、保存先の選択は呼び出し側に委ねる。
 - 改善: `SkySystem.serialize()` / `restore()` で色、時刻、星の構成も保存/復元可能に。
 - 追加: `examples/hinge-tree-demo.html`、`examples/postprocess-demo.html`、`examples/terrain-edit-demo.html`、`examples/environment-demo.html`。
 

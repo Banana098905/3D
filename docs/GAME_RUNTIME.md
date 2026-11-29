@@ -119,7 +119,15 @@ w.addSystem({ name: 'move', phase: 'update', order: 0, query: [Pos], update(dt, 
 - **クエリ**: `w.query([A, B])` または `w.query({ all: [A], none: [C] })`。コンポーネントの追加・削除・有効/無効で**増分更新**されるので、毎フレームの走査は該当エンティティだけです。同じ条件は同じ Query を返します（キャッシュ）。**ホットパスで毎フレーム `query()` を呼ばず**、事前に変数へ取っておいてください（呼ぶたびに条件文字列を作ります）。
 - **構造変更は保留**: システム実行中の `destroy` / `remove` / `setEnabled` はそのシステムの終了後にまとめて適用されます。ループ中に配列が壊れず、同じエンティティを 2 回処理することもありません。`isAlive` は破棄予約済みを false として返します。
 - **有効/無効**: `setEnabled(h, false)` でクエリから外れ、更新されなくなります。親が無効なら子も実効的に無効（`isActive`）。子の自己無効は親の再有効化では復活しません。
-- **親子**: `create({ parent })` / `setParent` / `getChildren` / `getParent`。親を `destroy` すると子孫も破棄されます（深い階層でもスタックを溢れさせません）。**親子はライフサイクル・有効/無効のための関係で、ワールド変換の合成は行いません**（見た目の親子は `Node` のシーングラフを使ってください）。
+- **親子**: `create({ parent })` / `setParent` / `getChildren` / `getParent`。親を `destroy` すると子孫も破棄されます（深い階層でもスタックを溢れさせません）。`world.getWorldMatrix(h, game.C.Transform, out)` は親から子までのTRSを合成した行列を返します。親がTransformを持たない場合は単位変換です。この問い合わせAPIはNodeや物理状態へ自動同期しません。見た目の階層には引き続き `Node` のシーングラフを使ってください。
+
+  `game.objects.enableNodeHierarchySync()` を有効にすると、late-updateでECS親子をNode親子へ同期できます。親・子の両方にNodeがあり、両方が非剛体の場合に接続します。返された関数、または `disableNodeHierarchySync()` で解除できます。解除時は子Nodeをシーン直下へ移し、ローカルTRSを保ちます（そのためワールド位置が変わる場合があります）。Nodeの親がない中間ECSエンティティや剛体をまたいだ変換は合成しません。
+
+  ```js
+  const worldMatrix = new Float64Array(16); // 毎回使い回せる出力領域
+  game.world.getWorldMatrix(child, game.C.Transform, worldMatrix); // 列優先 4×4
+  const worldX = worldMatrix[12], worldY = worldMatrix[13], worldZ = worldMatrix[14];
+  ```
 - **検索**: `findByTag(tag, out)`（タグは 32 種まで）、`findByLayer(layer, out)`（レイヤー 0〜31、`defineLayers([...])` で名前付け）、`findByName` / `findAllByName`。`out` 配列を渡すと毎回の確保がありません。
 - **プレハブとプール**:
   ```js
@@ -184,6 +192,18 @@ game.state.set('score', 10);                                                 // 
 
 **解放の保証**: ctx 経由で作ったもの、およびシーン有効中に生成されたエンティティは、離れるときにすべて解放されます。
 
+次のシーンのデータやアセットは、`onPreload` で現在のシーンを動かしたまま準備できます。準備中にシーンオブジェクトは生成されません。
+
+```js
+game.scenes.register('level', {
+  async onPreload(ctx) { return { map: await ctx.loadJSON(ctx.params.url) }; },
+  onLoad(ctx, prepared) { this.map = prepared.map; },
+  onEnter(ctx) { /* 実際の切替時にオブジェクトを作成 */ }
+});
+await game.scenes.preload('level', { url: 'maps/2.json' }); // 現在シーンは維持
+await game.scenes.load('level', { url: 'maps/2.json' });    // 準備結果を onLoad へ渡す
+```
+
 | 対象 | 解放のされ方 |
 |---|---|
 | `ctx.spawn / character / npc / item / trigger / effect / prop`、シーン有効中の `game.objects.create` | エンティティ破棄 → 剛体削除 → Node をシーングラフから外し**GPU バッファ（ジオメトリ・テクスチャ）解放** |
@@ -195,10 +215,22 @@ game.state.set('score', 10);                                                 // 
 | `persistent: true`（`ctx.spawn`）/ owner 0 のエンティティ | **残る**（プレイヤー・UI 用など） |
 
 - **共有ジオメトリの扱い**: シーン解放では Node の GPU バッファを解放します（共有しているジオメトリも一度解放され、次に使うとき自動で再アップロードされます）。ゲーム中の通常の `destroy`（敵が死ぬなど）は、他のエンティティが共有しているジオメトリを守るため GPU を解放しません。
-- **読み込みの方式**: 「旧シーンを先に完全解放 → 新シーンを読み込み」です（メモリの少ない端末向け）。読み込み中は「シーンなし」で、描画とフックは動き続けます。読み込み中に別の `load()` が呼ばれると古い方は取り消され（`false` を返す）、途中まで作ったものも解放されます。**旧シーンを動かしたまま裏で読み込む（プリロード）方式は未実装です。**
+- **切替方式**: 通常の `load()` は「旧シーンを解放してから新シーンを読み込む」方式です。3.0では別途 `onPreload` によるデータ・アセットの先読みができますが、プリロード中のシーンオブジェクト生成や複数シーン同時実行には対応しません。
+- `onPreload(ctx)` は制限付き `ScenePreloadContext` を受け取り、JSON化可能な `params` を使います。`loadTexture` / `loadOBJ` の参照は対応する `load()` に移り、`unpreload` / `clearPreloads` で取り消すと解放されます。`onPreload` がないシーンはプリロードできません。
 - `load()` は最初にマイクロタスク境界を挟むので、Update の途中から呼んでも、そのフレームの処理が終わってから切り替わります。
 - 進捗: `ctx.setProgress(p)` と `game.scenes.on('progress', e => ...)`、`'loading'` / `'enter'` / `'exit'` / `'loadError'` イベント。
-- `game.state`: `get / set / patch / delete / snapshot() / restore(json) / reset()` と `'change'` イベント。セーブデータ（JSON）に使えます。永続化（localStorage 等への保存）自体は含みません。
+- `game.state`: `get / set / patch / delete / snapshot() / restore(json) / reset()` と `'change'` イベント。状態は自動ではセーブに含まれませんが、保存コンテナへ独自フィールドとして加えて一緒に保存できます。
+
+```js
+const saves = new GameSaveStore(localStorage, { prefix: 'my-game:' });
+const data = saveGame(game); data.userState = game.state.snapshot();
+saves.save('slot-1', data);
+
+const loaded = saves.load('slot-1');
+if (loaded) { loadGameSave(loaded, { game }); game.state.restore(loaded.userState); }
+```
+
+`GameSaveStore` は `save` / `load` / `has` / `list` / `delete` / `clear` を提供します。保存領域の権限や容量の管理はホスト側の責任です。
 
 解放の確認には `game.getResourceStats()`（エンティティ・剛体・Node・システム・GPU ジオメトリ/テクスチャ/バイト数）を使います。`examples/game-scene-demo.html` の「20 回切替」で、全項目が一致することを確認できます。
 
@@ -211,7 +243,7 @@ const O = game.objects;
 const hero = O.character({ name: 'hero', tags: ['player'], layer: 'player', position: [0, 2, 0], node: heroMesh });
 const npc  = O.npc({ position: [3, 1, 0], node: npcMesh, interact: { radius: 2.5, prompt: '話す', cooldown: 0.5, onInteract(self, actor) { ... } } });
 const coin = O.item({ position: [5, 1, 0], node: coinMesh, behavior: { onTriggerEnter(self, other) { if (other === hero) O.destroy(self); } } });
-const zone = O.trigger({ position: [0, 1, -10], halfExtents: [3, 2, 1], behavior: { onTriggerEnter(self, other) {}, onTriggerExit(self, other) {} } });
+const zone = O.trigger({ position: [0, 1, -10], halfExtents: [3, 2, 1], behavior: { onTriggerEnter(self, other) {}, onTriggerStay(self, other) {}, onTriggerExit(self, other) {} } });
 const fx   = O.effect({ position: [1, 1, 1], node: sparkMesh, lifetime: 0.6 });           // 0.6 秒で自動 despawn（プール由来ならプールへ返却）
 const box  = O.prop({ position: [0, 5, 0], node: boxMesh, body: { shape: 'box', halfExtents: [0.5, 0.5, 0.5], mass: 2 } });
 
@@ -227,13 +259,14 @@ O.find({ kind: 'npc' });  O.find({ tag: 'enemy' });  O.find({ name: 'hero' });
 - **既定の剛体**: `character` / `npc` = カプセル（回転しない・スリープしない・質量 70）、`item` = 静的センサー球、`trigger` = 静的センサー箱。`body` で上書き、`body: null` で剛体なし。
 - **剛体との連携**:
   - 剛体の `userData` にエンティティのハンドルが入り、接触イベントの相手を引けます。
-  - 接触・トリガーのコールバック（`Behavior.onCollisionBegin/End`、`onTriggerEnter/Exit`）は、**物理ステップが終わった後**にまとめて配信されます。コールバック内で `destroy` / 生成をしても物理の走査を壊しません。`game.on('collisionBegin' | 'collisionEnd' | 'triggerEnter' | 'triggerExit' | 'interact', fn)` でも受け取れます。
+  - 接触・トリガーのコールバック（`Behavior.onCollisionBegin/Stay/End`、`onTriggerEnter/Stay/Exit`）は、**物理ステップが終わった後**に配信されます。Stayは継続接触中の固定ステップごとに届きます。コールバック内で `destroy` / 生成をしても物理の走査を壊しません。`game.on('collisionBegin' | 'collisionStay' | 'collisionEnd' | 'triggerEnter' | 'triggerStay' | 'triggerExit' | 'interact', fn)` でも受け取れます。
+  - `CollisionWorld` を併用する場合、Collider の `userData` にGameObjectハンドルを設定すると、その接触イベントも上記Behavior/Gameイベントへ配送されます。`emitStay: false` ではCollisionWorld由来のStayを抑制できます。
   - 固定ステップごとに、動いている剛体の位置・姿勢が `Transform` へ書き戻されます（静的・スリープ中はスキップ）。描画用の `Node` は `RigidBodyWorld` の補間つき同期で追従します。
   - 剛体なしのエンティティは `Transform` が持ち主で、LateUpdate で `Node` へ反映されます（位置・回転・スケール）。**剛体ありの場合、スケールは生成時に Node へ一度だけ反映**されます。
   - エンティティを `destroy` すると、剛体と Node も一緒に取り除かれます。
 - **レイヤーと衝突**: `layers: ['default', 'player', 'enemy', ...]` を Game に渡すと、レイヤー番号が剛体の `group`（ビット）になります。`collidesWith: ['world', 'enemy']` で `mask` を指定できます。
 - **レイキャスト**は最も近い剛体の持ち主を返します（`ignore` を渡すと貫通して次を探す、`tag` で絞り込み）。範囲検索は **AABB ベース**（`overlapSphere` も各剛体の AABB への最近点距離による近似）で、厳密な形状判定ではありません。
-- **トリガーの「滞在中」イベントはありません**（入る・出るのみ）。滞在判定は Enter/Exit で自前の集合を持ってください。
+- **スリープ中の通常剛体**も最後に確認した接触ペアを使って `collisionStay` を通知します。接触形状は再計算されないため、Sleeping中に静的コライダー等を動かした場合は対象剛体を `game.rigid.wakeUp(handle)` で起こし、再判定させてください。センサーはスリープしないため、トリガー滞在イベントは固定ステップごとに届きます。
 
 ---
 
@@ -267,4 +300,4 @@ game.getResourceStats();                  // シーン解放確認用の残存�
 
 ## 9. 制限（正直な一覧）
 
-[LIMITATIONS.md](LIMITATIONS.md) の「1.3 追加分」を参照してください。主なもの: プリロード方式のシーン切替・レベルストリーミングは未実装／ECS の親子はワールド変換を合成しない／トリガーに滞在イベントなし／範囲検索は AABB ベース／ゲームパッド・タッチは実機未確認／仮想スティック・UI・セーブ永続化・オーディオ連携・ネットワークは含まない。
+[LIMITATIONS.md](LIMITATIONS.md) の「1.3 追加分」を参照してください。主なもの: シーンオブジェクトの完全な裏生成・レベルストリーミングは未実装／Node階層同期はNode付きの非剛体親子に限定／Sleep中のStayは最終確認接触を再利用するため、形状の再計算には `wakeUp()` が必要／範囲検索は AABB ベース／ゲームパッド・タッチは実機未確認／仮想スティック・UI・任意のbehavior状態自動保存・オーディオ連携・ネットワークは含まない。

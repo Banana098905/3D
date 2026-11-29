@@ -22,7 +22,7 @@ import { DebugDraw } from './debug.js';
 import { RigidBodyWorld } from './rigid/world.js';
 import { PostProcessPipeline } from './postprocessing.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '3.0.0';
 const LIVE = new WeakMap(); // canvas -> 使用中のエンジン（同一キャンバスの二重利用を防ぐ）
 const EASE = { linear: t => t, easeIn: t => t * t, easeOut: t => 1 - (1 - t) * (1 - t), easeInOut: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 };
 

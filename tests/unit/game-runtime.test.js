@@ -27,6 +27,34 @@ function mkTarget() {
 const FRAME = 1000 / 60;
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} 期待 ${b} ± ${tol}, 実際 ${a}`);
 
+test('ECS: 親子 Transform を合成してワールド行列を取得し、親のスケールと位置を反映する', () => {
+  const world = new World({ capacity: 8 });
+  const transform = world.defineComponent('Transform', { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, sx: 1, sy: 1, sz: 1 });
+  const parent = world.create({ components: { Transform: { x: 10, sx: 2, sy: 2, sz: 2 } } });
+  const child = world.create({ parent, components: { Transform: { x: 2 } } });
+  const matrix = world.getWorldMatrix(child, transform, new Float64Array(16));
+  assert.equal(matrix[12], 14);
+  assert.equal(matrix[0], 2);
+  assert.equal(world.getWorldMatrix(999999, transform), null);
+  world.destroy(parent);
+  assert.equal(world.getWorldMatrix(child, transform), null, '親破棄に伴い子も破棄される');
+});
+test('GameObjects: 有効化した階層ブリッジがNodeを親子化し、停止時にシーン直下へ戻す', () => {
+  const { game } = mkGame({ physics: false, input: false });
+  const parentNode = new Group('parent'), childNode = new Node('child');
+  const parent = game.objects.prop({ node: parentNode, position: [5, 0, 0] });
+  const child = game.objects.prop({ node: childNode, position: [2, 0, 0], parent });
+  game.objects.enableNodeHierarchySync();
+  game.world.runPhase('late', 0);
+  parentNode.updateWorldMatrix(); childNode.updateWorldMatrix();
+  assert.equal(childNode.parent, parentNode);
+  assert.equal(childNode.worldMatrix[12], 7);
+  game.objects.disableNodeHierarchySync();
+  assert.equal(childNode.parent, game.sceneGraph);
+  assert.equal(game.world.getParent(child), parent, 'Node連携の解除ではECS親子関係を変更しない');
+  game.dispose();
+});
+
 /* ============================================================ 1. 開始・停止・再開 */
 test('ゲーム: start / stop / start で再開し、停止中はフレームが進まない', () => {
   const { game, clock } = mkGame(); let upd = 0; game.onUpdate(() => upd++);
@@ -311,15 +339,28 @@ test('物理連携: 剛体つきエンティティを destroy すると剛体と
   game.start(); clock.run(5, FRAME); game.objects.destroy(e); assert.equal(game.rigid.bodyCount, 0); assert.equal(node.parent, null); assert.equal(game.sceneGraph.children.length, 0); game.dispose();
 });
 test('物理連携: トリガーの入る/出る・衝突の開始/終了が Behavior とイベントへ届く', () => {
-  const { game, clock } = mkGame({ layers: ['default', 'player', 'world'] }); ground(game); const log = [];
-  const zone = game.objects.trigger({ name: 'zone', position: [0, 1, 0], halfExtents: [1, 1, 1], behavior: { onTriggerEnter(self, other) { log.push('enter:' + game.world.getName(other)); }, onTriggerExit(self, other) { log.push('exit:' + game.world.getName(other)); } } });
+  const { game, clock } = mkGame({ layers: ['default', 'player', 'world'] }); ground(game); const log = []; let stays = 0;
+  const zone = game.objects.trigger({ name: 'zone', position: [0, 1, 0], halfExtents: [1, 1, 1], behavior: { onTriggerEnter(self, other) { log.push('enter:' + game.world.getName(other)); }, onTriggerStay(self, other) { if (game.world.getName(other) === 'hero') stays++; }, onTriggerExit(self, other) { log.push('exit:' + game.world.getName(other)); } } });
   const hero = game.objects.character({ name: 'hero', position: [-3, 1, 0], layer: 'player', behavior: { onCollisionBegin(self, other) { log.push('hit:' + (game.world.getName(other) || 'ground?')); } } });
-  const evs = []; game.on('triggerEnter', e => evs.push(['enter', e.trigger === zone, e.other === hero])); game.on('triggerExit', e => evs.push(['exit', e.trigger === zone]));
+  const evs = []; game.on('triggerEnter', e => evs.push(['enter', e.trigger === zone, e.other === hero])); game.on('triggerStay', e => { if (e.trigger === zone && e.other === hero) stays++; }); game.on('triggerExit', e => evs.push(['exit', e.trigger === zone]));
   game.start(); clock.run(30, FRAME); assert.ok(!log.includes('enter:hero'), '離れている間は入らない');
   game.objects.setVelocity(hero, 4, 0, 0); for (let i = 0; i < 60 && !log.includes('enter:hero'); i++) { game.objects.setVelocity(hero, 4, 0, 0); clock.step(FRAME); }
   assert.ok(log.includes('enter:hero'), '入った: ' + log.join()); for (let i = 0; i < 120 && !log.includes('exit:hero'); i++) { game.objects.setVelocity(hero, 4, 0, 0); clock.step(FRAME); }
-  assert.ok(log.includes('exit:hero'), '出た: ' + log.join()); assert.deepEqual(evs[0], ['enter', true, true]); assert.equal(evs[1][0], 'exit');
+  assert.ok(log.includes('exit:hero'), '出た: ' + log.join()); assert.ok(stays > 0, '滞在中イベントが Behavior と Game イベントへ届く'); assert.deepEqual(evs[0], ['enter', true, true]); assert.equal(evs[1][0], 'exit');
   assert.ok(log.some(s => s.startsWith('hit:')), '床との衝突開始が届く'); game.dispose();
+});
+test('CollisionWorld: GameObjects が triggerEnter / triggerStay / triggerExit を配送する', () => {
+  const { game } = mkGame({ collision: true }); const log = [], evs = [];
+  const zone = game.objects.create({ kind: 'trigger', sensor: true, body: null, behavior: { onTriggerEnter() { log.push('enter'); }, onTriggerStay() { log.push('stay'); }, onTriggerExit() { log.push('exit'); } } });
+  const actor = game.objects.prop({ body: null, behavior: { onTriggerStay() { log.push('actor-stay'); } } });
+  const triggerCollider = game.collision.add({ type: 'aabb', static: true, trigger: true, halfExtents: [1, 1, 1], userData: zone });
+  const actorCollider = game.collision.add({ type: 'sphere', radius: 0.25, position: [0, 0, 0], userData: actor });
+  game.on('triggerEnter', () => evs.push('triggerenter')); game.on('triggerStay', () => evs.push('triggerstay')); game.on('triggerExit', () => evs.push('triggerexit'));
+  game._fixedUpdate(1 / 60, 0); game._fixedUpdate(1 / 60, 1);
+  game.collision.setPosition(actorCollider, 10, 0, 0); game._fixedUpdate(1 / 60, 2);
+  assert.deepEqual(log, ['enter', 'stay', 'actor-stay', 'exit']);
+  assert.deepEqual(evs, ['triggerenter', 'triggerstay', 'triggerexit']);
+  game.dispose(); void triggerCollider;
 });
 test('物理連携: イベント配信中の destroy（コールバック内でエンティティを消す）でも壊れない', () => {
   const { game, clock } = mkGame(); ground(game); let picked = 0;
@@ -399,6 +440,35 @@ test('シーン: 切り替え・params の受け渡し・フックの順序・�
   assert.deepEqual(log, ['title:load:{"a":1}', 'title:enter:from=null', 'title:exit', 'title:unload', 'level:load:{"stage":2}', 'level:enter:from=title']);
   assert.equal(game.state.get('score'), 15, 'ゲーム状態はシーンをまたいで残る'); assert.equal(game.state.snapshot().score, 15);
   await assert.rejects(() => game.scenes.load('none'), /未登録/); assert.throws(() => game.scenes.register('title', {}), /登録済み/); game.dispose();
+});
+test('シーン: onPreload は現在のシーンを保ち、結果を onLoad と preloadData へ渡す', async () => {
+  const { game } = mkGame({ physics: false }); const log = [];
+  game.scenes.register('active', {});
+  game.scenes.register('next', {
+    async onPreload(ctx) { log.push('preload:' + ctx.name); await Promise.resolve(); return { stage: ctx.params.stage, prepared: true }; },
+    onLoad(ctx, data) { log.push('load:' + data.stage + ':' + ctx.preloadData.prepared); },
+    onEnter(ctx) { log.push('enter:' + ctx.preloadData.stage); }
+  });
+  await game.scenes.load('active');
+  assert.equal(await game.scenes.preload('next', { stage: 4 }), true);
+  assert.equal(game.scenes.current, 'active', 'プリロード中も現在シーンを維持する');
+  assert.equal(game.scenes.getStats().preloaded, 1);
+  assert.equal(await game.scenes.load('next', { stage: 4 }), true);
+  assert.equal(game.scenes.current, 'next');
+  assert.deepEqual(log, ['preload:next', 'load:4:true', 'enter:4']);
+  assert.equal(game.scenes.getStats().preloaded, 0);
+  game.dispose();
+});
+test('シーン: unpreload は待機中の準備を取り消し、結果をシーンへ反映しない', async () => {
+  const { game } = mkGame({ physics: false }); let finish;
+  game.scenes.register('slow-preload', { onPreload() { return new Promise(resolve => { finish = resolve; }); } });
+  const pending = game.scenes.preload('slow-preload');
+  await Promise.resolve();
+  assert.equal(game.scenes.unpreload('slow-preload'), true);
+  finish({ unused: true });
+  assert.equal(await pending, false);
+  assert.equal(game.scenes.getStats().preloaded, 0);
+  game.dispose();
 });
 test('シーン: クラス形式（GameScene）・関数形式・非同期 onLoad と進捗イベント', async () => {
   const { game, clock } = mkGame({ physics: false }); const log = []; const prog = []; game.scenes.on('progress', e => prog.push(e.progress));

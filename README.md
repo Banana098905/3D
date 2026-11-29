@@ -1,17 +1,17 @@
-# MASSIVE ENGINE 2.0（汎用3Dゲームエンジン）
+# MASSIVE ENGINE 3.0（汎用3Dゲームエンジン）
 
 外部ライブラリ（Three.js 等）に依存しない、WebGL 2 ベースの汎用3Dゲームエンジンです。
 `<script>` タグ 1 本、または ES モジュールとして既存ページへ埋め込めます。旧試作版のAPIは互換モードで引き続き使えます。
 
-> **配布バンドルについて:** このソースZIPでは、ビルド・テストを実行しない方針に従い、`dist/` とルートの生成済みJavaScriptバンドルは1.5.0時点のままです。2.0のソースを使う前に `npm install` と `npm run build` を実行してバンドルを再生成してください。ソースのAPI版数は2.0.0です。
-> **2.0の確認状況:** 今回追加したテストコードを含め、2.0ソースのテスト・ビルド・ブラウザ動作確認は実行していません。過去のテストレポートは1.5向けです。
+> **配布バンドルについて:** `dist/` とルートの生成済みJavaScriptバンドルは既存配布物を保護するため更新していません。配布バンドルは1.5.0、ソースツリーは3.0.0です。3.0.0のソースAPIを使うには、利用者側で依存関係を整えてビルドする必要があります。
+> **3.0の確認状況:** 追加したテストコードを含め、3.0ソースのテスト・ビルド・ブラウザ動作確認は実行していません。過去のテストレポートは旧ソース向けです。
 
 > **最初に読んでください（正直な到達点）**
 > - 実ブラウザテストは **Chromium + ソフトウェア描画（SwiftShader）** でのみ実施しました。Firefox / Safari / 実 GPU / スマートフォンでは**未検証**です。手順は [docs/TESTING.md](docs/TESTING.md) の「あなたの環境で確認する」にあります。
 > - **BLOCKCRAFT のファイルは受け取っていないため、実ゲームとの統合テストは未実施**です。代わりに並行導入のための部品（`VoxelWorld`）と手順書 [docs/BLOCKCRAFT統合ガイド.md](docs/BLOCKCRAFT統合ガイド.md) を用意しました。
 > - 1.1 で検出専用の `CollisionWorld`（球/AABB/OBB/カプセル/平面、CCD は球のみ）を追加しました。`PhysicsWorld` は従来どおり「球と軸平行箱（回転なし）」の簡易エンジンです。フルの剛体物理エンジンではありません（[docs/LIMITATIONS.md](docs/LIMITATIONS.md)）。
 > - WebGPU は未実装です。
-> - **1.3 の Game Runtime Core**（ゲームループ・ECS・入力・シーン・ゲームオブジェクト）は既存エンジンの上に追加した層です。限界: シーンのプリロード（旧シーンを動かしたまま裏読み込み）は未実装／ECS の親子はワールド変換を合成しない／トリガーに滞在イベントなし／範囲検索は AABB 近似／ゲームパッド・タッチ・ポインターロックは実機未確認（偽イベントでの単体テストのみ）／ECS は全規模で素の配列より速いわけではない（[docs/PERFORMANCE.md](docs/PERFORMANCE.md)）。詳細は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。
+> - **1.3 の Game Runtime Core**（ゲームループ・ECS・入力・シーン・ゲームオブジェクト）は既存エンジンの上に追加した層です。親子Transform行列は3.0の `World.getWorldMatrix()` で取得でき、`GameObjects.enableNodeHierarchySync()` でNode付き非剛体の直接親子を任意同期できます。物理座標のローカル化やNodeなし親Entityを挟む同期は行いません。`SceneManager.preload()` はデータ/アセットを先読みしますが、シーンオブジェクトの完全な裏生成や複数シーン同時実行には対応しません。その他の制限: 範囲検索は AABB 近似／ゲームパッド・タッチ・ポインターロックは実機未確認（旧版の確認範囲）／ECS は全規模で素の配列より速いわけではない（[docs/PERFORMANCE.md](docs/PERFORMANCE.md)）。詳細は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。
 > - **1.5 の Open World Performance & Stability** は 1.4.0 の上に追加した層です（書き直しなし・1.4.0 の API とテストは維持）。地形生成の **Web Worker 化**、**Floating Origin**、LOD の改善（ジオモーフィング・クロスフェード）、ストリーミングの安定化（先読み等）、**Cascaded Shadow Maps** を追加しました。**検証は Node と Chromium + SwiftShader のみ**で、実 GPU・Firefox・Safari・スマートフォン実機は未検証です。Worker のブラウザでの性能優位は未実証（Node ではメインスレッド負荷の低下を実測）、1.5 同期モードは先読みのため 1.4.0 よりメインスレッド時間が増えます（`lookAhead: 0` で戻せます）。詳細は [TEST_REPORT_1.5](docs/TEST_REPORT_1.5.md) / [PERFORMANCE](docs/PERFORMANCE.md) / [LIMITATIONS](docs/LIMITATIONS.md)。
 > - **2.0 の汎用エンジン拡張**では、物理拘束、キャラクター/ナビゲーション、環境描画、CPUスキニング、投影デカール、更新可能な3D文字、Save/Load を追加・拡張しました。未実装範囲と既知の制限は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)、変更内容は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 > - **1.4 の Open World Streaming**（`StreamingWorld`）は 1.3 の上に追加した層です。地形チャンクの自動読み込み/解放・LOD・カリング・高さ場物理・Entity 休眠/復元・メモリ段階解放・計測を備えます。後続版でWorker生成、LOD改善、Fog、Floating Originを追加しました。一般のオクルージョンカリングと実 GPU・Firefox・Safari・スマートフォンでの性能検証は未対応/未検証です。詳細は [docs/STREAMING_API.md](docs/STREAMING_API.md) と [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。

@@ -23,6 +23,7 @@ export const KIND = { object: 0, character: 1, npc: 2, item: 3, effect: 4, trigg
 export const KIND_NAMES = ['object', 'character', 'npc', 'item', 'effect', 'trigger'];
 const FLAG_SENSOR = 1;
 const BODY_STATIC = 0;
+const COLLISION_EVENT_TYPES = Object.freeze({ collisionstart: 1, collisionstay: 3, collisionend: 2, triggerenter: 1, triggerstay: 3, triggerexit: 2 });
 
 /** 組み込みコンポーネントを World に定義して返す。 */
 export function defineBuiltins(world) {
@@ -31,7 +32,7 @@ export function defineBuiltins(world) {
   C.GameObject = world.defineComponent('GameObject', { kind: { type: 'u8', default: 0 }, flags: { type: 'u8', default: 0 } });
   C.Body = world.defineComponent('Body', { handle: { type: 'f64', default: 0 } });
   C.NodeRef = world.defineComponent('NodeRef', null, { object: true, create: () => ({ node: null }), reset: o => { o.node = null; } });
-  C.Behavior = world.defineComponent('Behavior', null, { object: true, create: () => ({ onUpdate: null, onFixedUpdate: null, onCollisionBegin: null, onCollisionEnd: null, onTriggerEnter: null, onTriggerExit: null, onInteract: null, onDestroy: null, data: null }), reset: o => { for (const k in o) o[k] = null; } });
+  C.Behavior = world.defineComponent('Behavior', null, { object: true, create: () => ({ onUpdate: null, onFixedUpdate: null, onCollisionBegin: null, onCollisionStay: null, onCollisionEnd: null, onTriggerEnter: null, onTriggerStay: null, onTriggerExit: null, onInteract: null, onDestroy: null, data: null }), reset: o => { for (const k in o) o[k] = null; } });
   C.Interactable = world.defineComponent('Interactable', null, { object: true, create: () => ({ radius: 2, prompt: '', cooldown: 0, onInteract: null, enabled: true, _t: 0 }), reset: o => { o.radius = 2; o.prompt = ''; o.cooldown = 0; o.onInteract = null; o.enabled = true; o._t = 0; } });
   C.Lifetime = world.defineComponent('Lifetime', { remaining: { type: 'f32', default: 0 } });
   return C;
@@ -43,6 +44,7 @@ export class GameObjects {
     this._q = new Float64Array(256); this._nq = 0; this._ev = { a: 0, b: 0, sensor: false, trigger: 0, other: 0 }; this._hits = [];
     this.qBody = this.world.query([this.C.Body, this.C.Transform]); this.qBehavior = this.world.query([this.C.Behavior]); this.qLife = this.world.query([this.C.Lifetime]);
     this.qSync = this.world.query({ all: [this.C.Transform, this.C.NodeRef], none: [this.C.Body] }); this.qInter = this.world.query([this.C.Interactable, this.C.Transform]);
+    this._nodeHierarchyLinks = new Map(); this._nodeHierarchyFailures = new WeakMap(); this._nodeHierarchySystem = null;
     this.stats = { contacts: 0, dispatched: 0, interactions: 0 };
     this._unDestroy = this.world.onDestroy((h, i) => this._onDestroy(h, i));
   }
@@ -54,7 +56,7 @@ export class GameObjects {
     if (w.hasIndex(i, C.Body)) { const bh = C.Body.handle[i], rb = this.game.rigid; if (bh && rb && rb.isValid(bh)) rb.removeBody(bh); C.Body.handle[i] = 0; }
     if (w.hasIndex(i, C.NodeRef)) {
       const r = C.NodeRef.store[i], n = r && r.node;
-      if (n) { if (this._disposeGPU) n.traverse(x => { if (x.disposeResources) x.disposeResources(); }); n.removeFromParent(); r.node = null; }
+      if (n) { this._nodeHierarchyLinks.delete(n); if (this._disposeGPU) n.traverse(x => { if (x.disposeResources) x.disposeResources(); }); n.removeFromParent(); r.node = null; }
     }
   }
 
@@ -65,7 +67,7 @@ export class GameObjects {
    *  position[x,y,z]  rotation[qx,qy,qz,qw]  scale(数|[x,y,z])
    *  node(Node)  addNode(既定 true: 親のない Node をシーングラフへ追加)  disposeNode(true で破棄時に GPU バッファも解放)
    *  body(RigidBodyWorld.addBody の定義)  collidesWith(レイヤー名の配列)  sensor(true: 当たり判定だけ)
-   *  interact: { radius, prompt, cooldown, onInteract(self, actor) }  lifetime(秒)  behavior: { onUpdate, onFixedUpdate, onCollisionBegin, onCollisionEnd, onTriggerEnter, onTriggerExit, onInteract, onDestroy, data }
+   *  interact: { radius, prompt, cooldown, onInteract(self, actor) }  lifetime(秒)  behavior: { onUpdate, onFixedUpdate, onCollisionBegin/Stay/End, onTriggerEnter/Stay/Exit, onInteract, onDestroy, data }
    *  components: { 名前: 初期値 }（追加のコンポーネント）
    * @returns {number} エンティティのハンドル
    */
@@ -136,6 +138,53 @@ export class GameObjects {
   getKind(h) { const i = this.world.indexOf(h); return i < 0 ? null : KIND_NAMES[this.C.GameObject.kind[i]]; }
   isTrigger(h) { const i = this.world.indexOf(h); return i >= 0 && (this.C.GameObject.flags[i] & FLAG_SENSOR) !== 0; }
   getNode(h) { const i = this.world.indexOf(h); if (i < 0 || !this.world.hasIndex(i, this.C.NodeRef)) return null; return this.C.NodeRef.store[i].node; }
+  /**
+   * Opt in to mirroring direct ECS parent links into the Node scene graph for non-rigid GameObjects.
+   * Parent and child must both have Nodes; rigid-body entities are kept in world-space and are not linked.
+   * Returns an idempotent disposer. Calling it again after disabling re-enables the bridge.
+   */
+  enableNodeHierarchySync() {
+    if (this._nodeHierarchySystem) return this._nodeHierarchySystem.dispose;
+    const remove = this.world.addSystem({ name: 'objects.node-hierarchy-sync', phase: 'late', order: 999, query: this.qSync, update: (dt, q) => this._syncNodeHierarchy(q) });
+    let active = true;
+    const dispose = () => { if (!active) return false; active = false; remove(); this._nodeHierarchySystem = null; this._clearNodeHierarchyLinks(); return true; };
+    this._nodeHierarchySystem = { dispose };
+    return dispose;
+  }
+  /** Explicitly stop the optional ECS-to-Node hierarchy bridge and detach its links. */
+  disableNodeHierarchySync() { return this._nodeHierarchySystem ? this._nodeHierarchySystem.dispose() : false; }
+  _syncNodeHierarchy(q) {
+    const w = this.world, C = this.C, refs = C.NodeRef.store, linked = this._nodeHierarchyLinks;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], node = refs[i] && refs[i].node; if (!node) continue;
+      const pi = w.parent[i];
+      const parentNode = pi >= 0 && !w.hasIndex(pi, C.Body) && w.hasIndex(pi, C.NodeRef) && refs[pi] ? refs[pi].node : null;
+      const previous = linked.get(node);
+      if (!parentNode || parentNode === node) {
+        if (previous) {
+          if (node.parent === previous.parentNode) { node.removeFromParent(); this.game.sceneGraph.add(node); }
+          linked.delete(node);
+        }
+        continue;
+      }
+      if (node.parent !== parentNode) {
+        try { parentNode.add(node); linked.set(node, { parentNode, handle: w.handle(i) }); this._nodeHierarchyFailures.delete(node); }
+        catch (e) { if (this._nodeHierarchyFailures.get(node) !== parentNode) this.game._reportError(e, 'node-hierarchy-sync'); this._nodeHierarchyFailures.set(node, parentNode); }
+      } else linked.set(node, { parentNode, handle: w.handle(i) });
+    }
+    for (const [node, link] of linked) {
+      const i = w.indexOf(link.handle);
+      if (i >= 0 && w.hasIndex(i, C.Transform) && w.hasIndex(i, C.NodeRef) && !w.hasIndex(i, C.Body) && refs[i] && refs[i].node === node) continue;
+      if (node.parent === link.parentNode) { node.removeFromParent(); this.game.sceneGraph.add(node); }
+      linked.delete(node);
+    }
+  }
+  _clearNodeHierarchyLinks() {
+    for (const [node, link] of this._nodeHierarchyLinks) {
+      if (node.parent === link.parentNode) { node.removeFromParent(); this.game.sceneGraph.add(node); }
+    }
+    this._nodeHierarchyLinks.clear();
+  }
   getBehavior(h) { return this.world.get(h, this.C.Behavior); }
   /** 種別・タグ・レイヤー・名前での検索。 */
   find({ tag, kind, layer, name } = {}, out = []) {
@@ -205,7 +254,7 @@ export class GameObjects {
   }
 
   /* ---------------- 物理との連携（Game から呼ばれる） ---------------- */
-  /** 剛体の接触コールバック（RigidBodyWorld の onContactBegin/End）。ステップ中は積むだけで、ステップ後に配信する。 */
+  /** 剛体の接触コールバック（RigidBodyWorld の Begin/Stay/End）。ステップ中は積むだけで、ステップ後に配信する。 */
   _onContact(type, a, b, sensor) {
     if (this._nq * 4 + 4 > this._q.length) { const q = new Float64Array(this._q.length * 2); q.set(this._q); this._q = q; }
     const k = this._nq++ * 4; this._q[k] = type; this._q[k + 1] = a; this._q[k + 2] = b; this._q[k + 3] = sensor ? 1 : 0; this.stats.contacts++;
@@ -221,14 +270,31 @@ export class GameObjects {
       if (sensor) {
         const sa = ia >= 0 && (C.GameObject.flags[ia] & FLAG_SENSOR) !== 0, sb = ib >= 0 && (C.GameObject.flags[ib] & FLAG_SENSOR) !== 0;
         ev.trigger = sa ? ev.a : sb ? ev.b : 0; ev.other = sa ? ev.b : ev.a; if (sa && sb) ev.other = ev.b;
-        const name = type === 1 ? 'onTriggerEnter' : 'onTriggerExit';
+        const name = type === 1 ? 'onTriggerEnter' : type === 3 ? 'onTriggerStay' : 'onTriggerExit';
         this._call(ia, ev.a, ev.b, name); this._call(ib, ev.b, ev.a, name);
-        this.game._emitEvent(type === 1 ? 'triggerEnter' : 'triggerExit', ev);
+        this.game._emitEvent(type === 1 ? 'triggerEnter' : type === 3 ? 'triggerStay' : 'triggerExit', ev);
       } else {
-        const name = type === 1 ? 'onCollisionBegin' : 'onCollisionEnd';
+        const name = type === 1 ? 'onCollisionBegin' : type === 3 ? 'onCollisionStay' : 'onCollisionEnd';
         this._call(ia, ev.a, ev.b, name); this._call(ib, ev.b, ev.a, name);
-        this.game._emitEvent(type === 1 ? 'collisionBegin' : 'collisionEnd', ev);
+        this.game._emitEvent(type === 1 ? 'collisionBegin' : type === 3 ? 'collisionStay' : 'collisionEnd', ev);
       }
+    }
+  }
+  /** CollisionWorld の step 終了後にイベントを配送する。userData に GameObject ハンドルを設定して使う。 */
+  dispatchCollisionWorldEvents(collision = this.game.collision) {
+    if (!collision || !collision.eventCount) return;
+    const events = collision.events, w = this.world, ev = this._ev;
+    for (let k = 0; k < collision.eventCount; k++) {
+      const e = events[k], type = COLLISION_EVENT_TYPES[e.type]; if (!type) continue;
+      const ua = e.userA, ub = e.userB, ea = typeof ua === 'number' ? ua : 0, eb = typeof ub === 'number' ? ub : 0;
+      const ia = ea ? w.indexOf(ea) : -1, ib = eb ? w.indexOf(eb) : -1;
+      ev.a = ia >= 0 ? ea : 0; ev.b = ib >= 0 ? eb : 0; ev.sensor = e.type.indexOf('trigger') === 0;
+      ev.trigger = ev.sensor ? (e.triggerA ? ev.a : e.triggerB ? ev.b : 0) : 0;
+      ev.other = ev.trigger === ev.a ? ev.b : ev.a; this.stats.dispatched++;
+      const name = ev.sensor ? (type === 1 ? 'onTriggerEnter' : type === 3 ? 'onTriggerStay' : 'onTriggerExit') : (type === 1 ? 'onCollisionBegin' : type === 3 ? 'onCollisionStay' : 'onCollisionEnd');
+      this._call(ia, ev.a, ev.b, name); this._call(ib, ev.b, ev.a, name);
+      const eventName = ev.sensor ? (type === 1 ? 'triggerEnter' : type === 3 ? 'triggerStay' : 'triggerExit') : (type === 1 ? 'collisionBegin' : type === 3 ? 'collisionStay' : 'collisionEnd');
+      this.game._emitEvent(eventName, ev);
     }
   }
   _call(i, self, other, name) {
@@ -244,7 +310,7 @@ export class GameObjects {
       const p = bi * 3, r = bi * 4; X[i] = pos[p]; Y[i] = pos[p + 1]; Z[i] = pos[p + 2]; QX[i] = quat[r]; QY[i] = quat[r + 1]; QZ[i] = quat[r + 2]; QW[i] = quat[r + 3];
     }
   }
-  dispose() { if (this._unDestroy) this._unDestroy(); this._unDestroy = null; this._nq = 0; }
+  dispose() { this.disableNodeHierarchySync(); if (this._unDestroy) this._unDestroy(); this._unDestroy = null; this._nq = 0; }
 }
 
 /** 組み込みのシステム（Game が登録する）。 */

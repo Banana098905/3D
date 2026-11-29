@@ -263,6 +263,11 @@ test('J スリープ: 静止で眠り、衝突・力・インパルスで起き�
   run(w, 3); assert.ok(w.isSleeping(h)); w.applyForce(h, 1, 0, 0); assert.equal(w.isSleeping(h), false, '力で起きない'); run(w, 3); assert.ok(w.isSleeping(h));
   w.applyImpulse(h, 5, 0, 0); assert.equal(w.isSleeping(h), false); run(w, 3); w.wakeUp(h); assert.equal(w.isSleeping(h), false); w.sleep(h); assert.ok(w.isSleeping(h)); void b;
 });
+test('J スリープ: Sleeping中も最後に確認した接触のStayを配送する', () => {
+  const stays = []; const w = mk({ onContactStay: (a, b, sensor) => stays.push([a, b, sensor]) }); ground(w); const h = w.addBody({ shape: 'box', position: [0, 0.5, 0] });
+  run(w, 1.5); assert.ok(w.isSleeping(h)); const before = stays.length; run(w, 0.25);
+  assert.ok(stays.length > before, 'Sleeping中のStayが止まった'); assert.ok(stays.every(e => e[2] === false));
+});
 test('J スリープ: 接触している積み木は島ごと眠り、1つ起きれば全員起きる。浮いた物体は眠らない', () => {
   const w = mk(); ground(w); const hs = [0, 1, 2].map(k => w.addBody({ shape: 'box', position: [0, 0.5 + k, 0] })); const fl = w.addBody({ shape: 'sphere', position: [10, 10, 0], gravityScale: 0, velocity: [1, 0, 0] });
   run(w, 3); assert.ok(hs.every(h => w.isSleeping(h))); assert.equal(w.isSleeping(fl), false, '動いている物体は眠らない');

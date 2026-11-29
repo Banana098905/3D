@@ -3,7 +3,7 @@
 使い方の流れは [GAME_RUNTIME.md](GAME_RUNTIME.md) を先に読んでください。ここは公開メソッドの一覧です。
 すべて `MassiveEngine.*`（UMD）または `import { ... } from './dist/massive-engine.mjs'` で使えます。
 
-エクスポート: `Game, GameLoop, GameWorld(=ECS World), SparseSet, GameInput, normalizeSource, SceneManager, SceneContext, GameScene, GameState, GameObjects, GAME_OBJECT_KIND`
+エクスポート: `Game, GameLoop, GameWorld(=ECS World), SparseSet, GameInput, normalizeSource, SceneManager, SceneContext, ScenePreloadContext, GameScene, GameState, GameObjects, GAME_OBJECT_KIND`
 
 ---
 
@@ -49,7 +49,7 @@
 | `getResourceStats()` | エンティティ・剛体・Node・システム・GPU ジオメトリ/テクスチャ/バイト |
 | `dispose()` | 停止し、シーン・剛体・入力・自前の Engine を解放 |
 
-**イベント**: `error` `warning` `collisionBegin` `collisionEnd` `triggerEnter` `triggerExit` `interact` `pause` `resume` `start` `stop`
+**イベント**: `error` `warning` `collisionBegin` `collisionStay` `collisionEnd` `triggerEnter` `triggerStay` `triggerExit` `interact` `pause` `resume` `start` `stop`
 
 ---
 
@@ -81,7 +81,8 @@
 | `isAlive(h)` `indexOf(h)` `handle(i)` `isActive(h)` | 判定・変換 |
 | `add(h, comp, init)` `remove(h, comp)` `has(h, comp)` `get(h, comp)` `hasIndex(i, comp)` | コンポーネント操作 |
 | `setEnabled(h, on)` | 有効/無効（クエリから外れる。子にも効く） |
-| `setParent(h, parent)` `getParent(h)` `getChildren(h, out)` | 親子（ライフサイクル用。変換合成なし） |
+| `setParent(h, parent)` `getParent(h)` `getChildren(h, out)` | 親子（ライフサイクル・有効状態と変換階層） |
+| `getWorldMatrix(h, transform = 'Transform', out = new Float64Array(16))` | SoA TRS と親階層を合成した列優先 4×4 行列。対象エンティティ/Transformがない場合は `null`。再利用する `out` を渡せる |
 | `addTag/removeTag/hasTag(h, tag)` | タグ（32 種まで） |
 | `defineLayers(names)` `layerIndex(l)` `layerMask(...l)` `setLayer(h, l)` `getLayer(h)` | レイヤー 0〜31 |
 | `findByTag(tag, out, includeInactive)` `findByLayer(l, out, includeInactive)` `findByName(name)` `findAllByName(name, out)` `setName/getName` | 検索 |
@@ -119,11 +120,13 @@
 
 ## SceneManager（`game.scenes`）/ SceneContext / GameScene / GameState
 
-**SceneManager**: `register(name, def)` `create(name, def)` `has` `unregister` `load(name, params)`（Promise<boolean>）`unload()` `current` `currentContext` `loading` `isLoading` `getStats()` `dispose()`。イベント: `loading` `progress` `enter` `exit` `loadError`。
+**SceneManager**: `register(name, def)` `create(name, def)` `has` `unregister` `load(name, params)`（Promise<boolean>）`preload(name, params)`（Promise<boolean>）`unpreload(name, params)` `clearPreloads(name?)` `unload()` `current` `currentContext` `loading` `isLoading` `getStats()` `dispose()`。イベント: `loading` `progress` `enter` `exit` `loadError` `preloading` `preloaded` `preloadCancelled` `preloadError`。
 
-**シーン定義**: オブジェクト／クラス（`GameScene` 継承）／ファクトリ関数。フック `onLoad onEnter onUpdate onFixedUpdate onLateUpdate onExit onUnload`（引数は `(ctx, dt)`。`this` はシーンインスタンス）。
+**シーン定義**: オブジェクト／クラス（`GameScene` 継承）／ファクトリ関数。フック `onPreload onLoad onEnter onUpdate onFixedUpdate onLateUpdate onExit onUnload`。`onPreload(ctx)` はデータ・リソース準備専用で、制限付き `ScenePreloadContext` を受け取る。`onLoad(ctx, preloadData)` はロード完了時に呼ばれ、`ctx.preloadData` からも同じ値を取得できる。通常フックの `this` はシーンインスタンス。
 
-**SceneContext（ctx）**: `name params from alive world objects input state resources engine` / `spawn character npc item trigger effect prop` / `adopt(h)` / `addNode(node, parent?)` / `addBody(def)` / `addCollider(def)` / `own(fnOrDisposable)` / `on(target, type, fn)` / `addSystem(sys)` / `setProgress(p)` / `loadTexture(url, opt)` `loadOBJ(url)` `loadJSON(url)` `loadText(url)` / `getStats()`。
+**SceneContext（ctx）**: `name params from alive preloadData world objects input state resources engine` / `spawn character npc item trigger effect prop` / `adopt(h)` / `addNode(node, parent?)` / `addBody(def)` / `addCollider(def)` / `own(fnOrDisposable)` / `on(target, type, fn)` / `addSystem(sys)` / `setProgress(p)` / `loadTexture(url, opt)` `loadOBJ(url)` `loadJSON(url)` `loadText(url)` / `getStats()`。
+
+**ScenePreloadContext（onPreload用）**: `name params from alive setProgress(p)` / `loadTexture(url, opt)` `loadOBJ(url)` `loadJSON(url)` `loadText(url)` / `getStats()`。ゲームワールドやシーンオブジェクトを変更するAPIは公開しない。読み込んだTexture/OBJの参照は対応する `load()` に引き継がれ、`unpreload()` / `clearPreloads()` で解放される。プリロードとロードの `params` はJSON表現が一致する必要がある。
 
 **GameState**: `get(key, fallback)` `has` `set` `patch(obj)` `delete` `snapshot()` `restore(snap, opt)` `reset()`。イベント `change`。
 
@@ -138,6 +141,7 @@
 | `attachBody(h, def, opt)` | 後から剛体を付ける |
 | `destroy(h)` `despawn(h)` | 破棄（剛体・Node も）／プール返却 |
 | `body(h)` `getNode(h)` `getBehavior(h)` `getKind(h)` `isTrigger(h)` | 参照 |
+| `enableNodeHierarchySync()` `disableNodeHierarchySync()` | 任意のECS親子関係をNode階層へ同期する late-update ブリッジ。enable は解除関数を返す |
 | `getPosition(h, out)` `setPosition(h,x,y,z)` `getVelocity(h, out)` `setVelocity(h,x,y,z)` `applyImpulse(h,x,y,z)` | 移動 |
 | `find({kind, tag, name, layer})` | 検索 |
 | `raycast(origin, dir, maxDistance, {ignore, tag, layerMask})` | `{entity, distance, point, normal}` または null |
@@ -147,7 +151,7 @@
 
 `GAME_OBJECT_KIND`: `object character npc item effect trigger`。
 
-**Behavior のコールバック**（`behavior: {...}`）: `onUpdate(self, dt)` `onFixedUpdate(self, dt)` `onLateUpdate(self, dt)` `onTriggerEnter(self, other)` `onTriggerExit(self, other)` `onCollisionBegin(self, other)` `onCollisionEnd(self, other)` `onDestroy(self)`。
+**Behavior のコールバック**（`behavior: {...}`）: `onUpdate(self, dt)` `onFixedUpdate(self, dt)` `onLateUpdate(self, dt)` `onTriggerEnter(self, other)` `onTriggerStay(self, other)` `onTriggerExit(self, other)` `onCollisionBegin(self, other)` `onCollisionStay(self, other)` `onCollisionEnd(self, other)` `onDestroy(self)`。Stay は接触が継続した固定ステップごとに届きます。
 
 ---
 
