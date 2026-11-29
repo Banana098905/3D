@@ -8,7 +8,8 @@
  *   - 接触ちょうど（距離 = 0）は「接触なし」として扱う（< で判定）。
  *   - S は { type:Uint8Array, pos:Float64Array(3N), rotm:Float64Array(9N), par:Float64Array(4N) }。
  */
-import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE } from './shapes.js';
+import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE, SHAPE_HEIGHTFIELD } from './shapes.js';
+import { rayHeightfield } from './heightfield.js';
 
 export class Contact {
   constructor() { this.nx = 0; this.ny = 0; this.nz = 0; this.depth = 0; this.px = 0; this.py = 0; this.pz = 0; this.toi = -1; }
@@ -360,6 +361,7 @@ export function rayShape(S, i, ox, oy, oz, dx, dy, dz, tmax, h, inflate = 0) {
       h.nx = nl[0] * R[o] + nl[1] * R[o + 3] + nl[2] * R[o + 6]; h.ny = nl[0] * R[o + 1] + nl[1] * R[o + 4] + nl[2] * R[o + 7]; h.nz = nl[0] * R[o + 2] + nl[1] * R[o + 5] + nl[2] * R[o + 8]; return true;
     }
     case SHAPE_CAPSULE: return rayCapsule(P[j], P[j + 1], P[j + 2], R[o + 3], R[o + 4], R[o + 5], Q[q + 1], Q[q] + inflate, ox, oy, oz, dx, dy, dz, tmax, h);
+    case SHAPE_HEIGHTFIELD: { const hf = S.hf && S.hf[i]; return hf ? rayHeightfield(hf, ox - P[j], oy - P[j + 1], oz - P[j + 2], dx, dy, dz, tmax, h, inflate) : false; }
     default: {
       const nx = Q[q], ny = Q[q + 1], nz = Q[q + 2], off = Q[q + 3] + inflate, dist0 = nx * ox + ny * oy + nz * oz - off, den = nx * dx + ny * dy + nz * dz;
       if (dist0 <= 0) { h.t = 0; h.inside = true; h.nx = nx; h.ny = ny; h.nz = nz; return true; }

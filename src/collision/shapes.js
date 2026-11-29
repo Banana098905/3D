@@ -11,7 +11,9 @@
  * rotm[9]: 回転行列の列ベクトル（ローカル X, Y, Z 軸のワールド表現）を [ax.x ax.y ax.z, ay.x ay.y ay.z, az.x az.y az.z] の順に保持。
  */
 export const SHAPE_SPHERE = 0, SHAPE_AABB = 1, SHAPE_OBB = 2, SHAPE_CAPSULE = 3, SHAPE_PLANE = 4;
-export const SHAPE_NAMES = ['sphere', 'aabb', 'obb', 'capsule', 'plane'];
+/** 1.4: 高さ場（RigidBodyWorld の static 専用。CollisionWorld では未対応）。par=[cell, nx, nz, 0]、データは世界の hf[index]。 */
+export const SHAPE_HEIGHTFIELD = 5;
+export const SHAPE_NAMES = ['sphere', 'aabb', 'obb', 'capsule', 'plane', 'heightfield'];
 export const SHAPE_BY_NAME = { sphere: SHAPE_SPHERE, aabb: SHAPE_AABB, box: SHAPE_AABB, obb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE };
 
 /** クォータニオン (x,y,z,w) → 回転行列の列ベクトル 9 要素を out[o..o+8] へ。正規化されていなくても単位化して使う。 */

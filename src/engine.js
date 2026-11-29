@@ -20,8 +20,9 @@ import { AudioSystem } from './audio.js';
 import { ResourceManager } from './resources.js';
 import { DebugDraw } from './debug.js';
 import { RigidBodyWorld } from './rigid/world.js';
+import { PostProcessPipeline } from './postprocessing.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '2.0.0';
 const LIVE = new WeakMap(); // canvas -> 使用中のエンジン（同一キャンバスの二重利用を防ぐ）
 const EASE = { linear: t => t, easeIn: t => t * t, easeOut: t => 1 - (1 - t) * (1 - t), easeInOut: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 };
 
@@ -53,6 +54,7 @@ export class Engine extends Emitter {
     const prior = LIVE.get(canvas);
     if (prior && !prior.disposed) throw new MassiveEngineError('このキャンバスは別の MassiveEngine インスタンスが使用中です。先に dispose() するか、別のキャンバスを使ってください。', 'E_CANVAS_IN_USE');
     this.canvas = canvas; this.disposed = false; this.running = false; this._contextLost = false; this._resumeAfterHidden = false; this._resumeAfterLost = false;
+    this.postProcessing = new PostProcessPipeline(o.postProcessing || {});
     this._errorHandler = (e, src) => this._reportError(e, src);
     this._onStats = typeof o.onStats === 'function' ? o.onStats : null;
     if (typeof o.onError === 'function') this.on('error', o.onError);
@@ -224,11 +226,13 @@ export class Engine extends Emitter {
   _renderFrame() {
     this.resize(); this.emit('beforeRender', {});
     const st = ADAPTIVE_STEPS[this.adaptive.enabled ? this.adaptive.level : 0];
-    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null };
+    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null, postProcessing: this.postProcessing };
     this.renderer.render(this.scene, this.camera, ctx); this.emit('afterRender', {});
   }
   /** 1フレームだけ手動で描画する（stop 中のスクリーンショット等）。 */
   renderOnce() { this._assertAlive(); if (this._contextLost) return false; this._renderFrame(); this._publishStats(); return true; }
+  /** 1.3: 外部ループ（Game）から「更新だけ」を 1 フレーム進める（ジョブ・addUpdate・tween・アニメ・システム・Engine 側の物理）。描画は renderOnce()。 */
+  stepFrame(dt) { this._assertAlive(); this._step(dt); return this; }
   /** 描画して RGBA ピクセルを返す（検証・サムネイル用）。 */
   capture() { this.renderOnce(); return this.renderer.readPixels(); }
   _applyAdaptive() { this.resize(true); this.emit('quality', { level: this.adaptive.level, step: this.adaptive.step }); }
@@ -256,7 +260,7 @@ export class Engine extends Emitter {
       // 追加
       cpuMs: this._cpuMs, updateMs: this._updateMs, renderMs: this._renderMs, frameP95Ms: this._frameStat.percentile(0.95), cpuP95Ms: this._cpuStat.percentile(0.95), frameMaxMs: this._frameStat.max(),
       gpuMs: r.gpuMs, gpuTimerSupported: r.gpuTimer, drawCalls: r.drawCalls, shadowDrawCalls: r.shadowDrawCalls, triangles: r.triangles, instances: r.instances, visibleObjects: r.visibleObjects, culledObjects: r.culledObjects,
-      visibleChunks: r.visibleChunks, culledChunks: r.culledChunks, shadows: r.shadows, programs: r.programs, geometries: r.geometries, textures: r.textures, gpuBytes: r.gpuBytes, jsHeapMB: jsHeap,
+      visibleChunks: r.visibleChunks, culledChunks: r.culledChunks, shadows: r.shadows, shadowCascades: r.shadowCascades, programs: r.programs, geometries: r.geometries, textures: r.textures, gpuBytes: r.gpuBytes, jsHeapMB: jsHeap,
       rigidBodies: this.rigid ? this.rigid.stats.bodies : 0, rigidStepMs: this.rigid ? this.rigid.stats.stepMs : 0,
       bodies: p.bodies || 0, physicsSubsteps: p.substeps || 0, physicsDroppedTime: p.droppedTime || 0, physicsOnWorker: !!(this.physics && this.physics.isWorker),
       renderScale: this.quality.renderScale * ADAPTIVE_STEPS[this.adaptive.enabled ? this.adaptive.level : 0].scale, qualityLevel: this.adaptive.level, canvasWidth: this.canvas.width, canvasHeight: this.canvas.height,

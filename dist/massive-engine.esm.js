@@ -1,4 +1,9 @@
-/*! MASSIVE ENGINE v1.2.0 — dependency-free WebGL 2 3D engine. (c) project owner. License: not specified by the author. */
+/*! MASSIVE ENGINE v1.5.0 — dependency-free WebGL 2 3D engine. (c) project owner. License: not specified by the author. */
+var __defProp = Object.defineProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
 
 // src/util.js
 var _uid = 1;
@@ -672,6 +677,8 @@ var Geometry = class _Geometry {
     this.uvs = data.uvs ? toF32(data.uvs, "uvs") : null;
     this.colors = data.colors ? toF32(data.colors, "colors") : null;
     this.normals = data.normals ? toF32(data.normals, "normals") : null;
+    this.morph = data.morph ? toF32(data.morph, "morph") : null;
+    if (this.morph && this.morph.length !== vc) throw new RangeError("Geometry: morph \u306E\u9577\u3055\u304C\u9802\u70B9\u6570\u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002");
     if (this.uvs && this.uvs.length !== vc * 2) throw new RangeError("Geometry: uvs \u306E\u9577\u3055\u304C\u9802\u70B9\u6570\xD72\u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002");
     if (this.colors && this.colors.length !== vc * 3) throw new RangeError("Geometry: colors \u306E\u9577\u3055\u304C\u9802\u70B9\u6570\xD73\u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002");
     if (this.normals && this.normals.length !== vc * 3) throw new RangeError("Geometry: normals \u306E\u9577\u3055\u304C\u9802\u70B9\u6570\xD73\u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002");
@@ -765,7 +772,7 @@ var Geometry = class _Geometry {
     this._gpu.clear();
   }
   get byteSize() {
-    return this.positions.byteLength + (this.normals ? this.normals.byteLength : 0) + (this.uvs ? this.uvs.byteLength : 0) + (this.colors ? this.colors.byteLength : 0) + (this.indices ? this.indices.byteLength : 0);
+    return this.positions.byteLength + (this.normals ? this.normals.byteLength : 0) + (this.uvs ? this.uvs.byteLength : 0) + (this.colors ? this.colors.byteLength : 0) + (this.indices ? this.indices.byteLength : 0) + (this.morph ? this.morph.byteLength : 0);
   }
   static fromParams(p) {
     switch (p && p.type) {
@@ -1218,6 +1225,7 @@ var InstancedMesh = class extends Node {
     this.spinSpeed = o.spinSpeed === void 0 ? 1 : o.spinSpeed;
     this.maxDistance = o.maxDistance || Infinity;
     this.preciseRaycast = o.preciseRaycast !== false;
+    this._gpu = /* @__PURE__ */ new Map();
     this.lods = [{ geometry, distance: 0 }];
     for (const l of o.lods || []) this.addLOD(l.geometry, l.distance);
     this.capacity = 0;
@@ -1447,7 +1455,7 @@ var DirectionalLight = class extends Light {
     this.type = "DirectionalLight";
     this.direction = Float64Array.from(o.direction || [-0.45, -0.85, -0.55]);
     this.castShadow = !!o.castShadow;
-    this.shadow = Object.assign({ mapSize: 2048, extent: 30, bias: 6e-4, normalBias: 0.03, target: null }, o.shadow);
+    this.shadow = Object.assign({ mapSize: 2048, extent: 30, bias: 6e-4, normalBias: 0.03, target: null, cascades: 1, distance: 0, cascadeSplits: null }, o.shadow);
   }
 };
 var PointLight = class extends Light {
@@ -1654,15 +1662,17 @@ layout(location=5) in vec4 a_i1;
 layout(location=6) in vec4 a_i2;
 layout(location=7) in vec4 a_i3;
 layout(location=8) in vec4 a_icolor;` : ""}
+${f.MORPH ? "layout(location=9) in float a_morph; uniform vec3 u_morphCam; uniform vec2 u_morph;" : ""}
 uniform mat4 u_viewProj;
 uniform mat4 u_model;
 uniform mat3 u_normalMat;
 uniform float u_time;
 uniform float u_spin;
-${f.SHADOW_RECV ? "uniform mat4 u_shadowMat; uniform float u_normalBias; out vec4 v_shadow;" : ""}
+${f.SHADOW_RECV && !f.CSM ? "uniform mat4 u_shadowMat; uniform float u_normalBias; out vec4 v_shadow;" : ""}
 ${f.DEPTH_ONLY ? "" : "out vec3 v_normal; out vec3 v_world; out vec2 v_uv; out vec3 v_color;"}
 void main(){
   vec3 lp = a_position;
+${f.MORPH ? `  { vec4 w0 = u_model * vec4(lp, 1.0); float mt = smoothstep(u_morph.x, u_morph.y, length(w0.xz - u_morphCam.xz)); lp.y += a_morph * mt; }` : ""}
   vec3 ln = a_normal;
 ${f.INSTANCED ? `  mat4 im = mat4(a_i0, a_i1, a_i2, a_i3);
   if (u_spin != 0.0) {
@@ -1679,7 +1689,7 @@ ${f.DEPTH_ONLY ? "" : `  v_world = wp.xyz;
   v_normal = wn;
   v_uv = a_uv;
   v_color = ${f.INSTANCED ? f.VCOLOR ? "a_icolor.rgb * a_color" : "a_icolor.rgb" : f.VCOLOR ? "a_color" : "vec3(1.0)"};`}
-${f.SHADOW_RECV ? "  v_shadow = u_shadowMat * vec4(wp.xyz + normalize(wn) * u_normalBias, 1.0);" : ""}
+${f.SHADOW_RECV && !f.CSM ? "  v_shadow = u_shadowMat * vec4(wp.xyz + normalize(wn) * u_normalBias, 1.0);" : ""}
 }`;
 }
 function fragmentSource(f) {
@@ -1695,10 +1705,27 @@ out vec4 outColor;
 uniform vec3 u_color; uniform float u_opacity; uniform vec3 u_emissive;
 uniform float u_specular; uniform float u_shininess; uniform float u_alphaTest;
 uniform vec3 u_ambient; uniform vec3 u_cam;
+${f.FOG ? "uniform vec3 u_fogColor; uniform vec2 u_fogRange; uniform float u_fogDensity;" : ""}
+${f.FADE ? `uniform float u_fade; uniform float u_fadeOut;
+float bayer4(vec2 p){ ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4; float m[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0); return (m[i] + 0.5) / 16.0; }` : ""}
 uniform int u_numDir; uniform vec3 u_dirDir[${MAX_DIR}]; uniform vec3 u_dirColor[${MAX_DIR}];
 uniform int u_numPoint; uniform vec3 u_pointPos[${MAX_POINT}]; uniform vec4 u_pointColor[${MAX_POINT}];
 ${f.MAP ? "uniform sampler2D u_map;" : ""}
-${f.SHADOW_RECV ? `uniform sampler2DShadow u_shadowMap; uniform float u_shadowTexel; uniform float u_shadowBias; in vec4 v_shadow;
+${f.SHADOW_RECV && f.CSM ? `precision highp sampler2DArrayShadow;
+uniform sampler2DArrayShadow u_shadowMap; uniform mat4 u_shadowMats[4]; uniform vec4 u_cascadeSplits; uniform vec4 u_cascadeScale; uniform int u_numCascades; uniform float u_shadowTexel; uniform float u_shadowBias; uniform float u_normalBias;
+float shadowFactor(vec3 N){
+  float dist = length(v_world - u_cam); int ci = u_numCascades - 1;
+  for (int i = 0; i < 4; i++) { if (i >= u_numCascades - 1) break; if (dist < u_cascadeSplits[i]) { ci = i; break; } }
+  float far = u_cascadeSplits[u_numCascades - 1]; if (dist >= far) return 1.0;
+  float sc0 = u_cascadeScale[ci];
+  vec4 sp = u_shadowMats[ci] * vec4(v_world + N * u_normalBias * sc0, 1.0); vec3 sc = sp.xyz / sp.w;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
+  float s = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
+    s += texture(u_shadowMap, vec4(sc.xy + vec2(float(x), float(y)) * u_shadowTexel, float(ci), sc.z - u_shadowBias * sc0));
+  s /= 9.0; return mix(s, 1.0, smoothstep(far * 0.88, far, dist));
+}` : ""}
+${f.SHADOW_RECV && !f.CSM ? `uniform sampler2DShadow u_shadowMap; uniform float u_shadowTexel; uniform float u_shadowBias; in vec4 v_shadow;
 float shadowFactor(){
   vec3 sc = v_shadow.xyz / v_shadow.w;
   if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
@@ -1710,6 +1737,7 @@ float shadowFactor(){
 void main(){
   vec4 base = vec4(u_color * v_color, 1.0);
 ${f.MAP ? "  base *= texture(u_map, v_uv);" : ""}
+${f.FADE ? "  { float th = bayer4(gl_FragCoord.xy); if (u_fadeOut > 0.5 ? (th < u_fade) : (th >= u_fade)) discard; }" : ""}
   float alpha = u_opacity * base.a;
 ${f.ALPHATEST ? "  if (alpha < u_alphaTest) discard;" : ""}
 ${f.UNLIT ? "  outColor = vec4(base.rgb + u_emissive, alpha);" : `  vec3 N = normalize(v_normal);
@@ -1720,7 +1748,7 @@ ${f.UNLIT ? "  outColor = vec4(base.rgb + u_emissive, alpha);" : `  vec3 N = nor
     if (i >= u_numDir) break;
     vec3 L = u_dirDir[i]; float nl = max(dot(N, L), 0.0);
     float sh = 1.0;
-${f.SHADOW_RECV ? "    if (i == 0) sh = shadowFactor();" : ""}
+${f.SHADOW_RECV ? `    if (i == 0) sh = shadowFactor(${f.CSM ? "N" : ""});` : ""}
     light += u_dirColor[i] * nl * sh;
     if (nl > 0.0) spec += u_dirColor[i] * sh * pow(max(dot(N, normalize(L + V)), 0.0), u_shininess);
   }
@@ -1733,6 +1761,7 @@ ${f.SHADOW_RECV ? "    if (i == 0) sh = shadowFactor();" : ""}
     if (nl > 0.0) spec += u_pointColor[i].rgb * att * pow(max(dot(N, normalize(L + V)), 0.0), u_shininess);
   }
   outColor = vec4(base.rgb * light + spec * u_specular + u_emissive, alpha);`}
+${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRange.y-dist)/max(0.001,u_fogRange.y-u_fogRange.x),0.0,1.0); float expFog=exp(-u_fogDensity*dist); float fog=min(linearFog,expFog); outColor.rgb=mix(u_fogColor,outColor.rgb,fog); }" : ""}
 }`;
 }
 
@@ -1763,7 +1792,7 @@ var WebGL2Renderer = class {
     this._transp = [];
     this._frame = 0;
     this._pass = 0;
-    this.stats = { drawCalls: 0, triangles: 0, instances: 0, visibleObjects: 0, culledObjects: 0, visibleChunks: 0, culledChunks: 0, shadowDrawCalls: 0, uploadMs: 0, uploadBytes: 0, vertices: 0, textureBytes: 0, visibilityCulled: 0, programs: 0, geometries: 0, textures: 0, gpuBytes: 0, shadows: false, gpuMs: null, gpuTimer: false };
+    this.stats = { drawCalls: 0, triangles: 0, instances: 0, visibleObjects: 0, culledObjects: 0, visibleChunks: 0, culledChunks: 0, shadowDrawCalls: 0, uploadMs: 0, uploadBytes: 0, vertices: 0, textureBytes: 0, visibilityCulled: 0, programs: 0, geometries: 0, textures: 0, gpuBytes: 0, shadows: false, shadowCascades: 0, gpuMs: null, gpuTimer: false };
     this._init();
   }
   _init() {
@@ -1779,6 +1808,7 @@ var WebGL2Renderer = class {
     gl.vertexAttrib3f(1, 0, 1, 0);
     gl.vertexAttrib2f(2, 0, 0);
     gl.vertexAttrib3f(3, 1, 1, 1);
+    this._csmN = 0;
     this._white = null;
     this._shadow = null;
     this._shadowFailed = false;
@@ -1795,6 +1825,9 @@ var WebGL2Renderer = class {
     this._ambient = new Float32Array(3);
     this._nDir = 0;
     this._nPt = 0;
+    this._postTarget = null;
+    this._postProgram = null;
+    this._postVao = null;
   }
   /** コンテキスト消失時: すべてのGPUハンドルを無効化（CPU側データは保持）。 */
   handleContextLost() {
@@ -1867,6 +1900,119 @@ var WebGL2Renderer = class {
       this._st.vao = v;
     }
   }
+  _ensurePostTarget(w, h) {
+    const gl = this.gl;
+    let t = this._postTarget;
+    if (t && t.w === w && t.h === h) return t;
+    if (t) {
+      gl.deleteFramebuffer(t.fbo);
+      gl.deleteTexture(t.tex);
+      gl.deleteRenderbuffer(t.depth);
+    }
+    t = { w, h, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (!ok) {
+      gl.deleteFramebuffer(t.fbo);
+      gl.deleteTexture(t.tex);
+      gl.deleteRenderbuffer(t.depth);
+      this._postTarget = null;
+      throw new MassiveEngineError("Post-process framebuffer is incomplete.", "E_POSTPROCESS_FBO");
+    }
+    this._postTarget = t;
+    return t;
+  }
+  _postPass(pipeline, w, h) {
+    const gl = this.gl, t = this._postTarget;
+    const vs = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}`;
+    const custom = [...pipeline.customShaders].filter(([, s]) => s.enabled), decl = [], body = [], bindings = [];
+    for (const [name, s] of custom) {
+      if (!/^[A-Za-z_]\w*$/.test(name)) throw new MassiveEngineError("Invalid custom shader name: " + name, "E_SHADER");
+      body.push(`{ vec4 color=c; ${s.fragmentBody}
+ c=color; }`);
+      for (const [u, v] of Object.entries(s.uniforms)) {
+        if (!/^[A-Za-z_]\w*$/.test(u)) throw new MassiveEngineError("Invalid uniform name: " + u, "E_SHADER");
+        const len = Array.isArray(v) || ArrayBuffer.isView(v) ? v.length : 0, type = len >= 2 && len <= 4 ? "vec" + len : "float";
+        decl.push(`uniform ${type} u_${name}_${u};`);
+        bindings.push([`u_${name}_${u}`, v, type]);
+      }
+    }
+    let fs = `#version 300 es
+precision highp float;uniform sampler2D uSource;uniform vec2 uResolution;uniform vec2 uOutputResolution;uniform int uPosterize;uniform float uLevels;uniform int uDither;uniform float uDitherStrength;uniform int uPixelate;uniform float uPixelSize;uniform int uOutline;uniform float uEdge;uniform vec3 uOutlineColor;out vec4 outColor;float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}void main(){vec2 uv=gl_FragCoord.xy/uOutputResolution;if(uPixelate==1){vec2 px=max(vec2(1.0),uResolution/uPixelSize);uv=(floor(uv*px)+.5)/px;}vec4 c=texture(uSource,uv);if(uPosterize==1)c.rgb=floor(c.rgb*uLevels+.5)/uLevels;if(uDither==1){float b[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);ivec2 q=ivec2(gl_FragCoord.xy)&ivec2(3);float d=(b[q.y*4+q.x]/16.-.5)*uDitherStrength;c.rgb+=d;}if(uOutline==1){vec2 t=1.0/uResolution;float e=abs(lum(texture(uSource,uv+vec2(t.x,0.)).rgb)-lum(texture(uSource,uv-vec2(t.x,0.)).rgb))+abs(lum(texture(uSource,uv+vec2(0.,t.y)).rgb)-lum(texture(uSource,uv-vec2(0.,t.y)).rgb));if(e>uEdge)c.rgb=uOutlineColor;}${body.join("\n")}outColor=vec4(clamp(c.rgb,0.,1.),c.a);}`;
+    fs = fs.replace("out vec4 outColor;", `${decl.join("\n")}
+out vec4 outColor;`);
+    if (!this._postProgram || this._postRevision !== pipeline.revision) {
+      if (this._postProgram) gl.deleteProgram(this._postProgram);
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new MassiveEngineError(gl.getShaderInfoLog(s) || "post shader compile failed", "E_SHADER");
+        return s;
+      };
+      const a = compile(gl.VERTEX_SHADER, vs), b = compile(gl.FRAGMENT_SHADER, fs), p = gl.createProgram();
+      gl.attachShader(p, a);
+      gl.attachShader(p, b);
+      gl.linkProgram(p);
+      gl.deleteShader(a);
+      gl.deleteShader(b);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new MassiveEngineError(gl.getProgramInfoLog(p) || "post shader link failed", "E_SHADER");
+      this._postProgram = p;
+      this._postRevision = pipeline.revision;
+      this._postVao = this._postVao || gl.createVertexArray();
+    }
+    const get = (n) => gl.getUniformLocation(this._postProgram, n), effect = (n) => pipeline.effects.get(n) || {};
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this._postProgram);
+    gl.bindVertexArray(this._postVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.uniform1i(get("uSource"), 0);
+    gl.uniform2f(get("uResolution"), w, h);
+    gl.uniform2f(get("uOutputResolution"), this.canvas.width, this.canvas.height);
+    const po = effect("posterize"), di = effect("dithering"), pi = effect("pixelation"), ou = effect("outline");
+    gl.uniform1i(get("uPosterize"), po.enabled ? 1 : 0);
+    gl.uniform1f(get("uLevels"), po.levels || 6);
+    gl.uniform1i(get("uDither"), di.enabled ? 1 : 0);
+    gl.uniform1f(get("uDitherStrength"), di.strength || 0);
+    gl.uniform1i(get("uPixelate"), pi.enabled ? 1 : 0);
+    gl.uniform1f(get("uPixelSize"), pi.pixelSize || 1);
+    gl.uniform1i(get("uOutline"), ou.enabled ? 1 : 0);
+    gl.uniform1f(get("uEdge"), ou.threshold || 0.12);
+    gl.uniform3fv(get("uOutlineColor"), ou.color || [0, 0, 0]);
+    for (const [n, v, type] of bindings) {
+      const loc = get(n);
+      if (type === "float") gl.uniform1f(loc, v);
+      else gl["uniform" + type.slice(-1) + "fv"](loc, v);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    this._st.prog = null;
+    this._st.vao = null;
+    this._st.depthTest = true;
+    this._st.depthWrite = true;
+    this._st.tex0 = null;
+    this.stats.drawCalls++;
+    this.stats.triangles++;
+  }
   /* ---------- ジオメトリ ---------- */
   _buf(target, data, usage = this.gl.STATIC_DRAW) {
     const gl = this.gl, b = gl.createBuffer();
@@ -1896,6 +2042,7 @@ var WebGL2Renderer = class {
     attr(1, geo.normals, 3);
     attr(2, geo.uvs, 2);
     attr(3, geo.colors, 3);
+    if (geo.morph) attr(9, geo.morph, 1);
     if (geo.indices) {
       g.index = this._buf(gl.ELEMENT_ARRAY_BUFFER, geo.indices);
       g.indexType = geo.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
@@ -1907,6 +2054,12 @@ var WebGL2Renderer = class {
     this._resources.add(geo);
     this.stats.geometries = this._countRes("geo");
     return g;
+  }
+  /** 1.5: 描画の前にジオメトリを GPU へ登録（アップロード）しておく。大量のチャンクが同じフレームで初めて描画されたときの一瞬の停止を避けるために使う。 */
+  uploadGeometry(geo) {
+    if (this.disposed || this.lost || this.gl.isContextLost()) return false;
+    this._geo(geo);
+    return true;
   }
   _releaseGeo(g) {
     const gl = this.gl;
@@ -2086,7 +2239,7 @@ var WebGL2Renderer = class {
   /* ---------- シャドウマップ ---------- */
   _ensureShadow(size) {
     const gl = this.gl;
-    if (this._shadow && this._shadow.size === size) return this._shadow;
+    if (this._shadow && this._shadow.size === size && !this._shadow.array) return this._shadow;
     this._freeShadow();
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE2);
@@ -2114,6 +2267,37 @@ var WebGL2Renderer = class {
     this._bytes.shadow = size * size * 4;
     return this._shadow = { tex, fbo, size };
   }
+  /** 1.5: Cascaded Shadow Maps 用の深度テクスチャ配列（layers 枚）。作れない／フレームバッファ不完全なら null（呼び出し側は単一シャドウマップへ戻る）。 */
+  _ensureShadowArray(size, layers) {
+    const gl = this.gl;
+    if (this._shadow && this._shadow.size === size && this._shadow.layers === layers) return this._shadow;
+    this._freeShadow();
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT24, size, size, layers, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, tex, 0, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok || gl.getError() !== gl.NO_ERROR) {
+      gl.deleteTexture(tex);
+      gl.deleteFramebuffer(fbo);
+      this._csmFailed = true;
+      return null;
+    }
+    this._bytes.shadow = size * size * 4 * layers;
+    return this._shadow = { tex, fbo, size, layers, array: true };
+  }
   _freeShadow() {
     const s = this._shadow;
     if (!s) return;
@@ -2127,6 +2311,66 @@ var WebGL2Renderer = class {
   }
   get shadowSupported() {
     return !this._shadowFailed;
+  }
+  /** 1.5: Cascaded Shadow Maps。視錐台をカメラからの距離で nC 枚に分け、それぞれを 1 枚の深度テクスチャ配列の層へ描く。近いほど高解像度。 */
+  _renderCascades(S, caster, camera, lists, base, size, nC) {
+    const gl = this.gl, sh = caster.shadow, cam = base.cam, d = caster.direction, dl = Math.hypot(d[0], d[1], d[2]) || 1, L = [d[0] / dl, d[1] / dl, d[2] / dl];
+    let fx = -camera._world[8], fy = -camera._world[9], fz = -camera._world[10];
+    const fl2 = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl2;
+    fy /= fl2;
+    fz /= fl2;
+    const aspect = this.canvas.width / Math.max(1, this.canvas.height), diag = Math.hypot(1, aspect) * Math.tan(camera.fov * Math.PI / 360), D = sh.distance > 0 ? sh.distance : sh.extent * 1.5;
+    const splits = [], mats = new Float32Array(64), sp = new Float32Array(4), sc = new Float32Array(4);
+    for (let i = 0; i < nC; i++) splits.push(sh.cascadeSplits && sh.cascadeSplits[i] > 0 ? sh.cascadeSplits[i] : D * Math.pow((i + 1) / nC, 2));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo);
+    gl.viewport(0, 0, size, size);
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(true);
+    this._st.depthWrite = true;
+    gl.enable(gl.DEPTH_TEST);
+    this._st.depthTest = true;
+    gl.disable(gl.BLEND);
+    this._st.blend = false;
+    gl.enable(gl.CULL_FACE);
+    this._st.cull = true;
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2, 4);
+    let r0 = 1;
+    for (let i = 0; i < nC; i++) {
+      const n = i ? splits[i - 1] : camera.near, f = splits[i], mid = (n + f) / 2, r = Math.max(1, Math.ceil(Math.hypot((f - n) / 2, f * diag)));
+      if (i === 0) r0 = r;
+      const c = [cam[0] + fx * mid, cam[1] + fy * mid, cam[2] + fz * mid];
+      mat4.lookAt(_lv, [c[0] - L[0] * r * 2, c[1] - L[1] * r * 2, c[2] - L[2] * r * 2], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
+      mat4.ortho(_lp, -r, r, -r, r, 0.01, r * 4.5);
+      mat4.multiply(_lvp, _lp, _lv);
+      const cw = vec3.transformMat4(new Float64Array(3), c, _lvp), tx = cw[0] * 0.5 * size, ty = cw[1] * 0.5 * size;
+      _lvp[12] += (Math.round(tx) - tx) / (0.5 * size);
+      _lvp[13] += (Math.round(ty) - ty) / (0.5 * size);
+      mat4.multiply(_sm, _bias, _lvp);
+      mats.set(_sm, i * 16);
+      sp[i] = f;
+      sc[i] = r / r0;
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, S.tex, 0, i);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this._pass++;
+      const sphere = [c[0], c[1], c[2], r * 1.75], sctx = Object.assign({}, base, { vpF: Float32Array.from(_lvp) });
+      for (const m of lists.meshes) {
+        if (!m.castShadow || m.material.transparent || m.material.alphaTest > 0 || m.geometry.mode !== "triangles") continue;
+        m.updateWorldBounds();
+        const cx = (m.wmin[0] + m.wmax[0]) / 2, cy = (m.wmin[1] + m.wmax[1]) / 2, cz = (m.wmin[2] + m.wmax[2]) / 2, rr = Math.hypot(m.wmax[0] - m.wmin[0], m.wmax[1] - m.wmin[1], m.wmax[2] - m.wmin[2]) / 2;
+        if (Math.hypot(cx - sphere[0], cy - sphere[1], cz - sphere[2]) > rr + sphere[3]) continue;
+        this._drawMesh(m, sctx, true);
+      }
+      for (const m of lists.instanced) {
+        if (m.castShadow && !m.material.transparent && m.geometry.mode === "triangles") this._drawInstanced(m, sctx, true, sphere);
+      }
+    }
+    for (let i = nC; i < 4; i++) sp[i] = splits[nC - 1];
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    Object.assign(base, { shadowOn: true, cascadeMatF: mats, cascadeSplits: sp, cascadeScale: sc, cascades: nC, shadowSize: size, shadowBias: sh.bias, normalBias: sh.normalBias });
   }
   /* ---------- GPUタイマ ---------- */
   _timerBegin() {
@@ -2182,7 +2426,7 @@ var WebGL2Renderer = class {
     }
   }
   _flagsFor(mesh, geo, mat, instanced, shadowRecv) {
-    return { INSTANCED: instanced, MAP: !!mat.map, VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === "lines", ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit) };
+    return { INSTANCED: instanced, MAP: !!mat.map, VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === "lines", ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== void 0 && mesh.fade !== null && !mat.transparent, FOG: !!this._fog };
   }
   _setFrame(p, ctx) {
     if (p.pass === this._pass) return;
@@ -2193,6 +2437,11 @@ var WebGL2Renderer = class {
     if (p.flags.DEPTH_ONLY) return;
     gl.uniform3fv(L("u_ambient"), this._ambient);
     gl.uniform3f(L("u_cam"), ctx.cam[0], ctx.cam[1], ctx.cam[2]);
+    if (p.flags.FOG) {
+      gl.uniform3fv(L("u_fogColor"), this._fog.color);
+      gl.uniform2f(L("u_fogRange"), this._fog.near, this._fog.far);
+      gl.uniform1f(L("u_fogDensity"), this._fog.density);
+    }
     gl.uniform1i(L("u_numDir"), this._nDir);
     gl.uniform3fv(L("u_dirDir"), this._dirL);
     gl.uniform3fv(L("u_dirColor"), this._dirC);
@@ -2200,12 +2449,23 @@ var WebGL2Renderer = class {
     gl.uniform3fv(L("u_pointPos"), this._ptP);
     gl.uniform4fv(L("u_pointColor"), this._ptC);
     if (p.flags.SHADOW_RECV) {
-      gl.uniformMatrix4fv(L("u_shadowMat"), false, ctx.shadowMatF);
       gl.uniform1f(L("u_normalBias"), ctx.normalBias);
       gl.uniform1f(L("u_shadowTexel"), 1 / ctx.shadowSize);
       gl.uniform1f(L("u_shadowBias"), ctx.shadowBias);
-      gl.uniform1i(L("u_shadowMap"), 1);
-      this._bindTex(1, this._shadow.tex);
+      if (p.flags.CSM) {
+        gl.uniformMatrix4fv(L("u_shadowMats"), false, ctx.cascadeMatF);
+        gl.uniform4fv(L("u_cascadeSplits"), ctx.cascadeSplits);
+        gl.uniform4fv(L("u_cascadeScale"), ctx.cascadeScale);
+        gl.uniform1i(L("u_numCascades"), ctx.cascades);
+        gl.uniform1i(L("u_shadowMap"), 1);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._shadow.tex);
+        this._st.tex1 = null;
+      } else {
+        gl.uniformMatrix4fv(L("u_shadowMat"), false, ctx.shadowMatF);
+        gl.uniform1i(L("u_shadowMap"), 1);
+        this._bindTex(1, this._shadow.tex);
+      }
     }
   }
   _setMaterial(p, mat, depth) {
@@ -2224,13 +2484,21 @@ var WebGL2Renderer = class {
   }
   _drawMesh(mesh, ctx, depth) {
     const gl = this.gl, geo = mesh.geometry, mat = mesh.material, g = this._geo(geo);
-    const flags = depth ? { DEPTH_ONLY: true } : this._flagsFor(mesh, geo, mat, false, ctx.shadowOn);
+    const flags = depth ? { DEPTH_ONLY: true, MORPH: !!(geo.morph && mesh.morphRange) } : this._flagsFor(mesh, geo, mat, false, ctx.shadowOn);
     const p = this._program(flags);
     this._use(p);
     this._setFrame(p, ctx);
     const w = mesh._world;
     for (let i = 0; i < 16; i++) _f32[i] = w[i];
     gl.uniformMatrix4fv(this._loc(p, "u_model"), false, _f32);
+    if (p.flags.MORPH) {
+      gl.uniform3f(this._loc(p, "u_morphCam"), ctx.cam[0], ctx.cam[1], ctx.cam[2]);
+      gl.uniform2f(this._loc(p, "u_morph"), mesh.morphRange[0], mesh.morphRange[1]);
+    }
+    if (p.flags.FADE) {
+      gl.uniform1f(this._loc(p, "u_fade"), mesh.fade);
+      gl.uniform1f(this._loc(p, "u_fadeOut"), mesh.fadeOut ? 1 : 0);
+    }
     if (!depth) {
       mat4.normalMatrix(_n9, w);
       gl.uniformMatrix3fv(this._loc(p, "u_normalMat"), false, _n9);
@@ -2316,6 +2584,7 @@ var WebGL2Renderer = class {
     st.uploadBytes = 0;
     st.vertices = 0;
     st.visibilityCulled = 0;
+    this._fog = scene.fog && scene.fog.enabled ? scene.fog : null;
     this._frame++;
     scene.updateMatrices();
     const W = this.canvas.width, H = this.canvas.height;
@@ -2368,9 +2637,16 @@ var WebGL2Renderer = class {
     }
     const base = { time: ctx.time || 0, cam, lodBias: ctx.lodBias || 1, vpF: new Float32Array(16), shadowOn: false };
     const wantShadow = !!(ctx.shadows && caster && !this._shadowFailed);
+    this._csmN = 0;
+    if (!wantShadow) this.stats.shadowCascades = 0;
     if (wantShadow) {
-      const sh = caster.shadow, size = Math.min(sh.mapSize, ctx.shadowMapSize || sh.mapSize), S = this._ensureShadow(size);
-      if (S) {
+      const sh = caster.shadow, size = Math.min(sh.mapSize, ctx.shadowMapSize || sh.mapSize), nC = (sh.cascades | 0) > 1 && !this._csmFailed ? Math.min(4, sh.cascades | 0) : 1;
+      let S = nC > 1 ? this._ensureShadowArray(size, nC) : null;
+      if (!S) S = this._ensureShadow(size);
+      this._csmN = S && S.array ? nC : 0;
+      this.stats.shadowCascades = this._csmN || (S ? 1 : 0);
+      if (S && S.array) this._renderCascades(S, caster, camera, lists, base, size, nC);
+      if (S && !S.array) {
         const e = sh.extent, c = sh.target || ctx.shadowCenter || [cam[0] - camera._world[8] * e, cam[1] - camera._world[9] * e, cam[2] - camera._world[10] * e];
         const d = caster.direction, dl = Math.hypot(d[0], d[1], d[2]) || 1, L = [d[0] / dl, d[1] / dl, d[2] / dl];
         mat4.lookAt(_lv, [c[0] - L[0] * e * 2, c[1] - L[1] * e * 2, c[2] - L[2] * e * 2], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
@@ -2414,7 +2690,17 @@ var WebGL2Renderer = class {
       }
     }
     st.shadows = base.shadowOn;
-    gl.viewport(0, 0, W, H);
+    const post = ctx.postProcessing && ctx.postProcessing.active ? ctx.postProcessing : null;
+    let postW = W, postH = H;
+    if (post) {
+      const scale = post.resolutionScale || 1;
+      postW = Math.max(1, Math.round(W * scale));
+      postH = Math.max(1, Math.round(H * scale));
+      this._ensurePostTarget(postW, postH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this._postTarget.fbo);
+      gl.viewport(0, 0, postW, postH);
+    } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, postW, postH);
     this._pass++;
     base.vpF = Float32Array.from(camera.viewProjection);
     const bg = scene.background;
@@ -2460,6 +2746,7 @@ var WebGL2Renderer = class {
       this._renderState(o.material, true);
       o.type === "Mesh" ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false);
     }
+    if (post) this._postPass(post, postW, postH);
     this._bindVAO(null);
     this._timerEnd();
     st.textureBytes = this._bytes.tex;
@@ -2487,6 +2774,14 @@ var WebGL2Renderer = class {
       }
       this._freeShadow();
       if (this._white) gl.deleteTexture(this._white);
+      if (this._postTarget) {
+        gl.deleteFramebuffer(this._postTarget.fbo);
+        gl.deleteTexture(this._postTarget.tex);
+        gl.deleteRenderbuffer(this._postTarget.depth);
+        this._postTarget = null;
+      }
+      if (this._postProgram) gl.deleteProgram(this._postProgram);
+      if (this._postVao) gl.deleteVertexArray(this._postVao);
       for (const p of this.programs.values()) gl.deleteProgram(p.program);
       if (this._timer) for (const q of this._timer.pending) gl.deleteQuery(q);
     } else for (const r of this._resources) if (r._gpu) r._gpu.delete(this);
@@ -4722,7 +5017,8 @@ var SHAPE_AABB = 1;
 var SHAPE_OBB = 2;
 var SHAPE_CAPSULE = 3;
 var SHAPE_PLANE = 4;
-var SHAPE_NAMES = ["sphere", "aabb", "obb", "capsule", "plane"];
+var SHAPE_HEIGHTFIELD = 5;
+var SHAPE_NAMES = ["sphere", "aabb", "obb", "capsule", "plane", "heightfield"];
 var SHAPE_BY_NAME = { sphere: SHAPE_SPHERE2, aabb: SHAPE_AABB, box: SHAPE_AABB, obb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE };
 function quatToAxes(x, y, z, w, out, o) {
   const l = Math.hypot(x, y, z, w);
@@ -4786,6 +5082,215 @@ function computeAABB(type, pos, pi, par, qi, rotm, ri, out, o) {
   out[o + 3] = x + ex;
   out[o + 4] = y + ey;
   out[o + 5] = z + ez;
+}
+
+// src/collision/heightfield.js
+var HeightfieldData = class {
+  /** @param {{heights:Float32Array|Float64Array|number[], nx:number, nz:number, cell:number}} o  nx, nz はセル数（頂点は (nx+1)×(nz+1)） */
+  constructor(o) {
+    const { heights, nx, nz, cell } = o;
+    if (!(nx >= 1 && nz >= 1) || !Number.isInteger(nx) || !Number.isInteger(nz)) throw new RangeError("HeightfieldData: nx, nz \u306F 1 \u4EE5\u4E0A\u306E\u6574\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!(cell > 0) || !isFinite(cell)) throw new RangeError("HeightfieldData: cell \u306F\u6B63\u306E\u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!heights || heights.length !== (nx + 1) * (nz + 1)) throw new RangeError("HeightfieldData: heights \u306E\u9577\u3055\u306F (nx+1)*(nz+1) \u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.heights = heights;
+    this.nx = nx;
+    this.nz = nz;
+    this.cell = cell;
+    this.minY = Infinity;
+    this.maxY = -Infinity;
+    for (let k = 0; k < heights.length; k++) {
+      const h = heights[k];
+      if (!isFinite(h)) throw new RangeError("HeightfieldData: heights \u306B\u6709\u9650\u3067\u306A\u3044\u5024\u304C\u3042\u308A\u307E\u3059\u3002");
+      if (h < this.minY) this.minY = h;
+      if (h > this.maxY) this.maxY = h;
+    }
+    this.sizeX = nx * cell;
+    this.sizeZ = nz * cell;
+  }
+  get byteSize() {
+    return this.heights.byteLength;
+  }
+};
+var _S = { h: 0, nx: 0, ny: 1, nz: 0 };
+function sampleHeightfield(hf, lx, lz) {
+  const c = hf.cell, fx = lx / c, fz = lz / c;
+  if (!(fx >= 0 && fz >= 0 && fx <= hf.nx && fz <= hf.nz)) return false;
+  let i = Math.floor(fx), j = Math.floor(fz);
+  if (i >= hf.nx) i = hf.nx - 1;
+  if (j >= hf.nz) j = hf.nz - 1;
+  const u = fx - i, v = fz - j, W = hf.nx + 1, H = hf.heights, k = j * W + i, h00 = H[k], h10 = H[k + 1], h01 = H[k + W], h11 = H[k + W + 1];
+  let dx, dz;
+  if (u >= v) {
+    _S.h = h00 + u * (h10 - h00) + v * (h11 - h10);
+    dx = h10 - h00;
+    dz = h11 - h10;
+  } else {
+    _S.h = h00 + u * (h11 - h01) + v * (h01 - h00);
+    dx = h11 - h01;
+    dz = h01 - h00;
+  }
+  const l = Math.sqrt(dx * dx + c * c + dz * dz);
+  _S.nx = -dx / l;
+  _S.ny = c / l;
+  _S.nz = -dz / l;
+  return true;
+}
+function rayHeightfield(hf, ox, oy, oz, dx, dy, dz, tmax, h, inflate = 0) {
+  const lim = Math.min(tmax, 1e9), x1 = hf.sizeX, z1 = hf.sizeZ;
+  let ta = 0, tb = lim;
+  if (Math.abs(dx) < 1e-14) {
+    if (ox < 0 || ox > x1) return false;
+  } else {
+    let a = (0 - ox) / dx, b = (x1 - ox) / dx;
+    if (a > b) {
+      const t = a;
+      a = b;
+      b = t;
+    }
+    if (a > ta) ta = a;
+    if (b < tb) tb = b;
+  }
+  if (Math.abs(dz) < 1e-14) {
+    if (oz < 0 || oz > z1) return false;
+  } else {
+    let a = (0 - oz) / dz, b = (z1 - oz) / dz;
+    if (a > b) {
+      const t = a;
+      a = b;
+      b = t;
+    }
+    if (a > ta) ta = a;
+    if (b < tb) tb = b;
+  }
+  if (ta > tb) return false;
+  const yTop = hf.maxY + inflate * 1.5 + 1e-6;
+  if (oy + dy * ta > yTop && oy + dy * tb > yTop) return false;
+  const hs = Math.hypot(dx, dz), step = hs > 1e-9 ? Math.min(hf.cell * 0.5 / hs, lim) : lim, f = (t) => {
+    const px = ox + dx * t, pz = oz + dz * t;
+    if (!sampleHeightfield(hf, px, pz)) return NaN;
+    return oy + dy * t - (_S.h + inflate / _S.ny);
+  };
+  let t0 = ta, f0 = f(t0);
+  if (f0 <= 0) {
+    if (t0 > 0) {
+    }
+    sampleHeightfield(hf, ox + dx * t0, oz + dz * t0);
+    h.t = t0;
+    h.inside = t0 === 0;
+    h.nx = _S.nx;
+    h.ny = _S.ny;
+    h.nz = _S.nz;
+    return true;
+  }
+  const n = Math.max(1, Math.ceil((tb - ta) / step));
+  for (let k = 1; k <= n; k++) {
+    const t1 = k === n ? tb : ta + k * step, f1 = f(t1);
+    if (f1 !== f1) {
+      t0 = t1;
+      f0 = f1;
+      continue;
+    }
+    if (f0 === f0 && f1 <= 0) {
+      let lo = t0, hi = t1;
+      for (let it = 0; it < 24; it++) {
+        const m = (lo + hi) * 0.5;
+        const fm = f(m);
+        if (fm !== fm || fm > 0) lo = m;
+        else hi = m;
+      }
+      const t = hi;
+      sampleHeightfield(hf, ox + dx * t, oz + dz * t);
+      h.t = t;
+      h.inside = false;
+      h.nx = _S.nx;
+      h.ny = _S.ny;
+      h.nz = _S.nz;
+      return t <= tmax;
+    }
+    t0 = t1;
+    f0 = f1;
+  }
+  return false;
+}
+function sphereAt(hf, ox, oz, px, py, pz, r, m, id, o, add2) {
+  if (!sampleHeightfield(hf, px - ox, pz - oz)) return false;
+  const d = _S.ny * (py - _S.h);
+  if (!(d < r + m)) return false;
+  const kk = (r + d) * 0.5;
+  add2(o, px - _S.nx * kk, py - _S.ny * kk, pz - _S.nz * kk, r - d, id);
+  return true;
+}
+function sphereHeightfield(S, a, b, o, m, add2, setN2) {
+  const P = S.pos, Q = S.par, hf = S.hf[b], i = a * 3, j = b * 3;
+  if (!hf) return;
+  if (sphereAt(hf, P[j], P[j + 2], P[i], P[i + 1], P[i + 2], Q[a * 4], m, 0, o, add2)) setN2(o, -_S.nx, -_S.ny, -_S.nz);
+}
+function capsuleHeightfield(S, a, b, o, m, add2, setN2) {
+  const P = S.pos, Q = S.par, R = S.rotm, hf = S.hf[b], ia = a * 3, ra = a * 9, j = b * 3, r = Q[a * 4], hl = Q[a * 4 + 1];
+  if (!hf) return;
+  const ex = [0, 0], ey = [0, 0], ez = [0, 0], hh = [0, 0], ok = [false, false];
+  let best = Infinity, nx = 0, ny = 1, nz = 0, any = false;
+  for (let k = 0; k < 2; k++) {
+    const s = k === 0 ? -hl : hl;
+    ex[k] = P[ia] + R[ra + 3] * s;
+    ey[k] = P[ia + 1] + R[ra + 4] * s;
+    ez[k] = P[ia + 2] + R[ra + 5] * s;
+    if (!sampleHeightfield(hf, ex[k] - P[j], ez[k] - P[j + 2])) continue;
+    ok[k] = true;
+    hh[k] = _S.h;
+    const d = _S.ny * (ey[k] - _S.h);
+    if (d < r + m && d < best) {
+      best = d;
+      nx = _S.nx;
+      ny = _S.ny;
+      nz = _S.nz;
+      any = true;
+    }
+  }
+  if (!any) return;
+  for (let k = 0; k < 2; k++) {
+    if (!ok[k]) continue;
+    const d = ny * (ey[k] - hh[k]);
+    if (!(d < r + m)) continue;
+    const kk = (r + d) * 0.5;
+    add2(o, ex[k] - nx * kk, ey[k] - ny * kk, ez[k] - nz * kk, r - d, k);
+  }
+  if (o.count > 0) setN2(o, -nx, -ny, -nz);
+}
+function boxHeightfield(S, a, b, o, m, add2, setN2) {
+  const P = S.pos, Q = S.par, R = S.rotm, hf = S.hf[b], ia = a * 3, ra = a * 9, qa = a * 4, j = b * 3;
+  if (!hf) return;
+  const hx = Q[qa], hy = Q[qa + 1], hz = Q[qa + 2];
+  let deepest = Infinity, nx = 0, ny = 1, nz = 0, any = false;
+  const cx = [0, 0, 0, 0, 0, 0, 0, 0], cy = [0, 0, 0, 0, 0, 0, 0, 0], cz = [0, 0, 0, 0, 0, 0, 0, 0], ok = [false, false, false, false, false, false, false, false], hh = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (let k = 0; k < 8; k++) {
+    const sx = k & 1 ? hx : -hx, sy = k & 2 ? hy : -hy, sz = k & 4 ? hz : -hz;
+    const x = P[ia] + R[ra] * sx + R[ra + 3] * sy + R[ra + 6] * sz, y = P[ia + 1] + R[ra + 1] * sx + R[ra + 4] * sy + R[ra + 7] * sz, z = P[ia + 2] + R[ra + 2] * sx + R[ra + 5] * sy + R[ra + 8] * sz;
+    cx[k] = x;
+    cy[k] = y;
+    cz[k] = z;
+    if (!sampleHeightfield(hf, x - P[j], z - P[j + 2])) continue;
+    const d = _S.ny * (y - _S.h);
+    hh[k] = _S.h;
+    ok[k] = true;
+    if (d < m && d < deepest) {
+      deepest = d;
+      nx = _S.nx;
+      ny = _S.ny;
+      nz = _S.nz;
+      any = true;
+    }
+  }
+  if (!any) return;
+  for (let k = 0; k < 8; k++) {
+    if (!ok[k]) continue;
+    const depth = ny * (hh[k] - cy[k]);
+    if (depth > -m) {
+      const hd = depth * 0.5;
+      add2(o, cx[k] + nx * hd, cy[k] + ny * hd, cz[k] + nz * hd, depth, k);
+    }
+  }
+  if (o.count > 0) setN2(o, -nx, -ny, -nz);
 }
 
 // src/collision/narrowphase.js
@@ -5472,6 +5977,10 @@ function rayShape(S, i, ox, oy, oz, dx, dy, dz, tmax, h, inflate = 0) {
     }
     case SHAPE_CAPSULE:
       return rayCapsule(P[j], P[j + 1], P[j + 2], R[o + 3], R[o + 4], R[o + 5], Q[q + 1], Q[q] + inflate, ox, oy, oz, dx, dy, dz, tmax, h);
+    case SHAPE_HEIGHTFIELD: {
+      const hf = S.hf && S.hf[i];
+      return hf ? rayHeightfield(hf, ox - P[j], oy - P[j + 1], oz - P[j + 2], dx, dy, dz, tmax, h, inflate) : false;
+    }
     default: {
       const nx = Q[q], ny = Q[q + 1], nz = Q[q + 2], off = Q[q + 3] + inflate, dist0 = nx * ox + ny * oy + nz * oz - off, den = nx * dx + ny * dy + nz * dz;
       if (dist0 <= 0) {
@@ -8049,29 +8558,29 @@ var AudioSystem = class {
     if (voice) this._stopVoice(voice);
     return this;
   }
-  playMusic(name, { loop = true, volume = 1, fade = 0 } = {}) {
+  playMusic(name, { loop = true, volume = 1, fade: fade2 = 0 } = {}) {
     if (!this.supported) return null;
     this.stopMusic(0);
-    const v = this._start(name, { loop, volume: fade > 0 ? 0 : volume }, this.musicBus);
+    const v = this._start(name, { loop, volume: fade2 > 0 ? 0 : volume }, this.musicBus);
     if (!v) return null;
     this.music = v;
-    if (fade > 0) {
+    if (fade2 > 0) {
       const t = this.ctx.currentTime;
       v.gain.gain.setValueAtTime(0, t);
-      v.gain.gain.linearRampToValueAtTime(volume, t + fade);
+      v.gain.gain.linearRampToValueAtTime(volume, t + fade2);
     }
     return v;
   }
-  stopMusic(fade = 0) {
+  stopMusic(fade2 = 0) {
     const v = this.music;
     if (!v) return this;
     this.music = null;
-    if (fade > 0 && this.supported) {
+    if (fade2 > 0 && this.supported) {
       const t = this.ctx.currentTime;
       v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-      v.gain.gain.linearRampToValueAtTime(0, t + fade);
+      v.gain.gain.linearRampToValueAtTime(0, t + fade2);
       try {
-        v.src.stop(t + fade);
+        v.src.stop(t + fade2);
       } catch (_) {
       }
     } else this._stopVoice(v);
@@ -9188,17 +9697,23 @@ function capsulePlane2(S, a, b, o, m) {
   }
 }
 var NONE = null;
+var hfSphere = (S, a, b, o, m) => sphereHeightfield(S, a, b, o, m, add, setN);
+var hfBox = (S, a, b, o, m) => boxHeightfield(S, a, b, o, m, add, setN);
+var hfCapsule = (S, a, b, o, m) => capsuleHeightfield(S, a, b, o, m, add, setN);
 var TABLE = [
   /* 球     */
-  [sphereSphere2, sphereBox2, sphereBox2, sphereCapsule2, spherePlane2],
+  [sphereSphere2, sphereBox2, sphereBox2, sphereCapsule2, spherePlane2, hfSphere],
   /* AABB   */
-  [NONE, boxBox2, boxBox2, boxCapsule2, boxPlane2],
+  [NONE, boxBox2, boxBox2, boxCapsule2, boxPlane2, hfBox],
   /* OBB    */
-  [NONE, NONE, boxBox2, boxCapsule2, boxPlane2],
+  [NONE, NONE, boxBox2, boxCapsule2, boxPlane2, hfBox],
   /* カプセル */
-  [NONE, NONE, NONE, capsuleCapsule2, capsulePlane2],
+  [NONE, NONE, NONE, capsuleCapsule2, capsulePlane2, hfCapsule],
   /* 平面   */
-  [NONE, NONE, NONE, NONE, NONE]
+  [NONE, NONE, NONE, NONE, NONE, NONE],
+  /* 高さ場 */
+  [NONE, NONE, NONE, NONE, NONE, NONE]
+  // 1.4: 球/箱/カプセル × 高さ場（高さ場は静的なので高さ場どうしは常に接触なし）
 ];
 function isPairSupported(ta, tb) {
   const lo = ta <= tb ? ta : tb, hi = ta <= tb ? tb : ta;
@@ -9283,7 +9798,7 @@ var BODY_STATIC = 0;
 var BODY_DYNAMIC = 1;
 var BODY_KINEMATIC = 2;
 var TYPE_BY_NAME = { static: BODY_STATIC, dynamic: BODY_DYNAMIC, kinematic: BODY_KINEMATIC };
-var SHAPE_BY_NAME2 = { sphere: SHAPE_SPHERE2, box: SHAPE_OBB, obb: SHAPE_OBB, aabb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE };
+var SHAPE_BY_NAME2 = { sphere: SHAPE_SPHERE2, box: SHAPE_OBB, obb: SHAPE_OBB, aabb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE, heightfield: SHAPE_HEIGHTFIELD };
 var FL_SENSOR = 1;
 var MF_SENSOR = 1;
 var COMBINE = {
@@ -9461,6 +9976,7 @@ var RigidBodyWorld = class {
     this.userData = [];
     this.node = [];
     this.nodeAttached = new Uint8Array(0);
+    this.hf = [];
     this._grow(256);
     this.timestep = new FixedTimestep({ fixedDt: o.fixedTimeStep, maxSubSteps: o.maxSubSteps, maxFrameDt: o.maxFrameDt, timeScale: o.timeScale });
     this.awake = new Int32Array(256);
@@ -9599,7 +10115,7 @@ var RigidBodyWorld = class {
   /* ================================================================== 追加・削除 */
   /**
    * 剛体を追加してハンドルを返す。
-   *  type: 'static'|'dynamic'|'kinematic'（既定 dynamic） shape: 'sphere'|'box'|'obb'|'aabb'|'capsule'|'plane'
+   *  type: 'static'|'dynamic'|'kinematic'（既定 dynamic） shape: 'sphere'|'box'|'obb'|'aabb'|'capsule'|'plane'|'heightfield'(1.4, static のみ: heightfield=HeightfieldData, position=格子の左下)
    *  radius / halfExtents / size / halfLength / normal+offset  position / orientation([x,y,z,w]) / velocity / angularVelocity
    *  mass | density(既定 1) restitution friction | staticFriction/dynamicFriction linearDamping angularDamping gravityScale
    *  group(カテゴリ bit) mask(衝突相手のカテゴリ bit) sensor(コリジョンのみ・応答なし) lockRotation(回転しない軽量ボディ)
@@ -9612,6 +10128,12 @@ var RigidBodyWorld = class {
     const shape = SHAPE_BY_NAME2[d.shape === void 0 ? "sphere" : d.shape];
     if (shape === void 0) throw new RangeError("addBody: \u672A\u77E5\u306E shape " + d.shape + "\uFF08sphere/box/obb/aabb/capsule/plane\uFF09");
     if (shape === SHAPE_PLANE && btype !== BODY_STATIC) throw new RangeError("addBody: \u5E73\u9762\u306F static \u306E\u307F\u4F7F\u3048\u307E\u3059\u3002");
+    if (shape === SHAPE_HEIGHTFIELD && btype !== BODY_STATIC) throw new RangeError("addBody: \u9AD8\u3055\u5834\u306F static \u306E\u307F\u4F7F\u3048\u307E\u3059\u3002");
+    let hfd = null;
+    if (shape === SHAPE_HEIGHTFIELD) {
+      hfd = d.heightfield instanceof HeightfieldData ? d.heightfield : d.heightfield ? new HeightfieldData(d.heightfield) : null;
+      if (!hfd) throw new RangeError('addBody: shape:"heightfield" \u306B\u306F heightfield\uFF08HeightfieldData \u304B {heights,nx,nz,cell}\uFF09\u304C\u5FC5\u8981\u3067\u3059\u3002');
+    }
     const par = [0, 0, 0, 0], fin = (...v2) => v2.every((x) => typeof x === "number" && isFinite(x));
     if (shape === SHAPE_SPHERE2) {
       const r = d.radius === void 0 ? 0.5 : d.radius;
@@ -9628,6 +10150,10 @@ var RigidBodyWorld = class {
       if (!(r > 0 && hl >= 0) || !fin(r, hl)) throw new RangeError("addBody: radius>0, halfLength>=0 \u304C\u5FC5\u8981\u3067\u3059\u3002");
       par[0] = r;
       par[1] = hl;
+    } else if (shape === SHAPE_HEIGHTFIELD) {
+      par[0] = hfd.cell;
+      par[1] = hfd.nx;
+      par[2] = hfd.nz;
     } else {
       const n = d.normal || [0, 1, 0], l = Math.hypot(n[0], n[1], n[2]);
       if (!(l > 0) || !fin(n[0], n[1], n[2])) throw new RangeError("addBody: \u5E73\u9762\u306E normal \u304C\u4E0D\u6B63\u3067\u3059\u3002");
@@ -9646,6 +10172,7 @@ var RigidBodyWorld = class {
     if (i >= this.count) this.count = i + 1;
     this.live[i] = 1;
     this.gen[i] = Math.floor(h / HANDLE_INDEX_LIMIT);
+    this.hf[i] = hfd;
     this.type[i] = shape;
     this.btype[i] = btype;
     this.par[i * 4] = par[0];
@@ -9750,6 +10277,15 @@ var RigidBodyWorld = class {
     if (this.btype[i] === BODY_DYNAMIC) worldInvInertia(this.rotm, i * 9, this.invI[i * 3], this.invI[i * 3 + 1], this.invI[i * 3 + 2], this.iw, i * 9);
     else this.iw.fill(0, i * 9, i * 9 + 9);
     computeAABB(this.type[i], this.pos, i * 3, this.par, i * 4, this.rotm, i * 9, this.aabb, i * 6);
+    if (this.type[i] === SHAPE_HEIGHTFIELD) {
+      const hf = this.hf[i], a = this.aabb, k = i * 6, p = this.pos, j = i * 3;
+      a[k] = p[j];
+      a[k + 1] = p[j + 1] + hf.minY;
+      a[k + 2] = p[j + 2];
+      a[k + 3] = p[j] + hf.sizeX;
+      a[k + 4] = p[j + 1] + hf.maxY;
+      a[k + 5] = p[j + 2] + hf.sizeZ;
+    }
     if (this.type[i] !== SHAPE_PLANE) {
       const m = this.options.contactMargin, a = this.aabb, k = i * 6;
       a[k] -= m;
@@ -9770,6 +10306,7 @@ var RigidBodyWorld = class {
     this.live[i] = 0;
     this.flags[i] = 0;
     this.userData[i] = null;
+    this.hf[i] = null;
     this.alloc.free(h);
     this._listsDirty = true;
     return true;
@@ -9786,6 +10323,7 @@ var RigidBodyWorld = class {
       this.flags[i] = 0;
       this.userData[i] = null;
       this.node[i] = null;
+      this.hf[i] = null;
     }
     this.alloc.clear();
     this.count = 0;
@@ -10282,6 +10820,11 @@ var RigidBodyWorld = class {
       this._angularVelocityTo(i, nq[0] / l, nq[1] / l, nq[2] / l, nq[3] / l, inv);
     }
   }
+  /** 1.3: 外部ループ（Game）用。これから `steps` 回 step() を呼ぶ前に、kinematic ボディに結合した Node の動きを速度へ変換する（advance() が内部でやっていることと同じ）。 */
+  prepareKinematicNodes(steps = 1) {
+    this._pullKinematicNodes(steps);
+    return this;
+  }
   _wakeNear() {
   }
   /* ================================================================== 拘束（拡張基盤） */
@@ -10381,6 +10924,52 @@ var RigidBodyWorld = class {
   getStats() {
     this._fillStats();
     return Object.assign({}, this.stats);
+  }
+  /**
+   * 1.5: 原点再配置（Floating Origin）。すべての剛体の位置を (-dx,-dy,-dz) だけ平行移動する（描画座標の原点を (dx,dy,dz) へ動かしたのと同じ）。
+   * 相対的な幾何・速度・姿勢・スリープ状態・接触のウォームスタートは保たれる（接触点も同じだけ動かす）。ステップの合間（step/advance の外）で呼ぶこと。
+   * @returns {number} 移動した剛体数
+   */
+  shiftOrigin(dx, dy = 0, dz = 0) {
+    if (this.disposed) return 0;
+    if (!(isFinite(dx) && isFinite(dy) && isFinite(dz))) throw new RangeError("shiftOrigin: \u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    let n = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (!this.live[i]) continue;
+      const j = i * 3;
+      if (this.type[i] === SHAPE_PLANE) {
+        const q = i * 4, off = this.par[q + 3] - (this.par[q] * dx + this.par[q + 1] * dy + this.par[q + 2] * dz);
+        this.par[q + 3] = off;
+        this.pos[j] = this.par[q] * off;
+        this.pos[j + 1] = this.par[q + 1] * off;
+        this.pos[j + 2] = this.par[q + 2] * off;
+        this.prevPos[j] = this.pos[j];
+        this.prevPos[j + 1] = this.pos[j + 1];
+        this.prevPos[j + 2] = this.pos[j + 2];
+        n++;
+        continue;
+      }
+      this.pos[j] -= dx;
+      this.pos[j + 1] -= dy;
+      this.pos[j + 2] -= dz;
+      this.prevPos[j] -= dx;
+      this.prevPos[j + 1] -= dy;
+      this.prevPos[j + 2] -= dz;
+      this._refresh(i);
+      n++;
+    }
+    for (const ms of [this.cur, this.prev]) for (let m = 0; m < ms.n; m++) for (let k = 0; k < ms.cnt[m]; k++) {
+      const q = (m * 4 + k) * 3;
+      ms.p[q] -= dx;
+      ms.p[q + 1] -= dy;
+      ms.p[q + 2] -= dz;
+    }
+    this.bp = null;
+    this._bpKind = "";
+    this._cell = 0;
+    this._listsDirty = true;
+    this.originShifts = (this.originShifts || 0) + 1;
+    return n;
   }
   /* ================================================================== ブロードフェーズ */
   _rebuildLists() {
@@ -11159,8 +11748,78 @@ function applyImpulse(vel, ang, im, iw, a, b, ja, jb, wa, wb, rarr, rbarr, k3, p
   }
 }
 
+// src/postprocessing.js
+var EFFECT_DEFAULTS = {
+  posterize: { enabled: false, levels: 6 },
+  dithering: { enabled: false, strength: 0.12 },
+  outline: { enabled: false, threshold: 0.12, color: [0, 0, 0] },
+  pixelation: { enabled: false, pixelSize: 3 }
+};
+var PostProcessPipeline = class {
+  constructor(options = {}) {
+    this.enabled = options.enabled !== false;
+    this.resolutionScale = options.resolutionScale === void 0 ? 1 : clamp2(options.resolutionScale, 0.25, 1);
+    this.effects = new Map(Object.entries(EFFECT_DEFAULTS).map(([name, defaults]) => [name, { ...defaults, ...options.effects && options.effects[name] }]));
+    this.customShaders = /* @__PURE__ */ new Map();
+    this.revision = 0;
+  }
+  setEnabled(enabled) {
+    this.enabled = !!enabled;
+    return this;
+  }
+  setEffect(name, options = {}) {
+    const effect = this.effects.get(name);
+    if (!effect) throw new RangeError(`Unknown post-process effect: ${name}`);
+    const next = { ...effect, ...options };
+    if (name === "posterize") next.levels = Math.max(2, Math.min(32, Math.round(finite(next.levels, "levels"))));
+    if (name === "dithering") next.strength = clamp2(finite(next.strength, "strength"), 0, 1);
+    if (name === "outline") {
+      next.threshold = clamp2(finite(next.threshold, "threshold"), 0, 1);
+      if (!Array.isArray(next.color) || next.color.length !== 3 || next.color.some((v) => !Number.isFinite(v))) throw new TypeError("outline.color must be three finite values");
+    }
+    if (name === "pixelation") next.pixelSize = Math.max(1, Math.min(64, Math.round(finite(next.pixelSize, "pixelSize"))));
+    this.effects.set(name, next);
+    return this;
+  }
+  /** Register a fragment shader body that transforms vec4 color using uv and uniforms. */
+  registerShader(name, fragmentBody, uniforms = {}) {
+    if (!/^[A-Za-z][\w-]{0,63}$/.test(name) || typeof fragmentBody !== "string" || !fragmentBody.trim()) throw new TypeError("Custom shader requires a valid name and GLSL fragment body");
+    this.customShaders.set(name, { fragmentBody, uniforms: { ...uniforms }, enabled: true });
+    this.revision++;
+    return this;
+  }
+  setShaderEnabled(name, enabled) {
+    const s = this.customShaders.get(name);
+    if (!s) throw new RangeError(`Unknown shader: ${name}`);
+    s.enabled = !!enabled;
+    this.revision++;
+    return this;
+  }
+  setShaderUniform(name, uniform, value) {
+    const s = this.customShaders.get(name);
+    if (!s || !(uniform in s.uniforms)) throw new RangeError(`Unknown shader uniform: ${name}.${uniform}`);
+    s.uniforms[uniform] = value;
+    return this;
+  }
+  removeShader(name) {
+    const ok = this.customShaders.delete(name);
+    if (ok) this.revision++;
+    return ok;
+  }
+  get active() {
+    return this.enabled && ([...this.effects.values()].some((e) => e.enabled) || this.customShaders.size > 0);
+  }
+};
+function finite(v, name) {
+  if (!Number.isFinite(v)) throw new TypeError(`${name} must be finite`);
+  return v;
+}
+function clamp2(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+
 // src/engine.js
-var VERSION = "1.2.0";
+var VERSION = "1.5.0";
 var LIVE = /* @__PURE__ */ new WeakMap();
 var EASE = { linear: (t) => t, easeIn: (t) => t * t, easeOut: (t) => 1 - (1 - t) * (1 - t), easeInOut: (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 };
 function isSupported() {
@@ -11198,6 +11857,7 @@ var Engine = class extends Emitter {
     this._contextLost = false;
     this._resumeAfterHidden = false;
     this._resumeAfterLost = false;
+    this.postProcessing = new PostProcessPipeline(o.postProcessing || {});
     this._errorHandler = (e, src) => this._reportError(e, src);
     this._onStats = typeof o.onStats === "function" ? o.onStats : null;
     if (typeof o.onError === "function") this.on("error", o.onError);
@@ -11602,7 +12262,7 @@ var Engine = class extends Emitter {
     this.resize();
     this.emit("beforeRender", {});
     const st = ADAPTIVE_STEPS[this.adaptive.enabled ? this.adaptive.level : 0];
-    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null };
+    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null, postProcessing: this.postProcessing };
     this.renderer.render(this.scene, this.camera, ctx);
     this.emit("afterRender", {});
   }
@@ -11613,6 +12273,12 @@ var Engine = class extends Emitter {
     this._renderFrame();
     this._publishStats();
     return true;
+  }
+  /** 1.3: 外部ループ（Game）から「更新だけ」を 1 フレーム進める（ジョブ・addUpdate・tween・アニメ・システム・Engine 側の物理）。描画は renderOnce()。 */
+  stepFrame(dt) {
+    this._assertAlive();
+    this._step(dt);
+    return this;
   }
   /** 描画して RGBA ピクセルを返す（検証・サムネイル用）。 */
   capture() {
@@ -11675,6 +12341,7 @@ var Engine = class extends Emitter {
       visibleChunks: r.visibleChunks,
       culledChunks: r.culledChunks,
       shadows: r.shadows,
+      shadowCascades: r.shadowCascades,
       programs: r.programs,
       geometries: r.geometries,
       textures: r.textures,
@@ -12464,25 +13131,25 @@ var Animator = class extends Emitter {
     return this;
   }
   /** 状態へ遷移（fade 秒でクロスフェード）。 */
-  go(stateName, { fade = 0.2 } = {}) {
+  go(stateName, { fade: fade2 = 0.2 } = {}) {
     const s = this.states.get(stateName);
     if (!s) throw new MassiveEngineError("\u672A\u5B9A\u7FA9\u306E\u72B6\u614B: " + stateName, "E_ANIM");
     if (this.currentState === stateName) return this;
     this.currentState = stateName;
-    return this.play(s.clip, { fade, speed: s.speed, loop: s.loop, exclusive: true });
+    return this.play(s.clip, { fade: fade2, speed: s.speed, loop: s.loop, exclusive: true });
   }
-  play(clipName, { fade = 0, speed = 1, loop, weight = 1, startTime = 0, exclusive = true } = {}) {
+  play(clipName, { fade: fade2 = 0, speed = 1, loop, weight = 1, startTime = 0, exclusive = true } = {}) {
     const clip = this.clips.get(clipName);
     if (!clip) throw new MassiveEngineError("\u672A\u767B\u9332\u306E\u30AF\u30EA\u30C3\u30D7: " + clipName, "E_ANIM");
     if (exclusive) for (const a of this.active) {
-      a.fadeOut = fade > 0 ? 1 / fade : Infinity;
+      a.fadeOut = fade2 > 0 ? 1 / fade2 : Infinity;
     }
     const ex = this.active.find((a) => a.clip === clip && a.fadeOut === 0);
     if (ex) {
       ex.speed = speed;
       return this;
     }
-    this.active.push({ clip, time: startTime, dir: 1, speed, loop: loop || clip.loop, weight: fade > 0 ? 0 : weight, target: weight, fadeIn: fade > 0 ? 1 / fade : Infinity, fadeOut: 0, done: false });
+    this.active.push({ clip, time: startTime, dir: 1, speed, loop: loop || clip.loop, weight: fade2 > 0 ? 0 : weight, target: weight, fadeIn: fade2 > 0 ? 1 / fade2 : Infinity, fadeOut: 0, done: false });
     return this;
   }
   stop(clipName) {
@@ -12751,6 +13418,6073 @@ var ParticleSystem = class {
   }
 };
 
+// src/game/ecs.js
+var TYPES = { f64: Float64Array, f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array, u16: Uint16Array, i8: Int8Array, u8: Uint8Array };
+var OP_DESTROY = 1;
+var OP_REMOVE = 2;
+var OP_ENABLE = 3;
+var OP_DISABLE = 4;
+var PHASES = ["fixed", "update", "late"];
+var SparseSet = class {
+  constructor(cap = 64) {
+    this.dense = new Int32Array(cap);
+    this.sparse = new Int32Array(cap).fill(-1);
+    this.count = 0;
+  }
+  _grow(n) {
+    if (n > this.sparse.length) {
+      const c = Math.max(n, this.sparse.length * 2), s = new Int32Array(c).fill(-1);
+      s.set(this.sparse);
+      this.sparse = s;
+    }
+    if (this.count >= this.dense.length) {
+      const d = new Int32Array(this.dense.length * 2);
+      d.set(this.dense);
+      this.dense = d;
+    }
+  }
+  has(i) {
+    return i < this.sparse.length && this.sparse[i] >= 0;
+  }
+  add(i) {
+    this._grow(i + 1);
+    if (this.sparse[i] >= 0) return false;
+    this.sparse[i] = this.count;
+    this.dense[this.count++] = i;
+    return true;
+  }
+  remove(i) {
+    if (i >= this.sparse.length) return false;
+    const p = this.sparse[i];
+    if (p < 0) return false;
+    const last = this.dense[--this.count];
+    this.dense[p] = last;
+    this.sparse[last] = p;
+    this.sparse[i] = -1;
+    return true;
+  }
+  clear() {
+    for (let k = 0; k < this.count; k++) this.sparse[this.dense[k]] = -1;
+    this.count = 0;
+  }
+};
+var Query = class extends SparseSet {
+  constructor(world, all, none2) {
+    super(64);
+    this.world = world;
+    this.all = all;
+    this.none = none2;
+    this.key = "";
+  }
+};
+var ComponentType = class {
+  constructor(world, id, name, schema, opts) {
+    this.world = world;
+    this.id = id;
+    this.name = name;
+    this.word = id >>> 5;
+    this.bit = 1 << (id & 31) >>> 0;
+    this.queries = [];
+    this.fields = [];
+    this.defaults = [];
+    this.data = {};
+    this.storage = "tag";
+    this.store = null;
+    this.pool = null;
+    this.hooks = opts || {};
+    if (opts && opts.object) {
+      this.storage = "object";
+      this.store = [];
+      const create2 = opts.create || (() => ({}));
+      this.pool = new Pool(create2, opts.reset || null, opts.maxPool || 1 << 20);
+      this.onRemove = opts.onRemove || null;
+    } else if (schema && Object.keys(schema).length) {
+      this.storage = "soa";
+      for (const k of Object.keys(schema)) {
+        let d = schema[k], type = "f64", def = 0;
+        if (typeof d === "number") def = d;
+        else if (d && typeof d === "object") {
+          type = d.type || "f64";
+          def = d.default === void 0 ? 0 : d.default;
+        } else throw new TypeError("\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8 " + name + "." + k + ": \u6570\u5024\u304B {type, default} \u304C\u5FC5\u8981\u3067\u3059\uFF08\u6587\u5B57\u5217\u3084\u914D\u5217\u306F object:true \u306E\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8\u3092\u4F7F\u3046\uFF09\u3002");
+        if (!TYPES[type]) throw new RangeError("\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8 " + name + "." + k + ": \u672A\u77E5\u306E\u578B " + type + "\uFF08" + Object.keys(TYPES).join("/") + "\uFF09");
+        if (k in this) throw new RangeError("\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8 " + name + ": \u30D5\u30A3\u30FC\u30EB\u30C9\u540D " + k + " \u306F\u4E88\u7D04\u8A9E\u3067\u3059\uFF08\u5225\u540D\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09\u3002");
+        this.fields.push(k);
+        this.defaults.push(def);
+        this._types = this._types || [];
+        this._types.push(type);
+        this.data[k] = new TYPES[type](world.capacity);
+        if (def !== 0) this.data[k].fill(def);
+        Object.defineProperty(this, k, { get: () => this.data[k], enumerable: true });
+      }
+    }
+  }
+  _grow(cap) {
+    for (let f = 0; f < this.fields.length; f++) {
+      const k = this.fields[f], a = new TYPES[this._types[f]](cap);
+      a.set(this.data[k]);
+      this.data[k] = a;
+    }
+  }
+  /** index i のフィールドを既定値へ戻す。 */
+  reset(i) {
+    for (let f = 0; f < this.fields.length; f++) this.data[this.fields[f]][i] = this.defaults[f];
+  }
+  /** オブジェクト型コンポーネントの実体（無ければ undefined）。 */
+  get(i) {
+    return this.store ? this.store[i] : void 0;
+  }
+};
+var World = class {
+  /**
+   * @param {object} [o]  capacity(初期エンティティ数 1024)  maxComponents(最大コンポーネント種数 64)  onError(fn)
+   */
+  constructor(o = {}) {
+    this.capacity = 0;
+    this.maxComponents = Math.max(32, Math.ceil((o.maxComponents || 64) / 32) * 32);
+    this.W = this.maxComponents >>> 5;
+    this.alloc = new HandleAllocator(Math.max(16, o.capacity || 1024));
+    this.components = [];
+    this.componentsByName = /* @__PURE__ */ new Map();
+    this.queries = [];
+    this._queryByKey = /* @__PURE__ */ new Map();
+    this.systems = { fixed: [], update: [], late: [] };
+    this.tags = /* @__PURE__ */ new Map();
+    this.tagOf = [];
+    this.layerNames = ["default"];
+    this.layerSets = [];
+    this.nameIndex = /* @__PURE__ */ new Map();
+    this.prefabs = /* @__PURE__ */ new Map();
+    this.pools = [];
+    this.onError = o.onError || null;
+    this.defaultOwner = 0;
+    this.count = 0;
+    this._iter = 0;
+    this._ops = new Float64Array(256);
+    this._nOps = 0;
+    this._stack = new Int32Array(64);
+    this._destroyHooks = [];
+    this._createHooks = [];
+    this.stats = { created: 0, destroyed: 0, systemMs: 0 };
+    this._grow(Math.max(16, o.capacity || 1024));
+  }
+  get entityCount() {
+    return this.alloc.liveCount;
+  }
+  /* ---------------- 記憶域 ---------------- */
+  _grow(n) {
+    if (n <= this.capacity) return;
+    const cap = Math.max(n, this.capacity * 2, 16), W = this.W;
+    const g = (old, T, k = 1, fill) => {
+      const a = new T(cap * k);
+      if (fill !== void 0) a.fill(fill);
+      if (old) a.set(old);
+      return a;
+    };
+    this.masks = g(this.masks, Uint32Array, W);
+    this.alive = g(this.alive, Uint8Array);
+    this.selfOn = g(this.selfOn, Uint8Array);
+    this.active = g(this.active, Uint8Array);
+    this.dying = g(this.dying, Uint8Array);
+    this.parent = g(this.parent, Int32Array, 1, -1);
+    this.firstChild = g(this.firstChild, Int32Array, 1, -1);
+    this.nextSib = g(this.nextSib, Int32Array, 1, -1);
+    this.prevSib = g(this.prevSib, Int32Array, 1, -1);
+    this.layer = g(this.layer, Uint8Array);
+    this.poolFree = g(this.poolFree, Uint8Array);
+    this.tagBits = g(this.tagBits, Uint32Array);
+    this.owner = g(this.owner, Int32Array);
+    if (!this.names) {
+      this.names = [];
+      this.poolOf = [];
+    }
+    this.capacity = cap;
+    for (const c of this.components) if (c.storage === "soa") c._grow(cap);
+  }
+  /** 想定する最大エンティティ数を先に確保する（実行中の再確保と、配列参照の差し替えを避ける）。 */
+  reserve(n) {
+    this._grow(n);
+    return this;
+  }
+  /* ---------------- コンポーネント定義 ---------------- */
+  defineComponent(name, schema, opts) {
+    if (this.componentsByName.has(name)) throw new MassiveEngineError("\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8\u306F\u65E2\u306B\u5B9A\u7FA9\u3055\u308C\u3066\u3044\u307E\u3059: " + name, "E_ECS");
+    if (this.components.length >= this.maxComponents) throw new MassiveEngineError("\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8\u7A2E\u6570\u306E\u4E0A\u9650 " + this.maxComponents + " \u306B\u9054\u3057\u307E\u3057\u305F\uFF08new World({maxComponents}) \u3067\u5897\u3084\u305B\u307E\u3059\uFF09\u3002", "E_ECS");
+    if (schema && schema.object === true) {
+      opts = schema;
+      schema = null;
+    }
+    const c = new ComponentType(this, this.components.length, name, schema, opts);
+    this.components.push(c);
+    this.componentsByName.set(name, c);
+    return c;
+  }
+  component(nameOrType) {
+    const c = typeof nameOrType === "string" ? this.componentsByName.get(nameOrType) : nameOrType;
+    if (!c || c.world !== this) throw new MassiveEngineError("\u672A\u5B9A\u7FA9\u306E\u30B3\u30F3\u30DD\u30FC\u30CD\u30F3\u30C8: " + (c && c.name || nameOrType), "E_ECS");
+    return c;
+  }
+  /* ---------------- エンティティ ---------------- */
+  /**
+   * @param {object} [d] name / tags[] / layer / parent(ハンドル) / enabled(既定 true) / owner / components: { 名前or型: 初期値 | null }
+   * @returns {number} ハンドル
+   */
+  create(d = {}) {
+    const h = this.alloc.alloc(), i = h % HANDLE_INDEX_LIMIT;
+    this._grow(i + 1);
+    if (i >= this.count) this.count = i + 1;
+    this.alive[i] = 1;
+    this.dying[i] = 0;
+    this.selfOn[i] = d.enabled === false ? 0 : 1;
+    this.active[i] = 0;
+    this.parent[i] = -1;
+    this.firstChild[i] = -1;
+    this.nextSib[i] = -1;
+    this.prevSib[i] = -1;
+    this.layer[i] = 0;
+    this.poolFree[i] = 0;
+    (this.layerSets[0] || (this.layerSets[0] = new SparseSet(64))).add(i);
+    this.tagBits[i] = 0;
+    this.owner[i] = d.owner === void 0 ? this.defaultOwner : d.owner;
+    this.names[i] = void 0;
+    this.poolOf[i] = null;
+    this.masks.fill(0, i * this.W, i * this.W + this.W);
+    this.stats.created++;
+    if (d.name) this.setName(h, d.name);
+    if (d.layer !== void 0) this.setLayer(h, d.layer);
+    if (d.parent) this.setParent(h, d.parent);
+    else this.active[i] = this.selfOn[i];
+    if (d.components) for (const k of Object.keys(d.components)) this.add(h, k, d.components[k]);
+    if (d.tags) for (const t of d.tags) this.addTag(h, t);
+    for (const f of this._createHooks) f(h, i);
+    this._refreshAll(i);
+    return h;
+  }
+  isAlive(h) {
+    const i = this.alloc.indexOf(h);
+    return i >= 0 && !this.dying[i];
+  }
+  /** ハンドル → index（無効なら -1）。 */
+  indexOf(h) {
+    const i = this.alloc.indexOf(h);
+    return i >= 0 && !this.dying[i] ? i : -1;
+  }
+  /** index → ハンドル（生きていなければ 0）。 */
+  handle(i) {
+    return this.alloc.handleAt(i);
+  }
+  isActive(h) {
+    const i = this.indexOf(h);
+    return i >= 0 && this.active[i] === 1;
+  }
+  setName(h, name) {
+    const i = this._need(h), old = this.names[i];
+    if (old !== void 0) this._unname(i, old);
+    this.names[i] = name;
+    let a = this.nameIndex.get(name);
+    if (!a) this.nameIndex.set(name, a = []);
+    a.push(i);
+    return this;
+  }
+  _unname(i, name) {
+    const a = this.nameIndex.get(name);
+    if (a) {
+      const k = a.indexOf(i);
+      if (k >= 0) a.splice(k, 1);
+      if (!a.length) this.nameIndex.delete(name);
+    }
+  }
+  getName(h) {
+    const i = this.indexOf(h);
+    return i < 0 ? void 0 : this.names[i];
+  }
+  _need(h) {
+    const i = this.indexOf(h);
+    if (i < 0) throw new MassiveEngineError("\u7121\u52B9\u307E\u305F\u306F\u524A\u9664\u6E08\u307F\u306E\u30A8\u30F3\u30C6\u30A3\u30C6\u30A3\u3067\u3059: " + h, "E_ENTITY");
+    return i;
+  }
+  /* ---------------- コンポーネント操作 ---------------- */
+  /** コンポーネントを追加（既にあれば値だけ上書き）。init は { フィールド: 値 }（object 型は reset 後に Object.assign）。 */
+  add(h, comp, init) {
+    const i = this._need(h), c = this.component(comp), m = this.masks, o = i * this.W + c.word;
+    const had = (m[o] & c.bit) !== 0;
+    if (c.storage === "soa") {
+      if (!had) c.reset(i);
+      if (init) for (const k in init) {
+        const a = c.data[k];
+        if (a === void 0) throw new RangeError(c.name + " \u306B\u672A\u77E5\u306E\u30D5\u30A3\u30FC\u30EB\u30C9: " + k);
+        a[i] = init[k];
+      }
+    } else if (c.storage === "object") {
+      if (!had) c.store[i] = c.pool.acquire();
+      if (init) Object.assign(c.store[i], init);
+    }
+    if (!had) {
+      m[o] |= c.bit;
+      for (let q = 0; q < c.queries.length; q++) this._eval(c.queries[q], i);
+      if (c.hooks.onAdd) c.hooks.onAdd(h, i, c);
+    }
+    return this;
+  }
+  /** 構造変更（システム実行中は保留）。 */
+  remove(h, comp) {
+    const i = this.indexOf(h);
+    if (i < 0) return this;
+    const c = this.component(comp);
+    if (this._iter > 0) {
+      this._push(OP_REMOVE, h, c.id);
+      return this;
+    }
+    this._removeNow(i, c);
+    return this;
+  }
+  _removeNow(i, c) {
+    const o = i * this.W + c.word;
+    if (!(this.masks[o] & c.bit)) return;
+    if (c.hooks.onRemove && c.storage !== "object") c.hooks.onRemove(this.alloc.handleAt(i), i, c);
+    this.masks[o] &= ~c.bit;
+    for (let q = 0; q < c.queries.length; q++) this._eval(c.queries[q], i);
+    if (c.storage === "object") {
+      const obj = c.store[i];
+      c.store[i] = void 0;
+      if (c.onRemove) c.onRemove(obj, this.alloc.handleAt(i));
+      c.pool.release(obj);
+    }
+  }
+  has(h, comp) {
+    const i = this.indexOf(h);
+    if (i < 0) return false;
+    const c = this.component(comp);
+    return (this.masks[i * this.W + c.word] & c.bit) !== 0;
+  }
+  hasIndex(i, c) {
+    return (this.masks[i * this.W + c.word] & c.bit) !== 0;
+  }
+  /** object 型コンポーネントの実体 / SOA 型は { index } を返さず undefined（SoA は c.field[index] で直接アクセス）。 */
+  get(h, comp) {
+    const i = this.indexOf(h), c = this.component(comp);
+    if (i < 0 || !this.hasIndex(i, c)) return void 0;
+    return c.storage === "object" ? c.store[i] : void 0;
+  }
+  /* ---------------- 破棄・有効/無効（システム中は保留） ---------------- */
+  destroy(h) {
+    const i = this.alloc.indexOf(h);
+    if (i < 0 || this.dying[i]) return false;
+    if (this._iter > 0) {
+      this.dying[i] = 1;
+      this._push(OP_DESTROY, h, 0);
+      return true;
+    }
+    this._destroyNow(i);
+    return true;
+  }
+  _destroyNow(i) {
+    if (this.firstChild[i] < 0) {
+      this._free(i);
+      return 1;
+    }
+    const order = [];
+    this._stackReset();
+    this._stackPush(i);
+    while (this._sp > 0) {
+      const x = this._stack[--this._sp];
+      order.push(x);
+      for (let c = this.firstChild[x]; c >= 0; c = this.nextSib[c]) this._stackPush(c);
+    }
+    for (let k = order.length - 1; k >= 0; k--) this._free(order[k]);
+    return order.length;
+  }
+  _free(i) {
+    const h = this.alloc.handleAt(i);
+    if (!h) return;
+    for (const f of this._destroyHooks) {
+      try {
+        f(h, i);
+      } catch (e) {
+        this._err(e, "destroy-hook");
+      }
+    }
+    const p = this.parent[i];
+    if (p >= 0) this._unlink(i);
+    for (let c = this.firstChild[i]; c >= 0; ) {
+      const nx = this.nextSib[c];
+      this.parent[c] = -1;
+      this.prevSib[c] = -1;
+      this.nextSib[c] = -1;
+      c = nx;
+    }
+    this.firstChild[i] = -1;
+    for (let q = 0; q < this.queries.length; q++) this.queries[q].remove(i);
+    for (let b = 0; b < 32; b++) if (this.tagBits[i] & 1 << b) this.tagSet(b).remove(i);
+    this.layerSets[this.layer[i]] && this.layerSets[this.layer[i]].remove(i);
+    this.tagBits[i] = 0;
+    if (this.names[i] !== void 0) {
+      this._unname(i, this.names[i]);
+      this.names[i] = void 0;
+    }
+    for (const c of this.components) if (this.hasIndex(i, c)) {
+      if (c.hooks.onRemove && c.storage !== "object") c.hooks.onRemove(h, i, c);
+      if (c.storage === "object") {
+        const obj = c.store[i];
+        c.store[i] = void 0;
+        if (c.onRemove) c.onRemove(obj, h);
+        c.pool.release(obj);
+      }
+    }
+    this.masks.fill(0, i * this.W, i * this.W + this.W);
+    this.alive[i] = 0;
+    this.active[i] = 0;
+    this.dying[i] = 0;
+    this.poolOf[i] = null;
+    this.alloc.free(h);
+    this.stats.destroyed++;
+  }
+  /** 指定オーナー（シーン ID）のエンティティをすべて破棄する。 */
+  destroyOwnedBy(owner) {
+    let n = 0;
+    const hs = [];
+    for (let i = 0; i < this.count; i++) if (this.alive[i] && !this.dying[i] && this.owner[i] === owner && this.parent[i] < 0) hs.push(this.alloc.handleAt(i));
+    for (const h of hs) if (this.destroy(h)) n++;
+    this.flush();
+    const rest = [];
+    for (let i = 0; i < this.count; i++) if (this.alive[i] && !this.dying[i] && this.owner[i] === owner) rest.push(this.alloc.handleAt(i));
+    for (const h of rest) if (this.destroy(h)) n++;
+    this.flush();
+    return n;
+  }
+  setEnabled(h, on) {
+    const i = this.indexOf(h);
+    if (i < 0) return this;
+    if (this._iter > 0) {
+      this._push(on ? OP_ENABLE : OP_DISABLE, h, 0);
+      return this;
+    }
+    this._setEnabledNow(i, on);
+    return this;
+  }
+  _setEnabledNow(i, on) {
+    const v = on ? 1 : 0;
+    if (this.selfOn[i] === v && this.active[i] === (v && (this.parent[i] < 0 || this.active[this.parent[i]]) ? 1 : 0)) return;
+    this.selfOn[i] = v;
+    this._propagate(i);
+  }
+  _propagate(root) {
+    const st = this._stackReset();
+    this._stackPush(root);
+    while (this._sp > 0) {
+      const x = this._stack[--this._sp], p = this.parent[x], a = this.selfOn[x] && (p < 0 || this.active[p]) ? 1 : 0;
+      if (x !== root && this.active[x] === a) continue;
+      this.active[x] = a;
+      this._refreshAll(x);
+      for (let c = this.firstChild[x]; c >= 0; c = this.nextSib[c]) this._stackPush(c);
+    }
+  }
+  _stackReset() {
+    this._sp = 0;
+    return this._stack;
+  }
+  _stackPush(v) {
+    if (this._sp >= this._stack.length) {
+      const s = new Int32Array(this._stack.length * 2);
+      s.set(this._stack);
+      this._stack = s;
+    }
+    this._stack[this._sp++] = v;
+  }
+  /* ---------------- 親子関係 ---------------- */
+  setParent(h, parent = 0) {
+    const i = this._need(h);
+    const p = parent ? this._need(parent) : -1;
+    for (let a = p; a >= 0; a = this.parent[a]) if (a === i) throw new MassiveEngineError("\u5FAA\u74B0\u3059\u308B\u89AA\u5B50\u95A2\u4FC2\u306B\u306A\u308A\u307E\u3059\u3002", "E_ENTITY");
+    if (this.parent[i] === p) return this;
+    if (this.parent[i] >= 0) this._unlink(i);
+    if (p >= 0) {
+      this.parent[i] = p;
+      const f = this.firstChild[p];
+      this.nextSib[i] = f;
+      this.prevSib[i] = -1;
+      if (f >= 0) this.prevSib[f] = i;
+      this.firstChild[p] = i;
+    }
+    this._propagate(i);
+    return this;
+  }
+  _unlink(i) {
+    const p = this.parent[i], pv = this.prevSib[i], nx = this.nextSib[i];
+    if (pv >= 0) this.nextSib[pv] = nx;
+    else if (p >= 0) this.firstChild[p] = nx;
+    if (nx >= 0) this.prevSib[nx] = pv;
+    this.parent[i] = -1;
+    this.prevSib[i] = -1;
+    this.nextSib[i] = -1;
+  }
+  getParent(h) {
+    const i = this.indexOf(h);
+    return i < 0 || this.parent[i] < 0 ? 0 : this.alloc.handleAt(this.parent[i]);
+  }
+  /** 直接の子のハンドルを out へ詰めて返す（out は length を 0 に戻して再利用される）。 */
+  getChildren(h, out = []) {
+    out.length = 0;
+    const i = this.indexOf(h);
+    if (i < 0) return out;
+    for (let c = this.firstChild[i]; c >= 0; c = this.nextSib[c]) out.push(this.alloc.handleAt(c));
+    return out;
+  }
+  /* ---------------- タグ・レイヤー・検索 ---------------- */
+  tagSet(bit) {
+    let s = this._tagSets && this._tagSets[bit];
+    if (!s) {
+      this._tagSets = this._tagSets || [];
+      s = this._tagSets[bit] = new SparseSet(64);
+    }
+    return s;
+  }
+  _tagBit(tag, create2) {
+    let b = this.tags.get(tag);
+    if (b === void 0) {
+      if (!create2) return -1;
+      if (this.tags.size >= 32) throw new MassiveEngineError("\u30BF\u30B0\u306F 32 \u7A2E\u307E\u3067\uFF08" + tag + "\uFF09\u3002", "E_ECS");
+      b = this.tags.size;
+      this.tags.set(tag, b);
+    }
+    return b;
+  }
+  addTag(h, tag) {
+    const i = this._need(h), b = this._tagBit(tag, true);
+    this.tagBits[i] |= 1 << b >>> 0;
+    this.tagSet(b).add(i);
+    return this;
+  }
+  removeTag(h, tag) {
+    const i = this.indexOf(h);
+    if (i < 0) return this;
+    const b = this._tagBit(tag, false);
+    if (b < 0) return this;
+    this.tagBits[i] &= ~(1 << b);
+    this.tagSet(b).remove(i);
+    return this;
+  }
+  hasTag(h, tag) {
+    const i = this.indexOf(h);
+    if (i < 0) return false;
+    const b = this._tagBit(tag, false);
+    return b >= 0 && (this.tagBits[i] & 1 << b) !== 0;
+  }
+  /** レイヤーは 0〜31。名前を渡すと defineLayers 済みの番号に変換する。 */
+  defineLayers(names) {
+    this.layerNames = names.slice();
+    if (names.length > 32) throw new RangeError("\u30EC\u30A4\u30E4\u30FC\u306F 32 \u500B\u307E\u3067\u3002");
+    return this;
+  }
+  layerIndex(l) {
+    if (typeof l === "number") {
+      if (!(l >= 0 && l < 32)) throw new RangeError("\u30EC\u30A4\u30E4\u30FC\u756A\u53F7\u306F 0\u301C31\u3002");
+      return l | 0;
+    }
+    const k = this.layerNames.indexOf(l);
+    if (k < 0) throw new RangeError("\u672A\u5B9A\u7FA9\u306E\u30EC\u30A4\u30E4\u30FC: " + l);
+    return k;
+  }
+  /** レイヤー名の列 → ビットマスク。 */
+  layerMask(...ls) {
+    let m = 0;
+    for (const l of ls.flat()) m |= 1 << this.layerIndex(l);
+    return m >>> 0;
+  }
+  setLayer(h, l) {
+    const i = this._need(h), n = this.layerIndex(l), old = this.layer[i];
+    if (this.layerSets[old]) this.layerSets[old].remove(i);
+    this.layer[i] = n;
+    (this.layerSets[n] || (this.layerSets[n] = new SparseSet(64))).add(i);
+    return this;
+  }
+  getLayer(h) {
+    const i = this.indexOf(h);
+    return i < 0 ? -1 : this.layer[i];
+  }
+  /** タグで検索（有効なものだけ。includeInactive で無効も）。out に追記せず上書きして返す。 */
+  findByTag(tag, out = [], includeInactive = false) {
+    out.length = 0;
+    const b = this._tagBit(tag, false);
+    if (b < 0) return out;
+    const s = this.tagSet(b);
+    for (let k = 0; k < s.count; k++) {
+      const i = s.dense[k];
+      if (includeInactive || this.active[i]) out.push(this.alloc.handleAt(i));
+    }
+    return out;
+  }
+  findByLayer(l, out = [], includeInactive = false) {
+    out.length = 0;
+    const s = this.layerSets[this.layerIndex(l)];
+    if (!s) return out;
+    for (let k = 0; k < s.count; k++) {
+      const i = s.dense[k];
+      if (includeInactive || this.active[i]) out.push(this.alloc.handleAt(i));
+    }
+    return out;
+  }
+  /** 名前で最初の 1 件（無ければ 0）。 */
+  findByName(name) {
+    const a = this.nameIndex.get(name);
+    return a && a.length ? this.alloc.handleAt(a[0]) : 0;
+  }
+  findAllByName(name, out = []) {
+    out.length = 0;
+    const a = this.nameIndex.get(name);
+    if (a) for (const i of a) out.push(this.alloc.handleAt(i));
+    return out;
+  }
+  /* ---------------- クエリ ---------------- */
+  /** query([A, B]) または query({ all: [A, B], none: [C] })。同じ条件は同じ Query を返す（キャッシュ）。 */
+  query(spec) {
+    const all = (Array.isArray(spec) ? spec : spec.all || []).map((c) => this.component(c)), none2 = (Array.isArray(spec) ? [] : spec.none || []).map((c) => this.component(c));
+    const key = all.map((c) => c.id).sort((a, b) => a - b).join(",") + "|" + none2.map((c) => c.id).sort((a, b) => a - b).join(",");
+    let q = this._queryByKey.get(key);
+    if (q) return q;
+    q = new Query(this, all, none2);
+    q.key = key;
+    this._queryByKey.set(key, q);
+    this.queries.push(q);
+    for (const c of all) c.queries.push(q);
+    for (const c of none2) c.queries.push(q);
+    for (let i = 0; i < this.count; i++) if (this.alive[i]) this._eval(q, i);
+    return q;
+  }
+  _match(q, i) {
+    if (!this.alive[i] || !this.active[i]) return false;
+    const m = this.masks, o = i * this.W;
+    for (let k = 0; k < q.all.length; k++) {
+      const c = q.all[k];
+      if (!(m[o + c.word] & c.bit)) return false;
+    }
+    for (let k = 0; k < q.none.length; k++) {
+      const c = q.none[k];
+      if (m[o + c.word] & c.bit) return false;
+    }
+    return true;
+  }
+  _eval(q, i) {
+    if (this._match(q, i)) q.add(i);
+    else q.remove(i);
+  }
+  _refreshAll(i) {
+    for (let q = 0; q < this.queries.length; q++) this._eval(this.queries[q], i);
+  }
+  /* ---------------- システム ---------------- */
+  /**
+   * @param {object} s  { name, phase: 'fixed'|'update'|'late'(既定 update), order(小さいほど先, 既定 0), query: [型…] | {all,none}, update(dt, query, world), init(world), enabled, owner }
+   * @returns {() => void} 解除関数
+   */
+  addSystem(s) {
+    if (!s || typeof s.update !== "function") throw new TypeError("addSystem: update \u95A2\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    const phase = s.phase || "update";
+    if (!this.systems[phase]) throw new RangeError("phase \u306F " + PHASES.join("/") + " \u306E\u3044\u305A\u308C\u304B\u3002");
+    const sys = { name: s.name || "system", phase, order: s.order || 0, query: s.query ? this.query(s.query) : null, update: s.update, enabled: s.enabled !== false, ms: 0, calls: 0, owner: s.owner || 0, seq: this._seq = (this._seq || 0) + 1 };
+    if (typeof s.init === "function") s.init(this);
+    const list = this.systems[phase];
+    list.push(sys);
+    list.sort((a, b) => a.order - b.order || a.seq - b.seq);
+    return () => {
+      const k = list.indexOf(sys);
+      if (k >= 0) list.splice(k, 1);
+    };
+  }
+  removeSystemsOwnedBy(owner) {
+    for (const p of PHASES) {
+      const l = this.systems[p];
+      for (let k = l.length - 1; k >= 0; k--) if (l[k].owner === owner) l.splice(k, 1);
+    }
+  }
+  /** 1 フェーズ分のシステムを順に実行。例外はシステム単位で捕捉して onError へ（他のシステムは動き続ける）。 */
+  runPhase(phase, dt) {
+    const list = this.systems[phase], emptyQ = this._emptyQ || (this._emptyQ = new Query(this, [], []));
+    for (let s = 0; s < list.length; s++) {
+      const sys = list[s];
+      if (!sys.enabled) continue;
+      this._iter++;
+      try {
+        sys.update(dt, sys.query || emptyQ, this);
+      } catch (e) {
+        this._err(e, sys.name);
+      }
+      this._iter--;
+      if (this._iter === 0 && this._nOps) this.flush();
+    }
+  }
+  _err(e, src) {
+    if (this.onError) this.onError(e, src);
+    else if (typeof console !== "undefined") console.error("ECS error [" + src + "]:", e);
+  }
+  /* ---------------- 保留中の構造変更 ---------------- */
+  _push(op, h, arg) {
+    if (this._nOps * 3 + 3 > this._ops.length) {
+      const a = new Float64Array(this._ops.length * 2);
+      a.set(this._ops);
+      this._ops = a;
+    }
+    const k = this._nOps++ * 3;
+    this._ops[k] = op;
+    this._ops[k + 1] = h;
+    this._ops[k + 2] = arg;
+  }
+  /** 保留中の操作を適用する（システム外から呼ぶ。システム終了時は自動）。 */
+  flush() {
+    if (this._iter > 0) return;
+    let guard = 0;
+    while (this._nOps && guard++ < 1e3) {
+      const n = this._nOps, ops = this._ops;
+      this._nOps = 0;
+      for (let k = 0; k < n; k++) {
+        const op = ops[k * 3], h = ops[k * 3 + 1], arg = ops[k * 3 + 2], i = this.alloc.indexOf(h);
+        if (i < 0) continue;
+        if (op === OP_DESTROY) {
+          this._destroyNow(i);
+        } else if (op === OP_REMOVE) this._removeNow(i, this.components[arg]);
+        else if (op === OP_ENABLE) this._setEnabledNow(i, true);
+        else if (op === OP_DISABLE) this._setEnabledNow(i, false);
+      }
+    }
+  }
+  onDestroy(fn) {
+    this._destroyHooks.push(fn);
+    return () => {
+      const k = this._destroyHooks.indexOf(fn);
+      if (k >= 0) this._destroyHooks.splice(k, 1);
+    };
+  }
+  onCreate(fn) {
+    this._createHooks.push(fn);
+    return () => {
+      const k = this._createHooks.indexOf(fn);
+      if (k >= 0) this._createHooks.splice(k, 1);
+    };
+  }
+  /* ---------------- プレハブ・オブジェクトプール ---------------- */
+  /**
+   * プレハブ（エンティティの雛形）を登録する。
+   *  { components: { 名前: 初期値|null }, tags: [], layer, name, onSpawn(h, world, overrides), onDespawn(h, world) }
+   */
+  definePrefab(name, def) {
+    this.prefabs.set(name, Object.assign({ components: {}, tags: [] }, def));
+    return this;
+  }
+  _prefab(p) {
+    const d = typeof p === "string" ? this.prefabs.get(p) : p;
+    if (!d) throw new MassiveEngineError("\u672A\u767B\u9332\u306E\u30D7\u30EC\u30CF\u30D6: " + p, "E_ECS");
+    return d;
+  }
+  /** プレハブから生成。overrides は { components: {...}, name, layer, parent, owner } で上書き。 */
+  spawn(prefab, overrides) {
+    const d = this._prefab(prefab), comps = Object.assign({}, d.components);
+    if (overrides && overrides.components) for (const k of Object.keys(overrides.components)) comps[k] = Object.assign({}, comps[k], overrides.components[k]);
+    const h = this.create({ enabled: overrides && overrides.enabled, name: overrides && overrides.name || d.name, tags: d.tags, layer: overrides && overrides.layer !== void 0 ? overrides.layer : d.layer, parent: overrides && overrides.parent, owner: overrides && overrides.owner, components: comps });
+    if (d.onSpawn) d.onSpawn(h, this, overrides);
+    return h;
+  }
+  /** spawn で作ったエンティティを返却。プール由来ならプールへ戻し（無効化して再利用）、そうでなければ destroy する。 */
+  despawn(h) {
+    const i = this.indexOf(h);
+    if (i < 0) return false;
+    const p = this.poolOf[i];
+    if (p) return p.release(h);
+    return this.destroy(h);
+  }
+  /**
+   * プレハブ専用のプール。prewarm 数ぶんを無効状態で事前生成し、acquire で有効化して使い回す（生成・破棄のコストと GC を避ける）。
+   *  pool.acquire(overrides) / pool.release(h) / pool.available / pool.inUse
+   */
+  createPool(prefab, { initial = 0, max = Infinity, owner = 0 } = {}) {
+    const d = this._prefab(prefab), self = this;
+    const pool = {
+      prefab: d,
+      free: [],
+      inUse: 0,
+      created: 0,
+      reused: 0,
+      max,
+      owner,
+      get available() {
+        return this.free.length;
+      },
+      _make() {
+        const h = self.spawn(d, { owner: this.owner, enabled: false }), i = self.indexOf(h);
+        self.poolOf[i] = this;
+        self.poolFree[i] = 1;
+        this.created++;
+        return h;
+      },
+      prewarm(n) {
+        for (let k = 0; k < n; k++) this.free.push(this._make());
+        return this;
+      },
+      acquire(overrides) {
+        let h = 0;
+        while (this.free.length) {
+          const c = this.free.pop();
+          if (self.alloc.isValid(c)) {
+            h = c;
+            break;
+          }
+        }
+        if (h) self.poolFree[self.indexOf(h)] = 0;
+        if (!h) {
+          if (this.inUse + this.free.length >= this.max) return 0;
+          h = this._make();
+          self.poolFree[self.indexOf(h)] = 0;
+        } else this.reused++;
+        const i = self.indexOf(h);
+        for (const k of Object.keys(d.components)) {
+          const c = self.component(k);
+          if (c.storage === "soa") {
+            c.reset(i);
+            const init = d.components[k];
+            if (init) for (const f in init) c.data[f][i] = init[f];
+          } else if (c.storage === "object") {
+            const o = c.store[i];
+            if (c.pool._reset) c.pool._reset(o);
+            const init = d.components[k];
+            if (init) Object.assign(o, init);
+          }
+        }
+        if (overrides && overrides.components) for (const k of Object.keys(overrides.components)) self.add(h, k, overrides.components[k]);
+        if (overrides && overrides.owner !== void 0) self.owner[i] = overrides.owner;
+        else self.owner[i] = self.defaultOwner;
+        self.setEnabled(h, true);
+        this.inUse++;
+        if (d.onSpawn) d.onSpawn(h, self, overrides);
+        return h;
+      },
+      release(h) {
+        const i = self.indexOf(h);
+        if (i < 0 || self.poolOf[i] !== this) return false;
+        if (self.poolFree[i]) return false;
+        if (d.onDespawn) d.onDespawn(h, self);
+        self.poolFree[i] = 1;
+        self.setParent(h, 0);
+        self.setEnabled(h, false);
+        this.free.push(h);
+        this.inUse = Math.max(0, this.inUse - 1);
+        return true;
+      },
+      clear() {
+        for (const h of this.free) self.destroy(h);
+        self.flush();
+        this.free.length = 0;
+      }
+    };
+    this.pools.push(pool);
+    if (initial) pool.prewarm(initial);
+    return pool;
+  }
+  /* ---------------- 統計・破棄 ---------------- */
+  /** ECS が確保している型付き配列のおおよそのバイト数。 */
+  memoryBytes() {
+    let b = this.masks.byteLength + this.alive.byteLength * 4 + this.parent.byteLength * 4 + this.layer.byteLength + this.tagBits.byteLength + this.owner.byteLength;
+    for (const c of this.components) if (c.storage === "soa") for (const k of c.fields) b += c.data[k].byteLength;
+    for (const q of this.queries) b += q.dense.byteLength + q.sparse.byteLength;
+    return b;
+  }
+  getStats() {
+    return { entities: this.entityCount, capacity: this.capacity, components: this.components.length, queries: this.queries.length, systems: this.systems.fixed.length + this.systems.update.length + this.systems.late.length, pools: this.pools.length, pooledFree: this.pools.reduce((a, p) => a + p.free.length, 0), memoryBytes: this.memoryBytes(), created: this.stats.created, destroyed: this.stats.destroyed };
+  }
+  /** すべてのエンティティを破棄（ハンドルは無効になる）。定義・システム・プレハブは残す。 */
+  clear() {
+    this._iter = 0;
+    this._nOps = 0;
+    const hs = [];
+    for (let i = 0; i < this.count; i++) if (this.alive[i] && this.parent[i] < 0) hs.push(this.alloc.handleAt(i));
+    for (const h of hs) {
+      const i = this.alloc.indexOf(h);
+      if (i >= 0) this._destroyNow(i);
+    }
+    for (const p of this.pools) {
+      p.free.length = 0;
+      p.inUse = 0;
+    }
+  }
+};
+
+// src/game/loop.js
+var GameLoop = class {
+  /**
+   * @param {object} o
+   *  fixedTimeStep(1/60) maxSubSteps(8) maxFrameDt(0.1 秒) timeScale(1) targetFps(0=制限なし/vsync) stepBudgetMs(0=無制限)
+   *  pauseWhenHidden(true) scheduler({request(cb)->id, cancel(id), now()->ms}。省略時 rAF/performance) document
+   *  onFrameStart onFixedUpdate onUpdate onLateUpdate onRender onFrameEnd onPausedFrame onError
+   */
+  constructor(o = {}) {
+    if (!(o.fixedTimeStep === void 0 || o.fixedTimeStep > 0)) throw new RangeError("GameLoop: fixedTimeStep \u306F\u6B63\u306E\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.maxFrameDt = o.maxFrameDt === void 0 ? 0.1 : o.maxFrameDt;
+    if (!(this.maxFrameDt > 0)) throw new RangeError("GameLoop: maxFrameDt \u306F\u6B63\u306E\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.timestep = new FixedTimestep({ fixedDt: o.fixedTimeStep || 1 / 60, maxSubSteps: o.maxSubSteps === void 0 ? 8 : o.maxSubSteps, maxFrameDt: 1e9, timeScale: o.timeScale === void 0 ? 1 : o.timeScale });
+    this.targetFps = o.targetFps || 0;
+    this.stepBudgetMs = o.stepBudgetMs || 0;
+    this.pauseWhenHidden = o.pauseWhenHidden !== false;
+    this.cb = { frameStart: o.onFrameStart || null, fixed: o.onFixedUpdate || null, update: o.onUpdate || null, late: o.onLateUpdate || null, render: o.onRender || null, frameEnd: o.onFrameEnd || null, paused: o.onPausedFrame || null, error: o.onError || null };
+    const sch = o.scheduler || {};
+    this._request = sch.request || (typeof requestAnimationFrame === "function" ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(() => cb(now()), 16));
+    this._cancel = sch.cancel || (typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id));
+    this._now = sch.now || now;
+    this.document = o.document !== void 0 ? o.document : typeof document !== "undefined" ? document : null;
+    this.running = false;
+    this.paused = false;
+    this.hidden = false;
+    this._resumeAfterHidden = false;
+    this._raf = 0;
+    this._last = -1;
+    this._lastFrame = -1;
+    this._started = false;
+    this._disposed = false;
+    this.time = 0;
+    this.unscaledTime = 0;
+    this.frame = 0;
+    this.dt = 0;
+    this.unscaledDt = 0;
+    this.alpha = 0;
+    this.stats = { fps: 0, frameMs: 0, cpuMs: 0, cpuLoad: 0, updateMs: 0, fixedMs: 0, lateMs: 0, renderMs: 0, fixedSteps: 0, clampedFrames: 0, droppedTime: 0, skippedFrames: 0, longestFrameMs: 0, frames: 0, errors: 0 };
+    this._frameStat = new RingStat(240);
+    this._cpuStat = new RingStat(240);
+    this._fpsFrames = 0;
+    this._fpsStart = -1;
+    this._fixedCb = (fdt, idx) => this._fixedStep(fdt, idx);
+    this._fixedStart = 0;
+    this._fixedElapsed = 0;
+    this._stepIndexInFrame = 0;
+    this._onVis = null;
+    if (this.pauseWhenHidden && this.document && this.document.addEventListener) {
+      this._onVis = () => this.handleVisibility(!!this.document.hidden);
+      this.document.addEventListener("visibilitychange", this._onVis);
+    }
+    this._tickBound = (ts) => this.tick(ts);
+  }
+  get fixedTimeStep() {
+    return this.timestep.fixedDt;
+  }
+  set fixedTimeStep(v) {
+    if (!(v > 0)) throw new RangeError("fixedTimeStep \u306F\u6B63\u306E\u6570");
+    this.timestep.fixedDt = v;
+    this.timestep.acc = 0;
+  }
+  get timeScale() {
+    return this.timestep.timeScale;
+  }
+  setTimeScale(v) {
+    if (!(v >= 0) || !isFinite(v)) throw new RangeError("timeScale \u306F 0 \u4EE5\u4E0A\u306E\u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.timestep.timeScale = v;
+    return this;
+  }
+  get maxSubSteps() {
+    return this.timestep.maxSubSteps;
+  }
+  set maxSubSteps(v) {
+    this.timestep.maxSubSteps = Math.max(1, v | 0);
+  }
+  get fixedSteps() {
+    return this.timestep.steps;
+  }
+  /** 固定ステップで進んだシミュレーション時間（秒）= steps × fixedDt。 */
+  get fixedTime() {
+    return this.timestep.simTime;
+  }
+  setTargetFps(v) {
+    this.targetFps = v > 0 ? v : 0;
+    return this;
+  }
+  /* ---------------- ライフサイクル ---------------- */
+  start() {
+    if (this._disposed || this.running) return this;
+    if (this.pauseWhenHidden && this.document && this.document.hidden) {
+      this.hidden = true;
+      this._resumeAfterHidden = true;
+      this._started = true;
+      return this;
+    }
+    this.running = true;
+    this._started = true;
+    this._last = -1;
+    this._lastFrame = -1;
+    this._fpsStart = -1;
+    this._fpsFrames = 0;
+    this._raf = this._request(this._tickBound);
+    return this;
+  }
+  stop() {
+    this._resumeAfterHidden = false;
+    this._halt();
+    return this;
+  }
+  _halt() {
+    this.running = false;
+    if (this._raf) {
+      this._cancel(this._raf);
+      this._raf = 0;
+    }
+  }
+  get isRunning() {
+    return this.running;
+  }
+  /** ゲーム内時間を止める（描画は続く）。 */
+  pause() {
+    this.paused = true;
+    this.timestep.paused = true;
+    return this;
+  }
+  /** 再開。停止中の実時間は「経過時間」として加算されない（最初のフレームの dt は通常の 1 フレーム分）。 */
+  resume() {
+    this.paused = false;
+    this.timestep.paused = false;
+    return this;
+  }
+  /** タブの可視状態が変わったとき（visibilitychange から自動で呼ばれる。テストでは直接呼べる）。 */
+  handleVisibility(hidden) {
+    if (this._disposed || !this.pauseWhenHidden) return;
+    if (hidden) {
+      this.hidden = true;
+      this._resumeAfterHidden = this.running;
+      this._halt();
+    } else {
+      this.hidden = false;
+      if (this._resumeAfterHidden) {
+        this._resumeAfterHidden = false;
+        this.start();
+      }
+    }
+  }
+  dispose() {
+    if (this._disposed) return;
+    this._halt();
+    this._disposed = true;
+    if (this._onVis && this.document) this.document.removeEventListener("visibilitychange", this._onVis);
+    this.cb = {};
+  }
+  /** 一時停止中に 1 フレームぶんだけゲーム内時間を進める（デバッグのコマ送り）。FixedUpdate は 1 ステップ、Update は fixedTimeStep 秒。 */
+  stepFrame() {
+    if (this._disposed) return this;
+    const f = this.timestep.fixedDt, c = this.cb;
+    this._safe(c.frameStart, f);
+    this._fixedStep(f, this.timestep.steps++);
+    this.dt = f;
+    this.time += f;
+    this.frame++;
+    this._safe(c.update, f);
+    this._safe(c.late, f);
+    this._safe(c.render, this.timestep.alpha, f);
+    this._safe(c.frameEnd, f);
+    return this;
+  }
+  _safe(fn, a, b) {
+    if (!fn) return;
+    try {
+      fn(a, b);
+    } catch (e) {
+      this.stats.errors++;
+      if (this.cb.error) this.cb.error(e);
+      else if (typeof console !== "undefined") console.error("GameLoop error:", e);
+    }
+  }
+  /* ---------------- 1 フレーム ---------------- */
+  /** rAF のコールバック。ts は DOMHighResTimeStamp（ミリ秒）。テストでは任意の増分で直接呼べる。 */
+  tick(ts) {
+    if (this._disposed || !this.running) return;
+    const st = this.stats;
+    if (!Number.isFinite(ts)) ts = this._now();
+    if (this.targetFps > 0 && this._lastFrame >= 0) {
+      const interval = 1e3 / this.targetFps;
+      if (ts - this._lastFrame < interval - 1) {
+        st.skippedFrames++;
+        this._raf = this._request(this._tickBound);
+        return;
+      }
+    }
+    const t0 = this._now();
+    let raw = this._last < 0 ? 0 : Math.max(0, (ts - this._last) / 1e3);
+    this._last = ts;
+    this._lastFrame = ts;
+    if (raw > this.maxFrameDt) {
+      raw = this.maxFrameDt;
+      st.clampedFrames++;
+    }
+    const scaled = raw * this.timestep.timeScale;
+    this.unscaledDt = raw;
+    this.unscaledTime += raw;
+    this.frame++;
+    if (this._fpsStart < 0) this._fpsStart = ts;
+    this._fpsFrames++;
+    if (ts - this._fpsStart >= 500) {
+      st.fps = this._fpsFrames * 1e3 / (ts - this._fpsStart);
+      this._fpsFrames = 0;
+      this._fpsStart = ts;
+    }
+    st.frameMs = raw * 1e3;
+    if (this.frame > 2) {
+      this._frameStat.push(st.frameMs);
+      if (st.frameMs > st.longestFrameMs) st.longestFrameMs = st.frameMs;
+    }
+    const c = this.cb;
+    this._safe(c.frameStart, raw);
+    let tFixed = t0, tUpdate = t0, tLate = t0;
+    if (!this.paused) {
+      this._fixedElapsed = 0;
+      this._stepIndexInFrame = 0;
+      this._fixedStart = this._now();
+      const ts2 = this.timestep, dropBefore = ts2.droppedTime;
+      st.fixedSteps = ts2.update(raw, this._fixedCb);
+      st.droppedTime = ts2.droppedTime;
+      if (ts2.droppedTime > dropBefore) st.stepsDropped = (st.stepsDropped || 0) + 1;
+      this.alpha = ts2.alpha;
+      tFixed = this._now();
+      this.dt = scaled;
+      this.time += scaled;
+      this._safe(c.update, scaled);
+      tUpdate = this._now();
+      this._safe(c.late, scaled);
+      tLate = this._now();
+    } else {
+      this.dt = 0;
+      st.fixedSteps = 0;
+      this._safe(c.paused, raw);
+      tFixed = tUpdate = tLate = this._now();
+    }
+    this._safe(c.render, this.alpha, raw);
+    const t1 = this._now();
+    this._safe(c.frameEnd, raw);
+    st.fixedMs = tFixed - t0;
+    st.updateMs = tUpdate - tFixed;
+    st.lateMs = tLate - tUpdate;
+    st.renderMs = t1 - tLate;
+    st.cpuMs = t1 - t0;
+    const budget = this.targetFps > 0 ? 1e3 / this.targetFps : st.frameMs > 0 ? st.frameMs : 1e3 / 60;
+    st.cpuLoad = st.cpuMs / budget;
+    st.frames++;
+    if (this.frame > 2) this._cpuStat.push(st.cpuMs);
+    if (this.running && !this._disposed) this._raf = this._request(this._tickBound);
+  }
+  _fixedStep(fdt, idx) {
+    this._stepIndexInFrame++;
+    const c = this.cb;
+    if (c.fixed) {
+      try {
+        c.fixed(fdt, idx);
+      } catch (e) {
+        this.stats.errors++;
+        if (c.error) c.error(e);
+        else if (typeof console !== "undefined") console.error("GameLoop fixed error:", e);
+      }
+    }
+    if (this.stepBudgetMs > 0) {
+      const ts = this.timestep, f = ts.fixedDt;
+      if (this._now() - this._fixedStart > this.stepBudgetMs && ts.acc - f >= f) {
+        const rest = ts.acc - f, whole = rest - rest % f;
+        ts.droppedTime += whole;
+        ts.acc = f + rest % f;
+      }
+    }
+  }
+  /** このフレームで次に実行される固定ステップ数の見込み（キネマティック補間などに使う）。 */
+  plannedSteps(rawDt) {
+    const ts = this.timestep;
+    return Math.min(ts.maxSubSteps, Math.floor((ts.acc + Math.min(rawDt, this.maxFrameDt) * ts.timeScale) / ts.fixedDt + 1e-9));
+  }
+  getStats() {
+    const s = Object.assign({}, this.stats);
+    s.frameP95Ms = this._frameStat.percentile(0.95);
+    s.cpuP95Ms = this._cpuStat.percentile(0.95);
+    s.cpuMeanMs = this._cpuStat.mean();
+    s.time = this.time;
+    s.fixedTime = this.fixedTime;
+    s.timeScale = this.timeScale;
+    s.paused = this.paused;
+    s.running = this.running;
+    return s;
+  }
+};
+
+// src/game/input.js
+var MOUSE_NAMES = { MouseLeft: 0, MouseMiddle: 1, MouseRight: 2 };
+function normalizeSource(s) {
+  if (typeof s !== "string" || !s) throw new TypeError("\u5165\u529B\u30BD\u30FC\u30B9\u306F\u7A7A\u3067\u306A\u3044\u6587\u5B57\u5217\u304C\u5FC5\u8981\u3067\u3059: " + String(s));
+  if (s.indexOf(":") > 0 && !/^(Pad|Gamepad)/i.test(s)) {
+    const k = s.split(":")[0];
+    if (k === "key" || k === "mouse" || k === "pad" || k === "touch") return s;
+  }
+  if (s === "Touch" || s === "touch") return "touch";
+  if (s in MOUSE_NAMES) return "mouse:" + MOUSE_NAMES[s];
+  let m = /^Mouse(\d)$/.exec(s);
+  if (m) return "mouse:" + m[1];
+  m = /^(?:Pad|Gamepad)(?:Button)?:?(\d+)$/i.exec(s);
+  if (m) return "pad:button:" + m[1];
+  if (/^pad:button:\d+$/.test(s)) return s;
+  return "key:" + s;
+}
+var GameInput = class {
+  /**
+   * @param {object} o  element(canvas) keyTarget(window) gamepads(true) deadzone(0.15) preventContextMenu(false) lookSensitivity(0.0025) document
+   */
+  constructor(o = {}) {
+    this.manager = o.manager || new InputManager({ element: o.element || null, keyTarget: o.keyTarget || null, gamepads: o.gamepads !== false, deadzone: o.deadzone === void 0 ? 0.15 : o.deadzone, preventContextMenu: !!o.preventContextMenu });
+    this._ownManager = !o.manager;
+    this.element = o.element || null;
+    this.document = o.document !== void 0 ? o.document : typeof document !== "undefined" ? document : null;
+    this.lookSensitivity = o.lookSensitivity === void 0 ? 25e-4 : o.lookSensitivity;
+    this.padLookSensitivity = 2.5;
+    this.invertY = false;
+    this.actions = /* @__PURE__ */ new Map();
+    this.axes = /* @__PURE__ */ new Map();
+    this._maps = /* @__PURE__ */ new Map();
+    this._mapName = "default";
+    this._maps.set("default", { actions: this.actions, axes: this.axes });
+    this._latchP = /* @__PURE__ */ new Map();
+    this._latchR = /* @__PURE__ */ new Map();
+    this._padPrev = [];
+    this._padReleased = [];
+    this._touchPressed = false;
+    this._touchReleased = false;
+    this.enabled = true;
+    this.disposed = false;
+    this._off = [];
+    const el = this.element;
+    if (el && el.addEventListener) {
+      const on = (t, fn) => {
+        el.addEventListener(t, fn);
+        this._off.push(() => el.removeEventListener(t, fn));
+      };
+      on("pointerdown", (e) => {
+        if (e.pointerType === "touch") this._touchPressed = true;
+      });
+      const up = (e) => {
+        if (e.pointerType === "touch") this._touchReleased = true;
+      };
+      on("pointerup", up);
+      on("pointercancel", up);
+    }
+  }
+  /* ---------------- アクションマップ ---------------- */
+  /** アクションを登録（上書き）。sources は 1 つまたは配列。 */
+  bind(name, sources) {
+    const list = (Array.isArray(sources) ? sources : [sources]).map(normalizeSource);
+    this.actions.set(name, list);
+    if (!this._latchP.has(name)) {
+      this._latchP.set(name, 0);
+      this._latchR.set(name, 0);
+    }
+    return this;
+  }
+  /** 既存のアクションへソースを追加する。 */
+  addBinding(name, source) {
+    const a = this.actions.get(name);
+    if (!a) return this.bind(name, source);
+    a.push(normalizeSource(source));
+    return this;
+  }
+  unbind(name) {
+    this._latchP.delete(name);
+    this._latchR.delete(name);
+    return this.actions.delete(name);
+  }
+  /** 軸: { negative: [...], positive: [...], pad: ゲームパッドの軸番号, padInvert: false }。 */
+  bindAxis(name, def) {
+    this.axes.set(name, { negative: (def.negative || []).map(normalizeSource), positive: (def.positive || []).map(normalizeSource), pad: def.pad === void 0 ? -1 : def.pad, padInvert: !!def.padInvert });
+    return this;
+  }
+  /** アクションマップを切り替える（例: 'gameplay' / 'menu' / 'vehicle'）。存在しなければ作る。切替時は押下中の状態を保つ。 */
+  useMap(name) {
+    let m = this._maps.get(name);
+    if (!m) {
+      m = { actions: /* @__PURE__ */ new Map(), axes: /* @__PURE__ */ new Map() };
+      this._maps.set(name, m);
+    }
+    this._mapName = name;
+    this.actions = m.actions;
+    this.axes = m.axes;
+    for (const k of this.actions.keys()) if (!this._latchP.has(k)) {
+      this._latchP.set(k, 0);
+      this._latchR.set(k, 0);
+    }
+    return this;
+  }
+  get currentMap() {
+    return this._mapName;
+  }
+  /** FPS/TPS の標準割り当て（WASD・視点・ジャンプ・走る・撃つ・ゲームパッド）。 */
+  bindPreset(kind = "fps") {
+    if (kind !== "fps" && kind !== "tps") throw new RangeError("\u30D7\u30EA\u30BB\u30C3\u30C8\u306F 'fps' \u304B 'tps'\u3002");
+    this.bind("jump", ["Space", "Pad0"]).bind("sprint", ["ShiftLeft", "Pad10"]).bind("crouch", ["ControlLeft", "KeyC", "Pad1"]).bind("fire", ["MouseLeft", "Pad7"]).bind("aim", ["MouseRight", "Pad6"]).bind("interact", ["KeyE", "Pad2"]).bind("pause", ["Escape", "Pad9"]);
+    this.bindAxis("moveX", { negative: ["KeyA", "ArrowLeft"], positive: ["KeyD", "ArrowRight"], pad: 0 });
+    this.bindAxis("moveY", { negative: ["KeyS", "ArrowDown"], positive: ["KeyW", "ArrowUp"], pad: 1, padInvert: true });
+    return this;
+  }
+  /* ---------------- 毎フレーム ---------------- */
+  /** フレーム先頭で呼ぶ（Game が自動で呼ぶ）: ゲームパッドを読み、FixedUpdate 用のラッチを更新する。 */
+  poll() {
+    if (this.disposed) return this;
+    const m = this.manager, p = m.pad;
+    const prev = this._padPrev;
+    m.poll();
+    for (let i = 0; i < p.buttons.length; i++) {
+      const d = !!p.buttons[i], was = !!prev[i];
+      this._padReleased[i] = was && !d;
+      prev[i] = d;
+    }
+    for (let i = p.buttons.length; i < prev.length; i++) {
+      this._padReleased[i] = !!prev[i];
+      prev[i] = false;
+    }
+    if (!this.enabled) return this;
+    for (const [name, src] of this.actions) {
+      if (this._eval(src, 1)) this._latchP.set(name, 1);
+      if (this._eval(src, 2)) this._latchR.set(name, 1);
+    }
+    return this;
+  }
+  /** フレーム末尾で呼ぶ: そのフレームだけ真の値（pressed / released / マウス移動量）を消す。 */
+  endFrame() {
+    this.manager.endFrame();
+    this._touchPressed = this._touchReleased = false;
+    return this;
+  }
+  /** 固定ステップを 1 回実行したあとに呼ぶ（Game が自動で呼ぶ）: FixedUpdate 用ラッチを消す。 */
+  afterFixedStep() {
+    for (const k of this._latchP.keys()) {
+      this._latchP.set(k, 0);
+      this._latchR.set(k, 0);
+    }
+  }
+  /* ---------------- 状態の取得 ---------------- */
+  _one(s, mode) {
+    const m = this.manager, i = s.indexOf(":");
+    if (i < 0) return mode === 0 ? m.touches.size > 0 : mode === 1 ? this._touchPressed : this._touchReleased;
+    const kind = s.slice(0, i);
+    if (kind === "key") {
+      const c = s.slice(i + 1);
+      return mode === 0 ? m.keys.has(c) : mode === 1 ? m.keysPressed.has(c) : m.keysReleased.has(c);
+    }
+    if (kind === "mouse") {
+      const b2 = +s.slice(i + 1) | 0;
+      return mode === 0 ? m.isMouseDown(b2) : mode === 1 ? m.wasMousePressed(b2) : m.wasMouseReleased(b2);
+    }
+    const b = +s.slice(s.lastIndexOf(":") + 1) | 0;
+    return mode === 0 ? !!m.pad.buttons[b] : mode === 1 ? !!m.pad.buttonsPressed[b] : !!this._padReleased[b];
+  }
+  _eval(src, mode) {
+    for (let k = 0; k < src.length; k++) if (this._one(src[k], mode)) return true;
+    return false;
+  }
+  _act(name, mode) {
+    if (!this.enabled) return false;
+    const a = this.actions.get(name);
+    return a ? this._eval(a, mode) : false;
+  }
+  /** 押している間ずっと true。 */
+  down(name) {
+    return this._act(name, 0);
+  }
+  /** 押された最初のフレームだけ true（Update 用）。 */
+  pressed(name) {
+    return this._act(name, 1);
+  }
+  /** 離された最初のフレームだけ true（Update 用）。 */
+  released(name) {
+    return this._act(name, 2);
+  }
+  /** FixedUpdate 用: 前回の固定ステップ以降に押されていれば、次の固定ステップで 1 回だけ true。 */
+  pressedFixed(name) {
+    return this.enabled && this._latchP.get(name) === 1;
+  }
+  releasedFixed(name) {
+    return this.enabled && this._latchR.get(name) === 1;
+  }
+  /** 軸の値 -1..1（キーの負/正とゲームパッドの軸のうち絶対値が大きい方）。 */
+  axis(name) {
+    if (!this.enabled) return 0;
+    const d = this.axes.get(name);
+    if (!d) return 0;
+    let v = 0;
+    for (let k = 0; k < d.negative.length; k++) if (this._one(d.negative[k], 0)) {
+      v -= 1;
+      break;
+    }
+    for (let k = 0; k < d.positive.length; k++) if (this._one(d.positive[k], 0)) {
+      v += 1;
+      break;
+    }
+    if (d.pad >= 0) {
+      let a = this.manager.pad.axes[d.pad] || 0;
+      if (d.padInvert) a = -a;
+      if (Math.abs(a) > Math.abs(v)) v = a;
+    }
+    return v < -1 ? -1 : v > 1 ? 1 : v;
+  }
+  /** 2 軸のベクトル（斜め移動が速くならないよう長さを 1 以下に収める）。out を再利用すれば確保なし。 */
+  vector(xAxis, yAxis, out = { x: 0, y: 0 }) {
+    let x = this.axis(xAxis), y = this.axis(yAxis);
+    const l = Math.hypot(x, y);
+    if (l > 1) {
+      x /= l;
+      y /= l;
+    }
+    out.x = x;
+    out.y = y;
+    return out;
+  }
+  /* 生のキー・マウス */
+  isKeyDown(code) {
+    return this.manager.keys.has(code);
+  }
+  keyPressed(code) {
+    return this.manager.keysPressed.has(code);
+  }
+  keyReleased(code) {
+    return this.manager.keysReleased.has(code);
+  }
+  mouseDown(b = 0) {
+    return this.manager.isMouseDown(b);
+  }
+  mousePressed(b = 0) {
+    return this.manager.wasMousePressed(b);
+  }
+  mouseReleased(b = 0) {
+    return this.manager.wasMouseReleased(b);
+  }
+  get mouse() {
+    return this.manager.mouse;
+  }
+  get wheel() {
+    return this.manager.mouse.wheel;
+  }
+  get touches() {
+    return this.manager.touches;
+  }
+  get touchCount() {
+    return this.manager.touches.size;
+  }
+  get gamepad() {
+    return this.manager.pad;
+  }
+  /** ポインター（マウス or 最初の指）の位置。x,y は要素内ピクセル、ndcX/ndcY は -1..1（上が +）。 */
+  pointer(out = { x: 0, y: 0, ndcX: 0, ndcY: 0, down: false, type: "mouse", count: 0 }) {
+    const m = this.manager;
+    let x = m.mouse.x, y = m.mouse.y, type = "mouse", down = m.mouse.buttons !== 0;
+    if (m.touches.size) {
+      const t = m.touches.values().next().value;
+      x = t.x;
+      y = t.y;
+      type = "touch";
+      down = true;
+    }
+    out.x = x;
+    out.y = y;
+    out.type = type;
+    out.down = down;
+    out.count = m.touches.size || (down ? 1 : 0);
+    const el = this.element;
+    let w = 1, h = 1;
+    if (el) {
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      w = r && r.width || el.clientWidth || el.width || 1;
+      h = r && r.height || el.clientHeight || el.height || 1;
+    }
+    out.ndcX = x / w * 2 - 1;
+    out.ndcY = -(y / h * 2 - 1);
+    return out;
+  }
+  /**
+   * 視点の移動量（ラジアン）。マウス移動量 × lookSensitivity + 右スティック × padLookSensitivity × dt。
+   * x: 右が +（ヨー）、y: 下が +（ピッチ。invertY で反転）。dt は右スティック分にだけ使う。
+   */
+  look(dt = 1 / 60, out = { x: 0, y: 0 }) {
+    if (!this.enabled) {
+      out.x = out.y = 0;
+      return out;
+    }
+    const m = this.manager, p = m.pad;
+    let x = m.mouse.dx * this.lookSensitivity, y = m.mouse.dy * this.lookSensitivity;
+    if (p.connected && p.axes.length >= 4) {
+      x += (p.axes[2] || 0) * this.padLookSensitivity * dt;
+      y += (p.axes[3] || 0) * this.padLookSensitivity * dt;
+    }
+    out.x = x;
+    out.y = this.invertY ? -y : y;
+    return out;
+  }
+  /* ---------------- ポインターロック（FPS/TPS） ---------------- */
+  get pointerLocked() {
+    const d = this.document;
+    return !!(d && this.element && d.pointerLockElement === this.element);
+  }
+  requestPointerLock() {
+    const el = this.element;
+    if (!el || typeof el.requestPointerLock !== "function") return false;
+    try {
+      const r = el.requestPointerLock();
+      if (r && r.catch) r.catch(() => {
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  exitPointerLock() {
+    const d = this.document;
+    if (d && d.exitPointerLock) d.exitPointerLock();
+    return this;
+  }
+  /** 全入力を無効化/有効化（メニュー表示中など）。無効中は下がっている状態も全て false を返す。 */
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (!on) this.afterFixedStep();
+    return this;
+  }
+  /** 状態の完全リセット（シーン切り替え時など。押しっぱなしの残留を防ぐ）。 */
+  reset() {
+    const m = this.manager;
+    m.keys.clear();
+    m.keysPressed.clear();
+    m.keysReleased.clear();
+    m.mouse.buttons = m.mouse.pressed = m.mouse.released = 0;
+    m.mouse.dx = m.mouse.dy = m.mouse.wheel = 0;
+    m.touches.clear();
+    this.afterFixedStep();
+    this._touchPressed = this._touchReleased = false;
+    return this;
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const f of this._off) f();
+    this._off.length = 0;
+    if (this._ownManager) this.manager.dispose();
+    this.actions.clear();
+    this.axes.clear();
+    this._maps.clear();
+  }
+};
+
+// src/game/scene.js
+var GameScene = class {
+};
+var GameState = class extends Emitter {
+  constructor(initial = {}) {
+    super();
+    this.data = Object.assign({}, initial);
+    this._initial = JSON.parse(JSON.stringify(initial));
+  }
+  get(key, fallback) {
+    return key in this.data ? this.data[key] : fallback;
+  }
+  has(key) {
+    return key in this.data;
+  }
+  set(key, value) {
+    const old = this.data[key];
+    this.data[key] = value;
+    if (old !== value) this.emit("change", { key, value, old });
+    return this;
+  }
+  patch(obj) {
+    for (const k of Object.keys(obj)) this.set(k, obj[k]);
+    return this;
+  }
+  delete(key) {
+    if (!(key in this.data)) return false;
+    const old = this.data[key];
+    delete this.data[key];
+    this.emit("change", { key, value: void 0, old });
+    return true;
+  }
+  /** JSON へ書き出せるコピー。 */
+  snapshot() {
+    return JSON.parse(JSON.stringify(this.data));
+  }
+  restore(snap, { merge = false } = {}) {
+    const o = typeof snap === "string" ? JSON.parse(snap) : snap;
+    if (!merge) for (const k of Object.keys(this.data)) delete this.data[k];
+    Object.assign(this.data, JSON.parse(JSON.stringify(o)));
+    this.emit("restore", this.data);
+    return this;
+  }
+  reset() {
+    for (const k of Object.keys(this.data)) delete this.data[k];
+    Object.assign(this.data, JSON.parse(JSON.stringify(this._initial)));
+    this.emit("restore", this.data);
+    return this;
+  }
+};
+var _sceneId = 0;
+var SceneContext = class {
+  constructor(manager, name, params, from) {
+    this.manager = manager;
+    this.game = manager.game;
+    this.name = name;
+    this.id = ++_sceneId;
+    this.params = params || {};
+    this.from = from || null;
+    this.cancelled = false;
+    this.progress = 0;
+    this._cleanups = [];
+    this._nodes = [];
+    this._bodies = [];
+    this._colliders = [];
+    this._released = [];
+    this._listeners = [];
+  }
+  get world() {
+    return this.game.world;
+  }
+  get objects() {
+    return this.game.objects;
+  }
+  get input() {
+    return this.game.input;
+  }
+  get state() {
+    return this.game.state;
+  }
+  get resources() {
+    return this.game.resources;
+  }
+  get engine() {
+    return this.game.engine;
+  }
+  /** 破棄済み・読み込み中に取り消されたシーンか（非同期処理の途中で確認する）。 */
+  get alive() {
+    return !this.cancelled;
+  }
+  _check() {
+    if (this.cancelled) throw new MassiveEngineError("\u3053\u306E\u30B7\u30FC\u30F3\uFF08" + this.name + "\uFF09\u306F\u65E2\u306B\u89E3\u653E\u3055\u308C\u3066\u3044\u307E\u3059\u3002", "E_SCENE_GONE");
+  }
+  /** GameObjects.create のショートカット（このシーンの所有になる）。 */
+  spawn(def) {
+    this._check();
+    return this.game.objects.create(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  /** 種別ヘルパー（既定の剛体つき）。GameObjects.character/npc/item/trigger/effect/prop のシーン所有版。 */
+  character(def) {
+    this._check();
+    return this.game.objects.character(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  npc(def) {
+    this._check();
+    return this.game.objects.npc(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  item(def) {
+    this._check();
+    return this.game.objects.item(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  trigger(def) {
+    this._check();
+    return this.game.objects.trigger(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  effect(def) {
+    this._check();
+    return this.game.objects.effect(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  prop(def) {
+    this._check();
+    return this.game.objects.prop(Object.assign({}, def, def && def.persistent ? {} : { owner: this.id }));
+  }
+  /** ECS のエンティティをこのシーン所有にする（既に作ったものを後から登録）。 */
+  adopt(h) {
+    const i = this.game.world.indexOf(h);
+    if (i >= 0) this.game.world.owner[i] = this.id;
+    return h;
+  }
+  /** Node をシーングラフへ追加し、離れるときに外して GPU リソースを解放する。 */
+  addNode(node, { parent = null, dispose = true } = {}) {
+    this._check();
+    (parent || this.game.sceneGraph).add(node);
+    this._nodes.push({ node, dispose });
+    return node;
+  }
+  /** 剛体を追加し、離れるときに削除する。ハンドルを返す。 */
+  addBody(def) {
+    this._check();
+    const h = this.game._needPhysics().addBody(def);
+    this._bodies.push(h);
+    return h;
+  }
+  addCollider(def) {
+    this._check();
+    const w = this.game.collision;
+    if (!w) throw new MassiveEngineError("\u885D\u7A81\u30EF\u30FC\u30EB\u30C9\u304C\u6709\u52B9\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08new Game({ collision: true })\uFF09\u3002", "E_NO_COLLISION");
+    const h = w.add(def);
+    this._colliders.push(h);
+    return h;
+  }
+  /** 解放時に呼ぶ処理を登録する（関数、または dispose() を持つオブジェクト）。解放は登録の逆順。 */
+  own(x) {
+    this._check();
+    if (typeof x !== "function" && !(x && typeof x.dispose === "function")) throw new TypeError("own: \u95A2\u6570\u307E\u305F\u306F dispose() \u3092\u6301\u3064\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this._cleanups.push(x);
+    return x;
+  }
+  /** イベントエミッタ（Emitter 互換: on が解除関数を返す）へリスナーを登録し、解放時に外す。 */
+  on(target, type, fn) {
+    this._check();
+    const off = target.on(type, fn);
+    this._cleanups.push(typeof off === "function" ? off : () => target.off(type, fn));
+    return off;
+  }
+  /** このシーン専用の ECS システム（離れると自動で外れる）。 */
+  addSystem(sys) {
+    this._check();
+    return this.game.world.addSystem(Object.assign({}, sys, { owner: this.id }));
+  }
+  /** 読み込み進捗 0..1 を報告する（'progress' イベントが出る）。 */
+  setProgress(p) {
+    this.progress = Math.max(0, Math.min(1, p));
+    this.manager.emit("progress", { scene: this.name, progress: this.progress });
+    return this;
+  }
+  /** 参照カウント付きで読み込み、シーンを離れるときに参照を解放する。 */
+  loadTexture(url, options) {
+    this._check();
+    const t = this.game.resources.loadTexture(url, options);
+    this._released.push(() => this.game.resources.releaseTexture(url));
+    return t;
+  }
+  async loadOBJ(url) {
+    this._check();
+    const g = await this.game.resources.loadOBJ(url);
+    if (this.cancelled) {
+      this.game.resources.releaseOBJ(url);
+      throw new MassiveEngineError("\u8AAD\u307F\u8FBC\u307F\u4E2D\u306B\u30B7\u30FC\u30F3\u304C\u53D6\u308A\u6D88\u3055\u308C\u307E\u3057\u305F: " + url, "E_SCENE_GONE");
+    }
+    this._released.push(() => this.game.resources.releaseOBJ(url));
+    return g;
+  }
+  loadJSON(url) {
+    this._check();
+    return this.game.resources.loadJSON(url);
+  }
+  loadText(url) {
+    this._check();
+    return this.game.resources.loadText(url);
+  }
+  /** 登録されたものをすべて解放する（何度呼んでも安全。取り消し後に増えた分も次の呼び出しで解放される）。 */
+  _cleanup() {
+    const g = this.game, errs = [];
+    const safe = (fn) => {
+      try {
+        fn();
+      } catch (e) {
+        errs.push(e);
+        g._reportError(e, "scene-cleanup");
+      }
+    };
+    for (let k = this._cleanups.length - 1; k >= 0; k--) {
+      const c = this._cleanups[k];
+      safe(() => typeof c === "function" ? c() : c.dispose());
+    }
+    this._cleanups.length = 0;
+    const rb = g.rigid;
+    for (let k = this._bodies.length - 1; k >= 0; k--) {
+      const h = this._bodies[k];
+      if (rb && rb.isValid(h)) safe(() => rb.removeBody(h));
+    }
+    this._bodies.length = 0;
+    const cw = g.collision;
+    for (let k = this._colliders.length - 1; k >= 0; k--) {
+      const h = this._colliders[k];
+      if (cw && cw.isValid(h)) safe(() => cw.remove(h));
+    }
+    this._colliders.length = 0;
+    for (let k = this._nodes.length - 1; k >= 0; k--) {
+      const { node, dispose } = this._nodes[k];
+      safe(() => {
+        if (dispose) node.traverse((n) => {
+          if (n.disposeResources) n.disposeResources();
+        });
+        node.removeFromParent();
+      });
+    }
+    this._nodes.length = 0;
+    for (let k = this._released.length - 1; k >= 0; k--) safe(this._released[k]);
+    this._released.length = 0;
+    return errs;
+  }
+  getStats() {
+    return { id: this.id, name: this.name, nodes: this._nodes.length, bodies: this._bodies.length, colliders: this._colliders.length, resources: this._released.length, cleanups: this._cleanups.length };
+  }
+};
+var SceneManager = class extends Emitter {
+  constructor(game) {
+    super();
+    this.game = game;
+    this.defs = /* @__PURE__ */ new Map();
+    this._current = null;
+    this._loading = null;
+    this._token = 0;
+    this.previousName = null;
+    this.transitions = 0;
+    this.resetInputOnChange = true;
+    this._errorHandler = (e, s) => game._reportError(e, s);
+  }
+  /** シーンを登録（生成）。def: フックのオブジェクト / GameScene を継承したクラス / (ctx) => フック を返す関数。 */
+  register(name, def) {
+    if (typeof name !== "string" || !name) throw new TypeError("\u30B7\u30FC\u30F3\u540D\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!def || typeof def !== "object" && typeof def !== "function") throw new TypeError("\u30B7\u30FC\u30F3\u5B9A\u7FA9\u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u30FB\u30AF\u30E9\u30B9\u30FB\u95A2\u6570\u306E\u3044\u305A\u308C\u304B\u3002");
+    if (this.defs.has(name)) throw new MassiveEngineError("\u540C\u540D\u306E\u30B7\u30FC\u30F3\u304C\u767B\u9332\u6E08\u307F\u3067\u3059: " + name, "E_SCENE_EXISTS");
+    this.defs.set(name, def);
+    return this;
+  }
+  create(name, def) {
+    return this.register(name, def);
+  }
+  has(name) {
+    return this.defs.has(name);
+  }
+  /** 登録を外す（現在のシーンなら先に解放する）。 */
+  unregister(name) {
+    if (this._current && this._current.name === name) this._teardown(this._current);
+    return this.defs.delete(name);
+  }
+  get current() {
+    return this._current ? this._current.name : null;
+  }
+  get currentContext() {
+    return this._current ? this._current.ctx : null;
+  }
+  get loading() {
+    return this._loading ? this._loading.name : null;
+  }
+  get isLoading() {
+    return !!this._loading;
+  }
+  _instantiate(def, ctx) {
+    if (typeof def === "function") {
+      if (def.prototype instanceof GameScene) {
+        const o = new def();
+        o.ctx = ctx;
+        return o;
+      }
+      return def(ctx) || {};
+    }
+    return def;
+  }
+  /**
+   * シーンを切り替える。旧シーンを解放 → 新シーンを読み込み（onLoad）→ 入場（onEnter）。
+   * 読み込み中に別の load() が呼ばれたら、古い方は取り消されて false を返す。
+   * @returns {Promise<boolean>} 入場できたら true
+   */
+  async load(name, params = {}) {
+    if (!this.defs.has(name)) throw new MassiveEngineError("\u672A\u767B\u9332\u306E\u30B7\u30FC\u30F3: " + name, "E_SCENE_MISSING");
+    const token = ++this._token;
+    await Promise.resolve();
+    if (token !== this._token) return false;
+    const g = this.game, from = this._current ? this._current.name : null;
+    if (this._loading) this._cancelLoading();
+    if (this._current) this._teardown(this._current);
+    const ctx = new SceneContext(this, name, params, from), entry = { name, ctx, inst: null };
+    this._loading = entry;
+    g.world.defaultOwner = ctx.id;
+    this.emit("loading", { scene: name, from });
+    try {
+      entry.inst = this._instantiate(this.defs.get(name), ctx);
+      if (entry.inst.onLoad) await entry.inst.onLoad(ctx);
+    } catch (e) {
+      this._abort(entry);
+      if (token === this._token || !ctx.cancelled) this._reportLoadError(e, name);
+      throw e;
+    }
+    if (token !== this._token || ctx.cancelled) {
+      this._abort(entry);
+      return false;
+    }
+    this._loading = null;
+    this._current = entry;
+    this.transitions++;
+    ctx.setProgress(1);
+    if (this.resetInputOnChange && g.input) g.input.reset();
+    try {
+      if (entry.inst.onEnter) entry.inst.onEnter(ctx);
+    } catch (e) {
+      g._reportError(e, "scene-enter");
+    }
+    this.emit("enter", { scene: name, from });
+    g.emit("sceneChange", { scene: name, from });
+    return true;
+  }
+  _reportLoadError(e, name) {
+    this.emit("loadError", { scene: name, error: e });
+  }
+  /** シーン所有のエンティティを破棄する。このとき Node の GPU バッファも解放する（通常の destroy では共有ジオメトリを守るため解放しない）。 */
+  _destroyOwned(id) {
+    const go = this.game.objects;
+    const prev = go._disposeGPU;
+    go._disposeGPU = true;
+    try {
+      return this.game.world.destroyOwnedBy(id);
+    } finally {
+      go._disposeGPU = prev;
+    }
+  }
+  _cancelLoading() {
+    const e = this._loading;
+    if (!e) return;
+    this._abort(e);
+  }
+  _abort(entry) {
+    const ctx = entry.ctx;
+    ctx.cancelled = true;
+    const g = this.game;
+    g.world.removeSystemsOwnedBy(ctx.id);
+    this._destroyOwned(ctx.id);
+    ctx._cleanup();
+    if (this._loading === entry) {
+      this._loading = null;
+      g.world.defaultOwner = 0;
+    }
+  }
+  /** 現在のシーンを解放して「シーンなし」にする。 */
+  async unload() {
+    ++this._token;
+    await Promise.resolve();
+    if (this._loading) this._cancelLoading();
+    if (this._current) this._teardown(this._current);
+  }
+  _teardown(entry) {
+    const g = this.game, ctx = entry.ctx, inst = entry.inst;
+    if (this._current === entry) {
+      this._current = null;
+      this.previousName = entry.name;
+    }
+    try {
+      if (inst.onExit) inst.onExit(ctx);
+    } catch (e) {
+      g._reportError(e, "scene-exit");
+    }
+    ctx.cancelled = true;
+    g.world.removeSystemsOwnedBy(ctx.id);
+    this._destroyOwned(ctx.id);
+    ctx._cleanup();
+    try {
+      if (inst.onUnload) inst.onUnload(ctx);
+    } catch (e) {
+      g._reportError(e, "scene-unload");
+    }
+    ctx._cleanup();
+    g.world.defaultOwner = 0;
+    this.emit("exit", { scene: entry.name });
+  }
+  /* フレームごとのフック（Game から呼ばれる。例外はシーン単位で捕捉して続行）。 */
+  _fixed(dt) {
+    const e = this._current;
+    if (e && e.inst.onFixedUpdate) {
+      try {
+        e.inst.onFixedUpdate(e.ctx, dt);
+      } catch (x) {
+        this.game._reportError(x, "scene-fixed");
+      }
+    }
+  }
+  _update(dt) {
+    const e = this._current;
+    if (e && e.inst.onUpdate) {
+      try {
+        e.inst.onUpdate(e.ctx, dt);
+      } catch (x) {
+        this.game._reportError(x, "scene-update");
+      }
+    }
+  }
+  _late(dt) {
+    const e = this._current;
+    if (e && e.inst.onLateUpdate) {
+      try {
+        e.inst.onLateUpdate(e.ctx, dt);
+      } catch (x) {
+        this.game._reportError(x, "scene-late");
+      }
+    }
+  }
+  getStats() {
+    return { current: this.current, loading: this.loading, registered: this.defs.size, transitions: this.transitions, tracked: this._current ? this._current.ctx.getStats() : null };
+  }
+  dispose() {
+    ++this._token;
+    if (this._loading) this._cancelLoading();
+    if (this._current) this._teardown(this._current);
+    this.defs.clear();
+    this.clearListeners();
+  }
+};
+
+// src/game/objects.js
+var KIND = { object: 0, character: 1, npc: 2, item: 3, effect: 4, trigger: 5 };
+var KIND_NAMES = ["object", "character", "npc", "item", "effect", "trigger"];
+var FLAG_SENSOR = 1;
+var BODY_STATIC2 = 0;
+function defineBuiltins(world) {
+  const C = {};
+  C.Transform = world.defineComponent("Transform", { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, sx: 1, sy: 1, sz: 1 });
+  C.GameObject = world.defineComponent("GameObject", { kind: { type: "u8", default: 0 }, flags: { type: "u8", default: 0 } });
+  C.Body = world.defineComponent("Body", { handle: { type: "f64", default: 0 } });
+  C.NodeRef = world.defineComponent("NodeRef", null, { object: true, create: () => ({ node: null }), reset: (o) => {
+    o.node = null;
+  } });
+  C.Behavior = world.defineComponent("Behavior", null, { object: true, create: () => ({ onUpdate: null, onFixedUpdate: null, onCollisionBegin: null, onCollisionEnd: null, onTriggerEnter: null, onTriggerExit: null, onInteract: null, onDestroy: null, data: null }), reset: (o) => {
+    for (const k in o) o[k] = null;
+  } });
+  C.Interactable = world.defineComponent("Interactable", null, { object: true, create: () => ({ radius: 2, prompt: "", cooldown: 0, onInteract: null, enabled: true, _t: 0 }), reset: (o) => {
+    o.radius = 2;
+    o.prompt = "";
+    o.cooldown = 0;
+    o.onInteract = null;
+    o.enabled = true;
+    o._t = 0;
+  } });
+  C.Lifetime = world.defineComponent("Lifetime", { remaining: { type: "f32", default: 0 } });
+  return C;
+}
+var GameObjects = class {
+  constructor(game) {
+    this.game = game;
+    this.world = game.world;
+    this.C = game.C;
+    this._disposeGPU = false;
+    this._q = new Float64Array(256);
+    this._nq = 0;
+    this._ev = { a: 0, b: 0, sensor: false, trigger: 0, other: 0 };
+    this._hits = [];
+    this.qBody = this.world.query([this.C.Body, this.C.Transform]);
+    this.qBehavior = this.world.query([this.C.Behavior]);
+    this.qLife = this.world.query([this.C.Lifetime]);
+    this.qSync = this.world.query({ all: [this.C.Transform, this.C.NodeRef], none: [this.C.Body] });
+    this.qInter = this.world.query([this.C.Interactable, this.C.Transform]);
+    this.stats = { contacts: 0, dispatched: 0, interactions: 0 };
+    this._unDestroy = this.world.onDestroy((h, i) => this._onDestroy(h, i));
+  }
+  /* ---------------- 破棄時の後始末（剛体・Node） ---------------- */
+  _onDestroy(h, i) {
+    const w = this.world, C = this.C;
+    if (w.hasIndex(i, C.Behavior)) {
+      const b = C.Behavior.store[i];
+      if (b && b.onDestroy) {
+        try {
+          b.onDestroy(h, this.game);
+        } catch (e) {
+          this.game._reportError(e, "behavior-destroy");
+        }
+      }
+    }
+    if (w.hasIndex(i, C.Body)) {
+      const bh = C.Body.handle[i], rb = this.game.rigid;
+      if (bh && rb && rb.isValid(bh)) rb.removeBody(bh);
+      C.Body.handle[i] = 0;
+    }
+    if (w.hasIndex(i, C.NodeRef)) {
+      const r = C.NodeRef.store[i], n = r && r.node;
+      if (n) {
+        if (this._disposeGPU) n.traverse((x) => {
+          if (x.disposeResources) x.disposeResources();
+        });
+        n.removeFromParent();
+        r.node = null;
+      }
+    }
+  }
+  /* ---------------- 生成 ---------------- */
+  /**
+   * @param {object} o
+   *  persistent(true: シーンを離れても残る)  kind('object'|'character'|'npc'|'item'|'effect'|'trigger')  name  tags[]  layer(名前|0〜31)  parent(ハンドル)  owner(シーン ID。省略=現在のシーン)  enabled
+   *  position[x,y,z]  rotation[qx,qy,qz,qw]  scale(数|[x,y,z])
+   *  node(Node)  addNode(既定 true: 親のない Node をシーングラフへ追加)  disposeNode(true で破棄時に GPU バッファも解放)
+   *  body(RigidBodyWorld.addBody の定義)  collidesWith(レイヤー名の配列)  sensor(true: 当たり判定だけ)
+   *  interact: { radius, prompt, cooldown, onInteract(self, actor) }  lifetime(秒)  behavior: { onUpdate, onFixedUpdate, onCollisionBegin, onCollisionEnd, onTriggerEnter, onTriggerExit, onInteract, onDestroy, data }
+   *  components: { 名前: 初期値 }（追加のコンポーネント）
+   * @returns {number} エンティティのハンドル
+   */
+  create(o = {}) {
+    const w = this.world, C = this.C, kindName = o.kind || "object", kind = KIND[kindName];
+    if (kind === void 0) throw new RangeError("kind \u306F " + KIND_NAMES.join("/") + " \u306E\u3044\u305A\u308C\u304B: " + kindName);
+    const comps = Object.assign({}, o.components);
+    comps.Transform = Object.assign({}, comps.Transform);
+    comps.GameObject = { kind, flags: 0 };
+    const t = comps.Transform;
+    if (o.position) {
+      t.x = o.position[0];
+      t.y = o.position[1];
+      t.z = o.position[2];
+    }
+    if (o.rotation) {
+      t.qx = o.rotation[0];
+      t.qy = o.rotation[1];
+      t.qz = o.rotation[2];
+      t.qw = o.rotation[3];
+    }
+    if (o.scale !== void 0) {
+      if (typeof o.scale === "number") {
+        t.sx = t.sy = t.sz = o.scale;
+      } else {
+        t.sx = o.scale[0];
+        t.sy = o.scale[1];
+        t.sz = o.scale[2];
+      }
+    }
+    if (o.lifetime !== void 0 || kind === KIND.effect) comps.Lifetime = { remaining: o.lifetime === void 0 ? 1 : o.lifetime };
+    if (o.interact) comps.Interactable = Object.assign({}, o.interact);
+    if (o.behavior) comps.Behavior = Object.assign({}, o.behavior);
+    if (o.node) comps.NodeRef = { node: o.node };
+    const tags = (o.tags || []).slice();
+    if (tags.indexOf(kindName) < 0) tags.push(kindName);
+    const h = w.create({ name: o.name, tags, layer: o.layer, parent: o.parent, owner: o.persistent ? 0 : o.owner, enabled: o.enabled, components: comps });
+    const i = w.indexOf(h);
+    if (o.node) {
+      const T = C.Transform, n = o.node;
+      n.position[0] = T.x[i];
+      n.position[1] = T.y[i];
+      n.position[2] = T.z[i];
+      n.quaternion[0] = T.qx[i];
+      n.quaternion[1] = T.qy[i];
+      n.quaternion[2] = T.qz[i];
+      n.quaternion[3] = T.qw[i];
+      n.scale[0] = T.sx[i];
+      n.scale[1] = T.sy[i];
+      n.scale[2] = T.sz[i];
+      if (n.markDirty) n.markDirty();
+      if (!n.parent && o.addNode !== false) this.game.sceneGraph.add(n);
+    }
+    if (o.body) this._makeBody(h, i, o, t);
+    return h;
+  }
+  _makeBody(h, i, o, t) {
+    const rb = this.game._needPhysics(), C = this.C, w = this.world, def = Object.assign({}, o.body);
+    def.position = def.position || [C.Transform.x[i], C.Transform.y[i], C.Transform.z[i]];
+    def.orientation = def.orientation || [C.Transform.qx[i], C.Transform.qy[i], C.Transform.qz[i], C.Transform.qw[i]];
+    def.userData = h;
+    const li = w.layer[i];
+    if (def.group === void 0) def.group = 1 << li >>> 0;
+    if (def.mask === void 0 && o.collidesWith) def.mask = w.layerMask(o.collidesWith);
+    if (o.sensor !== void 0) def.sensor = !!o.sensor;
+    if (def.sensor) C.GameObject.flags[i] |= FLAG_SENSOR;
+    const nr = w.hasIndex(i, C.NodeRef) ? C.NodeRef.store[i].node : null;
+    if (nr) def.node = nr;
+    const bh = rb.addBody(def);
+    w.add(h, "Body", { handle: bh });
+    return bh;
+  }
+  /** 既存エンティティへ後から剛体を付ける。 */
+  attachBody(h, def, { collidesWith } = {}) {
+    const i = this.world.indexOf(h);
+    if (i < 0) throw new MassiveEngineError("\u7121\u52B9\u306A\u30A8\u30F3\u30C6\u30A3\u30C6\u30A3", "E_ENTITY");
+    if (this.world.hasIndex(i, this.C.Body)) throw new MassiveEngineError("\u65E2\u306B\u525B\u4F53\u304C\u3042\u308A\u307E\u3059\u3002", "E_ENTITY");
+    return this._makeBody(h, i, { body: def, sensor: def.sensor, collidesWith }, null);
+  }
+  /** キャラクター: カプセル剛体（回転しない・スリープしない）。body で上書き。 */
+  character(o = {}) {
+    return this.create(Object.assign({ kind: "character" }, o, { body: o.body === null ? null : Object.assign({ shape: "capsule", radius: 0.4, halfLength: 0.5, mass: 70, lockRotation: true, allowSleep: false, friction: 0.2, linearDamping: 0.1 }, o.body) }));
+  }
+  /** NPC: キャラクターと同じ剛体。interact を渡すと話しかけられる対象になる。 */
+  npc(o = {}) {
+    return this.create(Object.assign({ kind: "npc" }, o, { body: o.body === null ? null : Object.assign({ shape: "capsule", radius: 0.4, halfLength: 0.5, mass: 70, lockRotation: true, allowSleep: false, friction: 0.2, linearDamping: 0.1 }, o.body) }));
+  }
+  /** アイテム: 触れると onTriggerEnter が呼ばれる静的なセンサー球（拾う用）。 */
+  item(o = {}) {
+    return this.create(Object.assign({ kind: "item" }, o, { sensor: true, body: o.body === null ? null : Object.assign({ type: "static", shape: "sphere", radius: 0.5, sensor: true }, o.body) }));
+  }
+  /** トリガー領域: 入った/出たで onTriggerEnter / onTriggerExit（箱形。halfExtents 既定 [1,1,1]、球にするなら body:{shape:'sphere',radius}）。 */
+  trigger(o = {}) {
+    return this.create(Object.assign({ kind: "trigger" }, o, { sensor: true, body: Object.assign({ type: "static", shape: "box", halfExtents: o.halfExtents || [1, 1, 1], sensor: true }, o.body) }));
+  }
+  /** エフェクト: 寿命（既定 1 秒）が尽きると自動で despawn（プール由来ならプールへ返却）。 */
+  effect(o = {}) {
+    return this.create(Object.assign({ kind: "effect" }, o));
+  }
+  /** 汎用オブジェクト。body を渡せば物理を持つ。 */
+  prop(o = {}) {
+    return this.create(Object.assign({ kind: "object" }, o));
+  }
+  /** 破棄（子も一緒に。システム実行中は保留されて終了時に適用）。 */
+  destroy(h) {
+    return this.world.destroy(h);
+  }
+  despawn(h) {
+    return this.world.despawn(h);
+  }
+  /* ---------------- 取得・操作 ---------------- */
+  body(h) {
+    const i = this.world.indexOf(h);
+    return i < 0 || !this.world.hasIndex(i, this.C.Body) ? 0 : this.C.Body.handle[i];
+  }
+  getPosition(h, out = [0, 0, 0]) {
+    const i = this.world.indexOf(h);
+    if (i < 0) return null;
+    const T = this.C.Transform;
+    out[0] = T.x[i];
+    out[1] = T.y[i];
+    out[2] = T.z[i];
+    return out;
+  }
+  /** 位置を設定（剛体があれば物理へも反映して起こす。Node は次の描画で追従）。 */
+  setPosition(h, x, y, z) {
+    const i = this.world.indexOf(h);
+    if (i < 0) return false;
+    const T = this.C.Transform;
+    T.x[i] = x;
+    T.y[i] = y;
+    T.z[i] = z;
+    const bh = this.body(h);
+    if (bh) {
+      const rb = this.game.rigid;
+      rb.setPosition(bh, x, y, z);
+      rb.wakeUp(bh);
+      const n = rb.getNode(bh) || this.getNode(h);
+      if (n) {
+        n.position[0] = x;
+        n.position[1] = y;
+        n.position[2] = z;
+        if (n.markDirty) n.markDirty();
+      }
+    }
+    return true;
+  }
+  setVelocity(h, x, y, z) {
+    const bh = this.body(h);
+    return bh ? this.game.rigid.setLinearVelocity(bh, x, y, z) : false;
+  }
+  getVelocity(h, out = [0, 0, 0]) {
+    const bh = this.body(h);
+    return bh ? this.game.rigid.getLinearVelocity(bh, out) : null;
+  }
+  applyImpulse(h, x, y, z) {
+    const bh = this.body(h);
+    return bh ? this.game.rigid.applyImpulse(bh, x, y, z) : false;
+  }
+  getKind(h) {
+    const i = this.world.indexOf(h);
+    return i < 0 ? null : KIND_NAMES[this.C.GameObject.kind[i]];
+  }
+  isTrigger(h) {
+    const i = this.world.indexOf(h);
+    return i >= 0 && (this.C.GameObject.flags[i] & FLAG_SENSOR) !== 0;
+  }
+  getNode(h) {
+    const i = this.world.indexOf(h);
+    if (i < 0 || !this.world.hasIndex(i, this.C.NodeRef)) return null;
+    return this.C.NodeRef.store[i].node;
+  }
+  getBehavior(h) {
+    return this.world.get(h, this.C.Behavior);
+  }
+  /** 種別・タグ・レイヤー・名前での検索。 */
+  find({ tag, kind, layer, name } = {}, out = []) {
+    const w = this.world;
+    out.length = 0;
+    if (name !== void 0) {
+      const h = w.findByName(name);
+      if (h) out.push(h);
+      return out;
+    }
+    const C = this.C;
+    let src = tag !== void 0 ? w.findByTag(tag, this._tmpFind || (this._tmpFind = [])) : layer !== void 0 ? w.findByLayer(layer, this._tmpFind || (this._tmpFind = [])) : null;
+    if (!src) {
+      src = this._tmpFind || (this._tmpFind = []);
+      src.length = 0;
+      const q = w.query([C.GameObject]);
+      for (let k = 0; k < q.count; k++) src.push(w.handle(q.dense[k]));
+    }
+    const lk = layer !== void 0 ? w.layerIndex(layer) : -1, kk = kind !== void 0 ? KIND[kind] : -1;
+    for (let k = 0; k < src.length; k++) {
+      const h = src[k], i = w.indexOf(h);
+      if (i < 0) continue;
+      if (lk >= 0 && w.layer[i] !== lk) continue;
+      if (kk >= 0 && C.GameObject.kind[i] !== kk) continue;
+      out.push(h);
+    }
+    return out;
+  }
+  /* ---------------- 当たり判定の問い合わせ ---------------- */
+  /** レイを飛ばし、最も近い剛体の持ち主を返す。{ entity, distance, point, normal } | null。ignore に自分自身を渡すと貫通して次を探す。 */
+  raycast(origin, dir, maxDistance = Infinity, { ignore = 0, tag } = {}) {
+    const rb = this.game.rigid;
+    if (!rb) return null;
+    let ox = origin[0], oy = origin[1], oz = origin[2], travelled = 0;
+    const l = Math.hypot(dir[0], dir[1], dir[2]) || 1, dx = dir[0] / l, dy = dir[1] / l, dz = dir[2] / l;
+    for (let n = 0; n < 16; n++) {
+      const hit = rb.raycast([ox, oy, oz], [dx, dy, dz], maxDistance - travelled);
+      if (!hit) return null;
+      const ud = rb.getUserData(hit.handle), e = typeof ud === "number" && this.world.isAlive(ud) ? ud : 0;
+      if (e && (e === ignore || tag !== void 0 && !this.world.hasTag(e, tag))) {
+        const bi = rb.alloc.indexOf(hit.handle), A = rb.aabb, o = bi * 6;
+        let tx = Infinity;
+        const slab = (p, d, lo, hi) => {
+          if (Math.abs(d) < 1e-12) return Infinity;
+          const a = (lo - p) / d, b = (hi - p) / d;
+          return a > b ? a : b;
+        };
+        tx = Math.min(slab(ox, dx, A[o], A[o + 3]), slab(oy, dy, A[o + 1], A[o + 4]), slab(oz, dz, A[o + 2], A[o + 5]));
+        const step = Math.max(hit.distance, isFinite(tx) ? tx : hit.distance) + 1e-3;
+        ox += dx * step;
+        oy += dy * step;
+        oz += dz * step;
+        travelled += step;
+        continue;
+      }
+      return { entity: e, body: hit.handle, distance: hit.distance + travelled, point: hit.point, normal: hit.normal };
+    }
+    return null;
+  }
+  /** AABB と重なる剛体の持ち主を out へ（タグ・レイヤーで絞り込み可）。ブロードフェーズ判定なので「AABB 同士の重なり」。 */
+  overlapAABB(min, max, out = [], { tag, layerMask = 4294967295, includeInactive = false } = {}) {
+    out.length = 0;
+    const rb = this.game.rigid;
+    if (!rb) return out;
+    const w = this.world;
+    rb.queryAABB(min[0], min[1], min[2], max[0], max[1], max[2], (bh) => {
+      const ud = rb.getUserData(bh);
+      if (typeof ud !== "number") return;
+      const i = w.indexOf(ud);
+      if (i < 0 || !includeInactive && !w.active[i]) return;
+      if (!(1 << w.layer[i] & layerMask)) return;
+      if (tag !== void 0 && !w.hasTag(ud, tag)) return;
+      out.push(ud);
+    });
+    return out;
+  }
+  /** 球と重なる剛体の持ち主（各剛体の AABB への最近点距離で判定する近似。厳密な形状判定ではない）。 */
+  overlapSphere(center, radius, out = [], opts = {}) {
+    const rb = this.game.rigid;
+    out.length = 0;
+    if (!rb) return out;
+    const c = this._tmpOv || (this._tmpOv = []);
+    this.overlapAABB([center[0] - radius, center[1] - radius, center[2] - radius], [center[0] + radius, center[1] + radius, center[2] + radius], c, opts);
+    const A = rb.aabb;
+    for (let k = 0; k < c.length; k++) {
+      const bh = this.body(c[k]);
+      const bi = bh ? rb.alloc.indexOf(bh) : -1;
+      if (bi < 0) continue;
+      const o = bi * 6;
+      let d2 = 0;
+      for (let a = 0; a < 3; a++) {
+        const v = center[a], lo = A[o + a], hi = A[o + 3 + a], q = v < lo ? lo - v : v > hi ? v - hi : 0;
+        d2 += q * q;
+      }
+      if (d2 <= radius * radius) out.push(c[k]);
+    }
+    return out;
+  }
+  /* ---------------- インタラクション ---------------- */
+  /** 位置の近くにあるインタラクション対象のうち最も近いもの（無ければ 0）。UI の「E: 話す」表示に使う。 */
+  nearestInteractable(x, y, z, maxDistance = Infinity, ignore = 0) {
+    const w = this.world, C = this.C, q = this.qInter, T = C.Transform;
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], it = C.Interactable.store[i];
+      if (!it.enabled || it._t > 0) continue;
+      const dx = T.x[i] - x, dy = T.y[i] - y, dz = T.z[i] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), lim = Math.min(it.radius, maxDistance);
+      if (d <= lim && d < bd) {
+        const h = w.handle(i);
+        if (h !== ignore) {
+          bd = d;
+          best = h;
+        }
+      }
+    }
+    return best;
+  }
+  /** actor の位置から最も近い対象を起動する（onInteract を呼び、'interact' イベントを出す）。起動した対象を返す（無ければ 0）。 */
+  interact(actor, { range = Infinity } = {}) {
+    const i = this.world.indexOf(actor);
+    if (i < 0) return 0;
+    const T = this.C.Transform;
+    const target = this.nearestInteractable(T.x[i], T.y[i], T.z[i], range, actor);
+    if (!target) return 0;
+    const ti = this.world.indexOf(target), it = this.C.Interactable.store[ti];
+    it._t = it.cooldown;
+    this.stats.interactions++;
+    try {
+      if (it.onInteract) it.onInteract(target, actor, this.game);
+      const b = this.world.hasIndex(ti, this.C.Behavior) ? this.C.Behavior.store[ti] : null;
+      if (b && b.onInteract) b.onInteract(target, actor, this.game);
+    } catch (e) {
+      this.game._reportError(e, "interact");
+    }
+    this.game._emitEvent("interact", { target, actor });
+    return target;
+  }
+  /* ---------------- 物理との連携（Game から呼ばれる） ---------------- */
+  /** 剛体の接触コールバック（RigidBodyWorld の onContactBegin/End）。ステップ中は積むだけで、ステップ後に配信する。 */
+  _onContact(type, a, b, sensor) {
+    if (this._nq * 4 + 4 > this._q.length) {
+      const q = new Float64Array(this._q.length * 2);
+      q.set(this._q);
+      this._q = q;
+    }
+    const k = this._nq++ * 4;
+    this._q[k] = type;
+    this._q[k + 1] = a;
+    this._q[k + 2] = b;
+    this._q[k + 3] = sensor ? 1 : 0;
+    this.stats.contacts++;
+  }
+  /** 溜めた接触イベントを持ち主エンティティへ配信する（物理ステップの外で呼ぶので、ここで破棄・生成をしても安全）。 */
+  dispatchContacts() {
+    const n = this._nq;
+    if (!n) return;
+    this._nq = 0;
+    const rb = this.game.rigid, w = this.world, C = this.C, ev = this._ev, q = this._q;
+    for (let k = 0; k < n; k++) {
+      const type = q[k * 4], ba = q[k * 4 + 1], bb = q[k * 4 + 2], sensor = q[k * 4 + 3] === 1;
+      const ua = rb.getUserData(ba), ub = rb.getUserData(bb);
+      const ea = typeof ua === "number" ? ua : 0, eb = typeof ub === "number" ? ub : 0;
+      if (!ea && !eb) continue;
+      const ia = ea ? w.indexOf(ea) : -1, ib = eb ? w.indexOf(eb) : -1;
+      ev.a = ia >= 0 ? ea : 0;
+      ev.b = ib >= 0 ? eb : 0;
+      ev.sensor = sensor;
+      this.stats.dispatched++;
+      if (sensor) {
+        const sa = ia >= 0 && (C.GameObject.flags[ia] & FLAG_SENSOR) !== 0, sb = ib >= 0 && (C.GameObject.flags[ib] & FLAG_SENSOR) !== 0;
+        ev.trigger = sa ? ev.a : sb ? ev.b : 0;
+        ev.other = sa ? ev.b : ev.a;
+        if (sa && sb) ev.other = ev.b;
+        const name = type === 1 ? "onTriggerEnter" : "onTriggerExit";
+        this._call(ia, ev.a, ev.b, name);
+        this._call(ib, ev.b, ev.a, name);
+        this.game._emitEvent(type === 1 ? "triggerEnter" : "triggerExit", ev);
+      } else {
+        const name = type === 1 ? "onCollisionBegin" : "onCollisionEnd";
+        this._call(ia, ev.a, ev.b, name);
+        this._call(ib, ev.b, ev.a, name);
+        this.game._emitEvent(type === 1 ? "collisionBegin" : "collisionEnd", ev);
+      }
+    }
+  }
+  _call(i, self, other, name) {
+    if (i < 0 || !this.world.hasIndex(i, this.C.Behavior)) return;
+    const b = this.C.Behavior.store[i], fn = b && b[name];
+    if (fn) {
+      try {
+        fn(self, other, this.game);
+      } catch (e) {
+        this.game._reportError(e, "behavior-" + name);
+      }
+    }
+  }
+  /** 固定ステップ後: 動いている剛体の位置・姿勢を Transform へ書き戻す（静的・スリープ中はスキップ）。 */
+  pullPhysics() {
+    const rb = this.game.rigid;
+    if (!rb) return;
+    const q = this.qBody, B = this.C.Body.handle, T = this.C.Transform, pos = rb.pos, quat2 = rb.quat;
+    const X = T.x, Y = T.y, Z = T.z, QX = T.qx, QY = T.qy, QZ = T.qz, QW = T.qw, bt = rb.btype, sl = rb.sleepState, al = rb.alloc;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], bi = al.indexOf(B[i]);
+      if (bi < 0 || bt[bi] === BODY_STATIC2 || sl[bi] === 1) continue;
+      const p = bi * 3, r = bi * 4;
+      X[i] = pos[p];
+      Y[i] = pos[p + 1];
+      Z[i] = pos[p + 2];
+      QX[i] = quat2[r];
+      QY[i] = quat2[r + 1];
+      QZ[i] = quat2[r + 2];
+      QW[i] = quat2[r + 3];
+    }
+  }
+  dispose() {
+    if (this._unDestroy) this._unDestroy();
+    this._unDestroy = null;
+    this._nq = 0;
+  }
+};
+function installSystems(game) {
+  const w = game.world, C = game.C, go = game.objects;
+  w.addSystem({ name: "behavior.fixed", phase: "fixed", order: -1e3, query: [C.Behavior], update(dt, q) {
+    const S = C.Behavior.store;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], b = S[i];
+      if (b.onFixedUpdate) {
+        try {
+          b.onFixedUpdate(w.handle(i), dt, game);
+        } catch (e) {
+          game._reportError(e, "behavior-fixed");
+        }
+      }
+    }
+  } });
+  w.addSystem({ name: "behavior.update", phase: "update", order: -1e3, query: [C.Behavior], update(dt, q) {
+    const S = C.Behavior.store;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], b = S[i];
+      if (b.onUpdate) {
+        try {
+          b.onUpdate(w.handle(i), dt, game);
+        } catch (e) {
+          game._reportError(e, "behavior-update");
+        }
+      }
+    }
+  } });
+  w.addSystem({ name: "lifetime", phase: "update", order: 1e3, query: [C.Lifetime], update(dt, q) {
+    const R = C.Lifetime.remaining;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k];
+      R[i] -= dt;
+      if (R[i] <= 0) w.despawn(w.handle(i));
+    }
+  } });
+  w.addSystem({ name: "interact.cooldown", phase: "update", order: 1001, query: [C.Interactable], update(dt, q) {
+    const S = C.Interactable.store;
+    for (let k = 0; k < q.count; k++) {
+      const it = S[q.dense[k]];
+      if (it._t > 0) it._t -= dt;
+    }
+  } });
+  w.addSystem({ name: "transform.sync", phase: "late", order: 1e3, query: go.qSync, update(dt, q) {
+    const T = C.Transform, S = C.NodeRef.store, X = T.x, Y = T.y, Z = T.z, QX = T.qx, QY = T.qy, QZ = T.qz, QW = T.qw, SX = T.sx, SY = T.sy, SZ = T.sz;
+    for (let k = 0; k < q.count; k++) {
+      const i = q.dense[k], n = S[i].node;
+      if (!n) continue;
+      const p = n.position, r = n.quaternion, s = n.scale;
+      let ch = false;
+      if (p[0] !== X[i] || p[1] !== Y[i] || p[2] !== Z[i]) {
+        p[0] = X[i];
+        p[1] = Y[i];
+        p[2] = Z[i];
+        ch = true;
+      }
+      if (r[0] !== QX[i] || r[1] !== QY[i] || r[2] !== QZ[i] || r[3] !== QW[i]) {
+        r[0] = QX[i];
+        r[1] = QY[i];
+        r[2] = QZ[i];
+        r[3] = QW[i];
+        ch = true;
+      }
+      if (s[0] !== SX[i] || s[1] !== SY[i] || s[2] !== SZ[i]) {
+        s[0] = SX[i];
+        s[1] = SY[i];
+        s[2] = SZ[i];
+        ch = true;
+      }
+      if (ch && n.markDirty) n.markDirty();
+    }
+  } });
+}
+
+// src/world/noise.js
+function seedToInt(seed) {
+  if (typeof seed === "number" && isFinite(seed)) return (Math.floor(seed) | 0) ^ 2654435769;
+  const s = String(seed === void 0 ? "massive" : seed);
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h | 0;
+}
+function hashInts(a, b = 0, c = 0) {
+  let h = (a | 0) ^ Math.imul(b | 0, 668265261) ^ Math.imul(c | 0, 374761393);
+  h = Math.imul(h ^ h >>> 15, 2246822507);
+  h = Math.imul(h ^ h >>> 13, 3266489909);
+  return (h ^ h >>> 16) >>> 0;
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function() {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var GRAD = new Float64Array(512);
+for (let i = 0; i < 256; i++) {
+  const a = i / 256 * Math.PI * 2;
+  GRAD[i * 2] = Math.cos(a);
+  GRAD[i * 2 + 1] = Math.sin(a);
+}
+var fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+var Noise2D = class {
+  constructor(seed) {
+    this.seed = seedToInt(seed);
+  }
+  /** 勾配ノイズ（Perlin 型）。おおむね [-1, 1]。 */
+  noise(x, z, seedOffset = 0) {
+    const s = this.seed + seedOffset * 2654435761 | 0, x0 = Math.floor(x), z0 = Math.floor(z), fx = x - x0, fz = z - z0;
+    const g = (ix, iz, dx, dz) => {
+      const k = (hashInts(s, ix, iz) & 255) * 2;
+      return GRAD[k] * dx + GRAD[k + 1] * dz;
+    };
+    const u = fade(fx), v = fade(fz);
+    const a = g(x0, z0, fx, fz), b = g(x0 + 1, z0, fx - 1, fz), c = g(x0, z0 + 1, fx, fz - 1), d = g(x0 + 1, z0 + 1, fx - 1, fz - 1);
+    return (a + u * (b - a) + v * (c - a) + u * v * (a - b - c + d)) * 1.4142;
+  }
+  /** フラクタルブラウン運動。結果は [-1, 1] に正規化。 */
+  fbm(x, z, { octaves = 5, lacunarity = 2, gain = 0.5, seedOffset = 0 } = {}) {
+    let amp = 1, f = 1, sum = 0, norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      sum += amp * this.noise(x * f, z * f, seedOffset + o);
+      norm += amp;
+      amp *= gain;
+      f *= lacunarity;
+    }
+    return sum / norm;
+  }
+  /** リッジド（尾根状）。結果は [0, 1]。山脈向け。 */
+  ridged(x, z, { octaves = 4, lacunarity = 2, gain = 0.5, seedOffset = 100 } = {}) {
+    let amp = 1, f = 1, sum = 0, norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      let n = 1 - Math.abs(this.noise(x * f, z * f, seedOffset + o));
+      n *= n;
+      sum += amp * n;
+      norm += amp;
+      amp *= gain;
+      f *= lacunarity;
+    }
+    return sum / norm;
+  }
+};
+
+// src/world/terrain.js
+var MATERIALS = Object.freeze({ grass: 0, rock: 1, sand: 2, snow: 3, dirt: 4 });
+var MATERIAL_INFO = Object.freeze([
+  { name: "grass", color: [0.27, 0.46, 0.16], friction: 0.8 },
+  { name: "rock", color: [0.43, 0.41, 0.38], friction: 0.9 },
+  { name: "sand", color: [0.76, 0.69, 0.46], friction: 0.6 },
+  { name: "snow", color: [0.92, 0.94, 0.97], friction: 0.3 },
+  { name: "dirt", color: [0.4, 0.3, 0.19], friction: 0.75 }
+]);
+var smooth = (a, b, x) => {
+  const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
+  return t * t * (3 - 2 * t);
+};
+var TerrainChunkData = class _TerrainChunkData {
+  constructor(cx, cz, chunkSize, cells) {
+    this.cx = cx;
+    this.cz = cz;
+    this.chunkSize = chunkSize;
+    this.cells = cells;
+    this.cell = chunkSize / cells;
+    const n = (cells + 1) * (cells + 1);
+    this.heights = new Float32Array(n);
+    this.normals = new Float32Array(n * 3);
+    this.colors = new Float32Array(n * 3);
+    this.materials = new Uint8Array(n);
+    this.minY = 0;
+    this.maxY = 0;
+    this.trees = new Float32Array(0);
+    this.rocks = new Float32Array(0);
+    this.hf = null;
+  }
+  /** 1.5: Worker などで作った配列から組み立てる（配列は所有権ごと受け取る。コピーなし）。 */
+  static fromArrays(cx, cz, chunkSize, cells, a) {
+    const d = Object.create(_TerrainChunkData.prototype);
+    d.cx = cx;
+    d.cz = cz;
+    d.chunkSize = chunkSize;
+    d.cells = cells;
+    d.cell = chunkSize / cells;
+    const n = (cells + 1) * (cells + 1);
+    if (!a || a.heights.length !== n || a.normals.length !== n * 3 || a.colors.length !== n * 3 || a.materials.length !== n) throw new RangeError("TerrainChunkData.fromArrays: \u914D\u5217\u306E\u9577\u3055\u304C cells \u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\u3002");
+    d.heights = a.heights;
+    d.normals = a.normals;
+    d.colors = a.colors;
+    d.materials = a.materials;
+    d.trees = a.trees;
+    d.rocks = a.rocks;
+    d.minY = a.minY;
+    d.maxY = a.maxY;
+    d.hf = new HeightfieldData({ heights: d.heights, nx: cells, nz: cells, cell: d.cell });
+    return d;
+  }
+  /** 頂点インデックス（i = x 方向, j = z 方向）。 */
+  index(i, j) {
+    return j * (this.cells + 1) + i;
+  }
+  get treeCount() {
+    return this.trees.length / 5;
+  }
+  get rockCount() {
+    return this.rocks.length / 5;
+  }
+  /** チャンク内ローカル座標 (lx, lz) の高さ（描画メッシュ LOD0・物理と同じ三角形補間）。範囲外は NaN。 */
+  heightAtLocal(lx, lz) {
+    return sampleHeightfield(this.hf, lx, lz) ? _S.h : NaN;
+  }
+  /** Apply a radial height edit to CPU terrain data. Rebuilds heightfield/minmax for rendering and collision consumers. */
+  applyHeightBrush(x, z, radius, mode, strength = 1, targetHeight = 0) {
+    if (!(radius > 0) || !["raise", "lower", "flatten"].includes(mode) || !Number.isFinite(x + z + strength + targetHeight)) throw new RangeError("applyHeightBrush: invalid brush parameters");
+    const ox = this.cx * this.chunkSize, oz = this.cz * this.chunkSize, cell = this.cell, n = this.cells + 1;
+    let changed = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const dx = ox + i * cell - x, dz = oz + j * cell - z, d = Math.hypot(dx, dz);
+      if (d > radius) continue;
+      const t = Math.max(0, 1 - d / radius), falloff = t * t * (3 - 2 * t), k = this.index(i, j), h = this.heights[k];
+      this.heights[k] = mode === "flatten" ? h + (targetHeight - h) * Math.min(1, Math.abs(strength) * falloff) : h + (mode === "raise" ? 1 : -1) * Math.abs(strength) * falloff;
+      if (this.heights[k] !== h) changed++;
+    }
+    if (!changed) return 0;
+    let minY = Infinity, maxY = -Infinity;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = this.index(i, j), l = this.index(Math.max(0, i - 1), j), r = this.index(Math.min(this.cells, i + 1), j), d = this.index(i, Math.max(0, j - 1)), u = this.index(i, Math.min(this.cells, j + 1));
+      const dx = (this.heights[r] - this.heights[l]) / (Math.max(1, Math.min(this.cells, i + 1) - Math.max(0, i - 1)) * cell), dz = (this.heights[u] - this.heights[d]) / (Math.max(1, Math.min(this.cells, j + 1) - Math.max(0, j - 1)) * cell), inv = 1 / Math.hypot(dx, 1, dz);
+      this.normals[k * 3] = -dx * inv;
+      this.normals[k * 3 + 1] = inv;
+      this.normals[k * 3 + 2] = -dz * inv;
+      if (this.heights[k] < minY) minY = this.heights[k];
+      if (this.heights[k] > maxY) maxY = this.heights[k];
+    }
+    this.minY = minY;
+    this.maxY = maxY;
+    this.hf = new HeightfieldData({ heights: this.heights, nx: this.cells, nz: this.cells, cell: this.cell });
+    return changed;
+  }
+  /** 同じく法線（out に書く）。範囲外は null。 */
+  normalAtLocal(lx, lz, out = [0, 1, 0]) {
+    if (!sampleHeightfield(this.hf, lx, lz)) return null;
+    out[0] = _S.nx;
+    out[1] = _S.ny;
+    out[2] = _S.nz;
+    return out;
+  }
+  /** CPU メモリの目安（バイト）。 */
+  get byteSize() {
+    return this.heights.byteLength + this.normals.byteLength + this.colors.byteLength + this.materials.byteLength + this.trees.byteLength + this.rocks.byteLength;
+  }
+  /** 最も多いマテリアル（範囲は頂点インデックス区間）。物理の摩擦を決めるのに使う。 */
+  dominantMaterial(i0 = 0, j0 = 0, i1 = this.cells, j1 = this.cells) {
+    const cnt = [0, 0, 0, 0, 0];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cnt[this.materials[this.index(i, j)]]++;
+    let b = 0;
+    for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[b]) b = k;
+    return b;
+  }
+};
+var TerrainGenerator = class {
+  /**
+   * @param {object} [o]
+   *  seed(文字列|数値)  heightScale(70: 最大の起伏 m)  frequency(1/700: 最も大きな地形の周波数)  seaLevel(0)  octaves(5)
+   *  treeDensity(1: 1 = 1 チャンクあたり最大 ~40 本)  rockDensity(1)  warp(true: 領域ワープ)
+   */
+  constructor(o = {}) {
+    this.options = Object.assign({ seed: "massive-engine", heightScale: 70, frequency: 1 / 700, seaLevel: 0, octaves: 5, treeDensity: 1, rockDensity: 1, warp: true }, o);
+    this.seed = this.options.seed;
+    this.seedInt = seedToInt(this.seed);
+    this.noise = new Noise2D(this.seed);
+    this.heightScale = this.options.heightScale;
+    this.seaLevel = this.options.seaLevel;
+    this.detail = new Noise2D(this.seedInt ^ 1540483477);
+  }
+  /** ワールド座標 (x, z) の高さ。純関数（状態を持たない）。 */
+  heightAt(x, z) {
+    const o = this.options, f = o.frequency, N = this.noise;
+    let wx = x, wz = z;
+    if (o.warp) {
+      wx += N.noise(x * f * 2, z * f * 2, 40) * 60;
+      wz += N.noise(x * f * 2 + 17.3, z * f * 2 - 9.1, 41) * 60;
+    }
+    const cont = N.fbm(wx * f, wz * f, { octaves: 3, seedOffset: 0 });
+    const hills = N.fbm(wx * f * 4, wz * f * 4, { octaves: o.octaves - 1, seedOffset: 10 });
+    const mt = N.ridged(wx * f * 1.6, wz * f * 1.6, { octaves: 4, seedOffset: 20 });
+    const mask = smooth(0, 0.55, cont);
+    const base = cont * 0.45 + hills * 0.22 * (0.5 + 0.5 * mask) + mt * mt * 0.95 * mask;
+    return this.seaLevel + (base + 0.12) * this.heightScale;
+  }
+  /** ワールド座標の法線（中心差分）。 */
+  normalAt(x, z, eps = 1, out = [0, 1, 0]) {
+    const dx = this.heightAt(x + eps, z) - this.heightAt(x - eps, z), dz = this.heightAt(x, z + eps) - this.heightAt(x, z - eps), l = Math.hypot(dx, 2 * eps, dz);
+    out[0] = -dx / l;
+    out[1] = 2 * eps / l;
+    out[2] = -dz / l;
+    return out;
+  }
+  /** 高さ・傾斜からマテリアルと色。 */
+  _shade(x, z, h, ny, out) {
+    const o = this.options, slope = 1 - ny, rel = h - this.seaLevel, D = this.detail;
+    const jitter = D.noise(x * 0.05, z * 0.05) * 0.5 + D.noise(x * 0.4, z * 0.4, 3) * 0.25;
+    const wSand = (1 - smooth(1.5, 5.5, rel + jitter * 3)) * (1 - smooth(0.25, 0.45, slope));
+    const wSnow = smooth(this.heightScale * 0.55, this.heightScale * 0.68, rel + jitter * 6) * (1 - smooth(0.3, 0.5, slope));
+    const wRock = smooth(0.22 + jitter * 0.05, 0.42 + jitter * 0.05, slope) + smooth(this.heightScale * 0.45, this.heightScale * 0.7, rel) * 0.4;
+    const wDirt = smooth(0.15, 0.55, D.fbm(x * 0.012, z * 0.012, { octaves: 2, seedOffset: 9 })) * 0.6 * (1 - wSnow);
+    let wGrass = Math.max(0.05, 1 - Math.min(1, wSand + wSnow + wRock + wDirt));
+    const ws = [wGrass, Math.min(1, wRock), wSand, wSnow, wDirt];
+    let sum = 0, best = 0;
+    for (let k = 0; k < 5; k++) {
+      sum += ws[k];
+      if (ws[k] > ws[best]) best = k;
+    }
+    let r = 0, g = 0, b = 0;
+    for (let k = 0; k < 5; k++) {
+      const c = MATERIAL_INFO[k].color, w = ws[k] / sum;
+      r += c[0] * w;
+      g += c[1] * w;
+      b += c[2] * w;
+    }
+    const v = 1 + jitter * 0.22;
+    out[0] = Math.min(1, r * v);
+    out[1] = Math.min(1, g * v);
+    out[2] = Math.min(1, b * v);
+    return best;
+  }
+  /**
+   * チャンク 1 枚ぶんのデータを作る（同期・純粋。ストリーミングの仕組みは知らない）。
+   * @param {number} cx @param {number} cz チャンク座標（ワールド座標 = cx * chunkSize ...）
+   * @param {{chunkSize:number, cells:number}} p  cells = LOD0 の分割数（chunkSize を割り切る値）
+   */
+  generateChunk(cx, cz, { chunkSize = 64, cells = 32 } = {}) {
+    if (!Number.isInteger(cells) || cells < 2) throw new RangeError("generateChunk: cells \u306F 2 \u4EE5\u4E0A\u306E\u6574\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    const d = new TerrainChunkData(cx, cz, chunkSize, cells), c = d.cell, ox = cx * chunkSize, oz = cz * chunkSize, W = cells + 1, W2 = cells + 3;
+    const ext = new Float64Array(W2 * W2);
+    for (let j = -1; j <= cells + 1; j++) for (let i = -1; i <= cells + 1; i++) ext[(j + 1) * W2 + (i + 1)] = this.heightAt(ox + i * c, oz + j * c);
+    let minY = Infinity, maxY = -Infinity;
+    const col = [0, 0, 0];
+    for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) {
+      const e = (j + 1) * W2 + (i + 1), h = ext[e], k = j * W + i;
+      const gx = (ext[e + 1] - ext[e - 1]) / (2 * c), gz = (ext[e + W2] - ext[e - W2]) / (2 * c), l = Math.hypot(gx, 1, gz), nx = -gx / l, ny = 1 / l, nz = -gz / l;
+      d.heights[k] = h;
+      d.normals[k * 3] = nx;
+      d.normals[k * 3 + 1] = ny;
+      d.normals[k * 3 + 2] = nz;
+      d.materials[k] = this._shade(ox + i * c, oz + j * c, h, ny, col);
+      d.colors[k * 3] = col[0];
+      d.colors[k * 3 + 1] = col[1];
+      d.colors[k * 3 + 2] = col[2];
+      if (h < minY) minY = h;
+      if (h > maxY) maxY = h;
+    }
+    d.minY = minY;
+    d.maxY = maxY;
+    d.hf = new HeightfieldData({ heights: d.heights, nx: cells, nz: cells, cell: c });
+    this._scatter(d);
+    return d;
+  }
+  /** 木・岩の配置（チャンク座標と seed だけで決まる = 再読み込みしても同じ）。座標はチャンクローカル。 */
+  _scatter(d) {
+    const o = this.options, rnd = mulberry32(hashInts(this.seedInt, d.cx, d.cz)), S = d.chunkSize, trees = [], rocks = [];
+    const nT = Math.round(60 * o.treeDensity), nR = Math.round(14 * o.rockDensity), ox = d.cx * S, oz = d.cz * S, nrm = [0, 1, 0];
+    for (let k = 0; k < nT; k++) {
+      const lx = rnd() * S, lz = rnd() * S, r1 = rnd(), r2 = rnd(), r3 = rnd();
+      const forest = this.detail.fbm((ox + lx) * 6e-3, (oz + lz) * 6e-3, { octaves: 2, seedOffset: 7 }) * 2.5;
+      if (forest < -0.15 + r1 * 0.7) continue;
+      if (!d.normalAtLocal(lx, lz, nrm)) continue;
+      const h = d.heightAtLocal(lx, lz), rel = h - this.seaLevel;
+      if (nrm[1] < 0.86 || rel < 5 || rel > this.heightScale * 0.5) continue;
+      const mi = d.index(Math.min(d.cells, Math.round(lx / d.cell)), Math.min(d.cells, Math.round(lz / d.cell)));
+      if (d.materials[mi] !== MATERIALS.grass && d.materials[mi] !== MATERIALS.dirt) continue;
+      trees.push(lx, h, lz, 0.8 + r2 * 0.9, r3 * Math.PI * 2);
+    }
+    for (let k = 0; k < nR; k++) {
+      const lx = rnd() * S, lz = rnd() * S, r2 = rnd(), r3 = rnd();
+      if (!d.normalAtLocal(lx, lz, nrm)) continue;
+      const h = d.heightAtLocal(lx, lz), rel = h - this.seaLevel;
+      if (rel < this.heightScale * 0.03) continue;
+      rocks.push(lx, h, lz, 0.5 + r2 * 1.4, r3 * Math.PI * 2);
+    }
+    d.trees = Float32Array.from(trees);
+    d.rocks = Float32Array.from(rocks);
+  }
+};
+function buildTerrainArrays(data, step = 1, o = {}) {
+  const cells = data.cells;
+  if (!Number.isInteger(step) || step < 1 || cells % step) throw new RangeError("buildTerrainArrays: step \u306F cells(" + cells + ") \u3092\u5272\u308A\u5207\u308B\u6B63\u306E\u6574\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+  const n = cells / step + 1, skirt = o.skirt !== false, depth = o.skirtDepth === void 0 ? data.cell * step * 0.6 + 0.6 : o.skirtDepth, uvK = (o.uvPerChunk || 8) / data.chunkSize;
+  const gridV = n * n, skirtV = skirt ? 4 * n : 0, V = gridV + skirtV, gridI = 6 * (n - 1) * (n - 1), skirtI = skirt ? 4 * (n - 1) * 6 : 0;
+  const ms = o.morphStep | 0, doMorph = ms > step && ms % step === 0 && cells % ms === 0, morph = doMorph ? new Float32Array(V) : null;
+  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 3), uv = new Float32Array(V * 2), ind = V > 65535 ? new Uint32Array(gridI + skirtI) : new Uint16Array(gridI + skirtI);
+  const W = cells + 1, c = data.cell;
+  const put = (v, i, j, drop) => {
+    const k = j * step * W + i * step, x = i * step * c, z = j * step * c;
+    pos[v * 3] = x;
+    pos[v * 3 + 1] = data.heights[k] - drop;
+    pos[v * 3 + 2] = z;
+    nor[v * 3] = data.normals[k * 3];
+    nor[v * 3 + 1] = data.normals[k * 3 + 1];
+    nor[v * 3 + 2] = data.normals[k * 3 + 2];
+    if (morph) {
+      if (drop) morph[v] = morph[j * n + i];
+      else {
+        const gi = i * step, gj = j * step, K = cells / ms, ci = Math.min(Math.floor(gi / ms), K - 1), cj = Math.min(Math.floor(gj / ms), K - 1), u = (gi - ci * ms) / ms, w = (gj - cj * ms) / ms, H = data.heights;
+        const h00 = H[cj * ms * W + ci * ms], h10 = H[cj * ms * W + (ci + 1) * ms], h01 = H[(cj + 1) * ms * W + ci * ms], h11 = H[(cj + 1) * ms * W + (ci + 1) * ms];
+        morph[v] = (u >= w ? h00 + u * (h10 - h00) + w * (h11 - h10) : h00 + u * (h11 - h01) + w * (h01 - h00)) - H[k];
+      }
+    }
+    col[v * 3] = data.colors[k * 3];
+    col[v * 3 + 1] = data.colors[k * 3 + 1];
+    col[v * 3 + 2] = data.colors[k * 3 + 2];
+    uv[v * 2] = x * uvK;
+    uv[v * 2 + 1] = z * uvK;
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) put(j * n + i, i, j, 0);
+  let t = 0;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+    ind[t++] = a;
+    ind[t++] = d;
+    ind[t++] = b;
+    ind[t++] = a;
+    ind[t++] = cc;
+    ind[t++] = d;
+  }
+  if (skirt) {
+    const base = [gridV, gridV + n, gridV + 2 * n, gridV + 3 * n];
+    for (let s = 0; s < n; s++) {
+      put(base[0] + s, s, 0, depth);
+      put(base[1] + s, s, n - 1, depth);
+      put(base[2] + s, 0, s, depth);
+      put(base[3] + s, n - 1, s, depth);
+    }
+    const quad = (A, B, A2, B2, flip) => {
+      if (!flip) {
+        ind[t++] = A;
+        ind[t++] = B;
+        ind[t++] = B2;
+        ind[t++] = A;
+        ind[t++] = B2;
+        ind[t++] = A2;
+      } else {
+        ind[t++] = A;
+        ind[t++] = B2;
+        ind[t++] = B;
+        ind[t++] = A;
+        ind[t++] = A2;
+        ind[t++] = B2;
+      }
+    };
+    for (let s = 0; s < n - 1; s++) {
+      quad(s, s + 1, base[0] + s, base[0] + s + 1, false);
+      quad((n - 1) * n + s, (n - 1) * n + s + 1, base[1] + s, base[1] + s + 1, true);
+      quad(s * n, (s + 1) * n, base[2] + s, base[2] + s + 1, true);
+      quad(s * n + n - 1, (s + 1) * n + n - 1, base[3] + s, base[3] + s + 1, false);
+    }
+  }
+  return { positions: pos, normals: nor, colors: col, uvs: uv, indices: ind, morph };
+}
+function buildTerrainGeometry(data, step = 1, o = {}) {
+  const a = buildTerrainArrays(data, step, o);
+  return new Geometry({ name: "terrain(" + data.cx + "," + data.cz + ")@" + step, positions: a.positions, normals: a.normals, colors: a.colors, uvs: a.uvs, indices: a.indices, morph: a.morph });
+}
+function buildCollisionTiles(data, tileCells = 8, pool = null) {
+  const cells = data.cells;
+  if (cells % tileCells) throw new RangeError("buildCollisionTiles: tileCells \u306F cells(" + cells + ") \u3092\u5272\u308A\u5207\u308B\u5024\u304C\u5FC5\u8981\u3067\u3059\u3002");
+  const tiles = [], k = cells / tileCells, W = cells + 1, m = tileCells + 1;
+  for (let tz = 0; tz < k; tz++) for (let tx = 0; tx < k; tx++) {
+    const h = pool ? pool.acquire(Float32Array, m * m) : new Float32Array(m * m);
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) h[j * m + i] = data.heights[(tz * tileCells + j) * W + tx * tileCells + i];
+    const mat = data.dominantMaterial(tx * tileCells, tz * tileCells, (tx + 1) * tileCells, (tz + 1) * tileCells);
+    tiles.push({ tx, tz, ox: tx * tileCells * data.cell, oz: tz * tileCells * data.cell, hf: new HeightfieldData({ heights: h, nx: tileCells, nz: tileCells, cell: data.cell }), friction: MATERIAL_INFO[mat].friction, material: mat });
+  }
+  return tiles;
+}
+function makeDetailTextureData(size = 64, seed = 1) {
+  const N = new Noise2D(seed), data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const a = x / size * Math.PI * 2, b = y / size * Math.PI * 2, r = 2.2;
+    const v = N.noise(Math.cos(a) * r + 5, Math.sin(a) * r + 5, 0) * 0.5 + N.noise(Math.cos(b) * r - 5, Math.sin(b) * r - 5, 1) * 0.5 + N.noise(Math.cos(a) * r * 2 + Math.cos(b) * r * 2, Math.sin(a) * r * 2 + Math.sin(b) * r * 2, 2) * 0.35;
+    const g = Math.max(0, Math.min(255, Math.round(205 + v * 40)));
+    const k = (y * size + x) * 4;
+    data[k] = g;
+    data[k + 1] = g;
+    data[k + 2] = g;
+    data[k + 3] = 255;
+  }
+  return { data, width: size, height: size };
+}
+
+// src/generated/terrain-worker-source.js
+var terrain_worker_source_default = '(()=>{function B(h){if(typeof h=="number"&&isFinite(h))return(Math.floor(h)|0)^2654435769;let e=String(h===void 0?"massive":h),s=2166136261;for(let n=0;n<e.length;n++)s^=e.charCodeAt(n),s=Math.imul(s,16777619)>>>0;return s|0}function J(h,e=0,s=0){let n=(h|0)^Math.imul(e|0,668265261)^Math.imul(s|0,374761393);return n=Math.imul(n^n>>>15,2246822507),n=Math.imul(n^n>>>13,3266489909),(n^n>>>16)>>>0}function nt(h){let e=h>>>0;return function(){e=e+1831565813>>>0;let s=e;return s=Math.imul(s^s>>>15,s|1),s^=s+Math.imul(s^s>>>7,s|61),((s^s>>>14)>>>0)/4294967296}}var U=new Float64Array(512);for(let h=0;h<256;h++){let e=h/256*Math.PI*2;U[h*2]=Math.cos(e),U[h*2+1]=Math.sin(e)}var st=h=>h*h*h*(h*(h*6-15)+10),N=class{constructor(e){this.seed=B(e)}noise(e,s,n=0){let t=this.seed+n*2654435761|0,r=Math.floor(e),i=Math.floor(s),o=e-r,m=s-i,d=(p,b,w,k)=>{let M=(J(t,p,b)&255)*2;return U[M]*w+U[M+1]*k},f=st(o),y=st(m),x=d(r,i,o,m),l=d(r+1,i,o-1,m),u=d(r,i+1,o,m-1),a=d(r+1,i+1,o-1,m-1);return(x+f*(l-x)+y*(u-x)+f*y*(x-l-u+a))*1.4142}fbm(e,s,{octaves:n=5,lacunarity:t=2,gain:r=.5,seedOffset:i=0}={}){let o=1,m=1,d=0,f=0;for(let y=0;y<n;y++)d+=o*this.noise(e*m,s*m,i+y),f+=o,o*=r,m*=t;return d/f}ridged(e,s,{octaves:n=4,lacunarity:t=2,gain:r=.5,seedOffset:i=100}={}){let o=1,m=1,d=0,f=0;for(let y=0;y<n;y++){let x=1-Math.abs(this.noise(e*m,s*m,i+y));x*=x,d+=o*x,f+=o,o*=r,m*=t}return d/f}};var T=class{constructor(e){let{heights:s,nx:n,nz:t,cell:r}=e;if(!(n>=1&&t>=1)||!Number.isInteger(n)||!Number.isInteger(t))throw new RangeError("HeightfieldData: nx, nz \\u306F 1 \\u4EE5\\u4E0A\\u306E\\u6574\\u6570\\u304C\\u5FC5\\u8981\\u3067\\u3059\\u3002");if(!(r>0)||!isFinite(r))throw new RangeError("HeightfieldData: cell \\u306F\\u6B63\\u306E\\u6709\\u9650\\u6570\\u304C\\u5FC5\\u8981\\u3067\\u3059\\u3002");if(!s||s.length!==(n+1)*(t+1))throw new RangeError("HeightfieldData: heights \\u306E\\u9577\\u3055\\u306F (nx+1)*(nz+1) \\u304C\\u5FC5\\u8981\\u3067\\u3059\\u3002");this.heights=s,this.nx=n,this.nz=t,this.cell=r,this.minY=1/0,this.maxY=-1/0;for(let i=0;i<s.length;i++){let o=s[i];if(!isFinite(o))throw new RangeError("HeightfieldData: heights \\u306B\\u6709\\u9650\\u3067\\u306A\\u3044\\u5024\\u304C\\u3042\\u308A\\u307E\\u3059\\u3002");o<this.minY&&(this.minY=o),o>this.maxY&&(this.maxY=o)}this.sizeX=n*r,this.sizeZ=t*r}get byteSize(){return this.heights.byteLength}},L={h:0,nx:0,ny:1,nz:0};function K(h,e,s){let n=h.cell,t=e/n,r=s/n;if(!(t>=0&&r>=0&&t<=h.nx&&r<=h.nz))return!1;let i=Math.floor(t),o=Math.floor(r);i>=h.nx&&(i=h.nx-1),o>=h.nz&&(o=h.nz-1);let m=t-i,d=r-o,f=h.nx+1,y=h.heights,x=o*f+i,l=y[x],u=y[x+1],a=y[x+f],p=y[x+f+1],b,w;m>=d?(L.h=l+m*(u-l)+d*(p-u),b=u-l,w=p-u):(L.h=l+m*(p-a)+d*(a-l),b=p-a,w=a-l);let k=Math.sqrt(b*b+n*n+w*w);return L.nx=-b/k,L.ny=n/k,L.nz=-w/k,!0}var rt=Object.freeze({grass:0,rock:1,sand:2,snow:3,dirt:4}),lt=Object.freeze([{name:"grass",color:[.27,.46,.16],friction:.8},{name:"rock",color:[.43,.41,.38],friction:.9},{name:"sand",color:[.76,.69,.46],friction:.6},{name:"snow",color:[.92,.94,.97],friction:.3},{name:"dirt",color:[.4,.3,.19],friction:.75}]),R=(h,e,s)=>{let n=s<=h?0:s>=e?1:(s-h)/(e-h);return n*n*(3-2*n)},q=class h{constructor(e,s,n,t){this.cx=e,this.cz=s,this.chunkSize=n,this.cells=t,this.cell=n/t;let r=(t+1)*(t+1);this.heights=new Float32Array(r),this.normals=new Float32Array(r*3),this.colors=new Float32Array(r*3),this.materials=new Uint8Array(r),this.minY=0,this.maxY=0,this.trees=new Float32Array(0),this.rocks=new Float32Array(0),this.hf=null}static fromArrays(e,s,n,t,r){let i=Object.create(h.prototype);i.cx=e,i.cz=s,i.chunkSize=n,i.cells=t,i.cell=n/t;let o=(t+1)*(t+1);if(!r||r.heights.length!==o||r.normals.length!==o*3||r.colors.length!==o*3||r.materials.length!==o)throw new RangeError("TerrainChunkData.fromArrays: \\u914D\\u5217\\u306E\\u9577\\u3055\\u304C cells \\u3068\\u4E00\\u81F4\\u3057\\u307E\\u305B\\u3093\\u3002");return i.heights=r.heights,i.normals=r.normals,i.colors=r.colors,i.materials=r.materials,i.trees=r.trees,i.rocks=r.rocks,i.minY=r.minY,i.maxY=r.maxY,i.hf=new T({heights:i.heights,nx:t,nz:t,cell:i.cell}),i}index(e,s){return s*(this.cells+1)+e}get treeCount(){return this.trees.length/5}get rockCount(){return this.rocks.length/5}heightAtLocal(e,s){return K(this.hf,e,s)?L.h:NaN}applyHeightBrush(e,s,n,t,r=1,i=0){if(!(n>0)||!["raise","lower","flatten"].includes(t)||!Number.isFinite(e+s+r+i))throw new RangeError("applyHeightBrush: invalid brush parameters");let o=this.cx*this.chunkSize,m=this.cz*this.chunkSize,d=this.cell,f=this.cells+1,y=0;for(let u=0;u<f;u++)for(let a=0;a<f;a++){let p=o+a*d-e,b=m+u*d-s,w=Math.hypot(p,b);if(w>n)continue;let k=Math.max(0,1-w/n),M=k*k*(3-2*k),z=this.index(a,u),_=this.heights[z];this.heights[z]=t==="flatten"?_+(i-_)*Math.min(1,Math.abs(r)*M):_+(t==="raise"?1:-1)*Math.abs(r)*M,this.heights[z]!==_&&y++}if(!y)return 0;let x=1/0,l=-1/0;for(let u=0;u<f;u++)for(let a=0;a<f;a++){let p=this.index(a,u),b=this.index(Math.max(0,a-1),u),w=this.index(Math.min(this.cells,a+1),u),k=this.index(a,Math.max(0,u-1)),M=this.index(a,Math.min(this.cells,u+1)),z=(this.heights[w]-this.heights[b])/(Math.max(1,Math.min(this.cells,a+1)-Math.max(0,a-1))*d),_=(this.heights[M]-this.heights[k])/(Math.max(1,Math.min(this.cells,u+1)-Math.max(0,u-1))*d),v=1/Math.hypot(z,1,_);this.normals[p*3]=-z*v,this.normals[p*3+1]=v,this.normals[p*3+2]=-_*v,this.heights[p]<x&&(x=this.heights[p]),this.heights[p]>l&&(l=this.heights[p])}return this.minY=x,this.maxY=l,this.hf=new T({heights:this.heights,nx:this.cells,nz:this.cells,cell:this.cell}),y}normalAtLocal(e,s,n=[0,1,0]){return K(this.hf,e,s)?(n[0]=L.nx,n[1]=L.ny,n[2]=L.nz,n):null}get byteSize(){return this.heights.byteLength+this.normals.byteLength+this.colors.byteLength+this.materials.byteLength+this.trees.byteLength+this.rocks.byteLength}dominantMaterial(e=0,s=0,n=this.cells,t=this.cells){let r=[0,0,0,0,0];for(let o=s;o<=t;o++)for(let m=e;m<=n;m++)r[this.materials[this.index(m,o)]]++;let i=0;for(let o=1;o<r.length;o++)r[o]>r[i]&&(i=o);return i}},G=class{constructor(e={}){this.options=Object.assign({seed:"massive-engine",heightScale:70,frequency:1/700,seaLevel:0,octaves:5,treeDensity:1,rockDensity:1,warp:!0},e),this.seed=this.options.seed,this.seedInt=B(this.seed),this.noise=new N(this.seed),this.heightScale=this.options.heightScale,this.seaLevel=this.options.seaLevel,this.detail=new N(this.seedInt^1540483477)}heightAt(e,s){let n=this.options,t=n.frequency,r=this.noise,i=e,o=s;n.warp&&(i+=r.noise(e*t*2,s*t*2,40)*60,o+=r.noise(e*t*2+17.3,s*t*2-9.1,41)*60);let m=r.fbm(i*t,o*t,{octaves:3,seedOffset:0}),d=r.fbm(i*t*4,o*t*4,{octaves:n.octaves-1,seedOffset:10}),f=r.ridged(i*t*1.6,o*t*1.6,{octaves:4,seedOffset:20}),y=R(0,.55,m),x=m*.45+d*.22*(.5+.5*y)+f*f*.95*y;return this.seaLevel+(x+.12)*this.heightScale}normalAt(e,s,n=1,t=[0,1,0]){let r=this.heightAt(e+n,s)-this.heightAt(e-n,s),i=this.heightAt(e,s+n)-this.heightAt(e,s-n),o=Math.hypot(r,2*n,i);return t[0]=-r/o,t[1]=2*n/o,t[2]=-i/o,t}_shade(e,s,n,t,r){let i=this.options,o=1-t,m=n-this.seaLevel,d=this.detail,f=d.noise(e*.05,s*.05)*.5+d.noise(e*.4,s*.4,3)*.25,y=(1-R(1.5,5.5,m+f*3))*(1-R(.25,.45,o)),x=R(this.heightScale*.55,this.heightScale*.68,m+f*6)*(1-R(.3,.5,o)),l=R(.22+f*.05,.42+f*.05,o)+R(this.heightScale*.45,this.heightScale*.7,m)*.4,u=R(.15,.55,d.fbm(e*.012,s*.012,{octaves:2,seedOffset:9}))*.6*(1-x),p=[Math.max(.05,1-Math.min(1,y+x+l+u)),Math.min(1,l),y,x,u],b=0,w=0;for(let v=0;v<5;v++)b+=p[v],p[v]>p[w]&&(w=v);let k=0,M=0,z=0;for(let v=0;v<5;v++){let A=lt[v].color,g=p[v]/b;k+=A[0]*g,M+=A[1]*g,z+=A[2]*g}let _=1+f*.22;return r[0]=Math.min(1,k*_),r[1]=Math.min(1,M*_),r[2]=Math.min(1,z*_),w}generateChunk(e,s,{chunkSize:n=64,cells:t=32}={}){if(!Number.isInteger(t)||t<2)throw new RangeError("generateChunk: cells \\u306F 2 \\u4EE5\\u4E0A\\u306E\\u6574\\u6570\\u304C\\u5FC5\\u8981\\u3067\\u3059\\u3002");let r=new q(e,s,n,t),i=r.cell,o=e*n,m=s*n,d=t+1,f=t+3,y=new Float64Array(f*f);for(let a=-1;a<=t+1;a++)for(let p=-1;p<=t+1;p++)y[(a+1)*f+(p+1)]=this.heightAt(o+p*i,m+a*i);let x=1/0,l=-1/0,u=[0,0,0];for(let a=0;a<=t;a++)for(let p=0;p<=t;p++){let b=(a+1)*f+(p+1),w=y[b],k=a*d+p,M=(y[b+1]-y[b-1])/(2*i),z=(y[b+f]-y[b-f])/(2*i),_=Math.hypot(M,1,z),v=-M/_,A=1/_,g=-z/_;r.heights[k]=w,r.normals[k*3]=v,r.normals[k*3+1]=A,r.normals[k*3+2]=g,r.materials[k]=this._shade(o+p*i,m+a*i,w,A,u),r.colors[k*3]=u[0],r.colors[k*3+1]=u[1],r.colors[k*3+2]=u[2],w<x&&(x=w),w>l&&(l=w)}return r.minY=x,r.maxY=l,r.hf=new T({heights:r.heights,nx:t,nz:t,cell:i}),this._scatter(r),r}_scatter(e){let s=this.options,n=nt(J(this.seedInt,e.cx,e.cz)),t=e.chunkSize,r=[],i=[],o=Math.round(60*s.treeDensity),m=Math.round(14*s.rockDensity),d=e.cx*t,f=e.cz*t,y=[0,1,0];for(let x=0;x<o;x++){let l=n()*t,u=n()*t,a=n(),p=n(),b=n();if(this.detail.fbm((d+l)*.006,(f+u)*.006,{octaves:2,seedOffset:7})*2.5<-.15+a*.7||!e.normalAtLocal(l,u,y))continue;let k=e.heightAtLocal(l,u),M=k-this.seaLevel;if(y[1]<.86||M<5||M>this.heightScale*.5)continue;let z=e.index(Math.min(e.cells,Math.round(l/e.cell)),Math.min(e.cells,Math.round(u/e.cell)));e.materials[z]!==rt.grass&&e.materials[z]!==rt.dirt||r.push(l,k,u,.8+p*.9,b*Math.PI*2)}for(let x=0;x<m;x++){let l=n()*t,u=n()*t,a=n(),p=n();if(!e.normalAtLocal(l,u,y))continue;let b=e.heightAtLocal(l,u);b-this.seaLevel<this.heightScale*.03||i.push(l,b,u,.5+a*1.4,p*Math.PI*2)}e.trees=Float32Array.from(r),e.rocks=Float32Array.from(i)}};function it(h,e=1,s={}){let n=h.cells;if(!Number.isInteger(e)||e<1||n%e)throw new RangeError("buildTerrainArrays: step \\u306F cells("+n+") \\u3092\\u5272\\u308A\\u5207\\u308B\\u6B63\\u306E\\u6574\\u6570\\u304C\\u5FC5\\u8981\\u3067\\u3059\\u3002");let t=n/e+1,r=s.skirt!==!1,i=s.skirtDepth===void 0?h.cell*e*.6+.6:s.skirtDepth,o=(s.uvPerChunk||8)/h.chunkSize,m=t*t,d=r?4*t:0,f=m+d,y=6*(t-1)*(t-1),x=r?4*(t-1)*6:0,l=s.morphStep|0,u=l>e&&l%e===0&&n%l===0,a=u?new Float32Array(f):null,p=new Float32Array(f*3),b=new Float32Array(f*3),w=new Float32Array(f*3),k=new Float32Array(f*2),M=f>65535?new Uint32Array(y+x):new Uint16Array(y+x),z=n+1,_=h.cell,v=(g,I,c,j)=>{let F=c*e*z+I*e,E=I*e*_,O=c*e*_;if(p[g*3]=E,p[g*3+1]=h.heights[F]-j,p[g*3+2]=O,b[g*3]=h.normals[F*3],b[g*3+1]=h.normals[F*3+1],b[g*3+2]=h.normals[F*3+2],a)if(j)a[g]=a[c*t+I];else{let X=I*e,Z=c*e,$=n/l,Y=Math.min(Math.floor(X/l),$-1),D=Math.min(Math.floor(Z/l),$-1),V=(X-Y*l)/l,W=(Z-D*l)/l,H=h.heights,P=H[D*l*z+Y*l],S=H[D*l*z+(Y+1)*l],tt=H[(D+1)*l*z+Y*l],et=H[(D+1)*l*z+(Y+1)*l];a[g]=(V>=W?P+V*(S-P)+W*(et-S):P+V*(et-tt)+W*(tt-P))-H[F]}w[g*3]=h.colors[F*3],w[g*3+1]=h.colors[F*3+1],w[g*3+2]=h.colors[F*3+2],k[g*2]=E*o,k[g*2+1]=O*o};for(let g=0;g<t;g++)for(let I=0;I<t;I++)v(g*t+I,I,g,0);let A=0;for(let g=0;g<t-1;g++)for(let I=0;I<t-1;I++){let c=g*t+I,j=c+1,F=c+t,E=F+1;M[A++]=c,M[A++]=E,M[A++]=j,M[A++]=c,M[A++]=F,M[A++]=E}if(r){let g=[m,m+t,m+2*t,m+3*t];for(let c=0;c<t;c++)v(g[0]+c,c,0,i),v(g[1]+c,c,t-1,i),v(g[2]+c,0,c,i),v(g[3]+c,t-1,c,i);let I=(c,j,F,E,O)=>{O?(M[A++]=c,M[A++]=E,M[A++]=j,M[A++]=c,M[A++]=F,M[A++]=E):(M[A++]=c,M[A++]=j,M[A++]=E,M[A++]=c,M[A++]=E,M[A++]=F)};for(let c=0;c<t-1;c++)I(c,c+1,g[0]+c,g[0]+c+1,!1),I((t-1)*t+c,(t-1)*t+c+1,g[1]+c,g[1]+c+1,!0),I(c*t,(c+1)*t,g[2]+c,g[2]+c+1,!0),I(c*t+t-1,(c+1)*t+t-1,g[3]+c,g[3]+c+1,!1)}return{positions:p,normals:b,colors:w,uvs:k,indices:M,morph:a}}var Q=()=>typeof performance<"u"?performance.now():Date.now();function ot(h,e){let s=Q(),n=h.generateChunk(e.cx,e.cz,{chunkSize:e.chunkSize,cells:e.cells}),t=Q(),r=[];if(e.meshLods!==!1)for(let i=0;i<e.steps.length;i++)r.push(it(n,e.steps[i],{morphStep:e.geomorph!==!1&&e.steps[i+1]||0}));return{data:n,lods:r,genMs:t-s,meshMs:Q()-t}}function ht(h,e){let s=e.data,n=[],t=i=>(i&&n.indexOf(i.buffer)<0&&n.push(i.buffer),i);return{msg:{type:"result",id:h,cx:s.cx,cz:s.cz,chunkSize:s.chunkSize,cells:s.cells,genMs:e.genMs,meshMs:e.meshMs,minY:s.minY,maxY:s.maxY,heights:t(s.heights),normals:t(s.normals),colors:t(s.colors),materials:t(s.materials),trees:t(s.trees),rocks:t(s.rocks),lods:e.lods.map(i=>({positions:t(i.positions),normals:t(i.normals),colors:t(i.colors),uvs:t(i.uvs),indices:t(i.indices),morph:t(i.morph)}))},buffers:n}}var C=null;self.onmessage=h=>{let e=h.data;try{switch(e.type){case"init":C=new G(e.terrain||{}),self.postMessage({type:"ready"});break;case"gen":{C||(C=new G(e.terrain||{}));let s=ot(C,e.job),n=ht(e.id,s);self.postMessage(n.msg,n.buffers);break}case"__test_crash":queueMicrotask(()=>{throw new Error("\\u30C6\\u30B9\\u30C8\\u7528\\u306E\\u7570\\u5E38\\u7D42\\u4E86")});break;case"__test_hang":for(;;);}}catch(s){self.postMessage({type:"fail",id:e.id,message:String(s&&s.message||s)})}};})();\n';
+
+// src/world/terrain-job.js
+var tnow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+function runTerrainJob(gen, job) {
+  const g0 = tnow(), data = gen.generateChunk(job.cx, job.cz, { chunkSize: job.chunkSize, cells: job.cells }), g1 = tnow();
+  const lods = [];
+  if (job.meshLods !== false) for (let l = 0; l < job.steps.length; l++) lods.push(buildTerrainArrays(data, job.steps[l], { morphStep: job.geomorph !== false ? job.steps[l + 1] || 0 : 0 }));
+  return { data, lods, genMs: g1 - g0, meshMs: tnow() - g1 };
+}
+function packJobResult(id, r) {
+  const d = r.data, buffers = [], put = (a) => {
+    if (a && buffers.indexOf(a.buffer) < 0) buffers.push(a.buffer);
+    return a;
+  };
+  const msg = {
+    type: "result",
+    id,
+    cx: d.cx,
+    cz: d.cz,
+    chunkSize: d.chunkSize,
+    cells: d.cells,
+    genMs: r.genMs,
+    meshMs: r.meshMs,
+    minY: d.minY,
+    maxY: d.maxY,
+    heights: put(d.heights),
+    normals: put(d.normals),
+    colors: put(d.colors),
+    materials: put(d.materials),
+    trees: put(d.trees),
+    rocks: put(d.rocks),
+    lods: r.lods.map((m) => ({ positions: put(m.positions), normals: put(m.normals), colors: put(m.colors), uvs: put(m.uvs), indices: put(m.indices), morph: put(m.morph) }))
+  };
+  return { msg, buffers };
+}
+function unpackJobResult(m) {
+  const data = TerrainChunkData.fromArrays(m.cx, m.cz, m.chunkSize, m.cells, m);
+  return { data, lods: m.lods, genMs: m.genMs, meshMs: m.meshMs };
+}
+
+// src/world/worker-pool.js
+var NODE_SHIM = "const {parentPort}=require('node:worker_threads');globalThis.self={postMessage:(m,t)=>parentPort.postMessage(m,t),set onmessage(f){parentPort.on('message',d=>f({data:d}))}};\n";
+function defaultWorkerFactory() {
+  if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && URL.createObjectURL) {
+    return () => {
+      const url = URL.createObjectURL(new Blob([terrain_worker_source_default], { type: "text/javascript" }));
+      const w = new Worker(url);
+      w._blobUrl = url;
+      w._free = () => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch (_) {
+        }
+      };
+      return w;
+    };
+  }
+  const gb = typeof process !== "undefined" && process.getBuiltinModule;
+  const wt = gb ? process.getBuiltinModule("node:worker_threads") : null;
+  if (wt && wt.Worker) {
+    return () => {
+      const nw = new wt.Worker(NODE_SHIM + terrain_worker_source_default, { eval: true });
+      if (nw.unref) nw.unref();
+      const w = { onmessage: null, onerror: null, _dead: false, postMessage: (m, t) => nw.postMessage(m, t), terminate: () => {
+        w._dead = true;
+        nw.terminate();
+      }, _free() {
+      } };
+      nw.on("message", (d) => {
+        if (!w._dead && w.onmessage) w.onmessage({ data: d });
+      });
+      nw.on("error", (e) => {
+        if (!w._dead && w.onerror) w.onerror({ message: e && e.message || "worker error" });
+      });
+      nw.on("exit", (code) => {
+        if (!w._dead && code !== 0 && w.onerror) w.onerror({ message: "worker exit " + code });
+      });
+      return w;
+    };
+  }
+  return null;
+}
+var TASK_ID = 1;
+var TerrainWorkerPool = class {
+  /**
+   * @param {{terrain?:object, workers?:number, timeoutMs?:number, maxRetries?:number, maxRestarts?:number, factory?:Function}} o
+   *  workers(既定: ブラウザ = min(4, hardwareConcurrency-1) 以上 1 / Node = 2)  timeoutMs(15000)  maxRetries(2)  maxRestarts(8)  factory(テスト用: () => Worker 互換)
+   */
+  constructor(o = {}) {
+    this.terrain = o.terrain || {};
+    this.factory = o.factory === false ? null : o.factory || defaultWorkerFactory();
+    const hc = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+    this.size = Math.max(1, Math.min(16, o.workers | 0 || (typeof navigator !== "undefined" ? Math.max(1, Math.min(4, hc - 1)) : 2)));
+    this.timeoutMs = o.timeoutMs || 15e3;
+    this.maxRetries = o.maxRetries === void 0 ? 2 : o.maxRetries;
+    this.maxRestarts = o.maxRestarts === void 0 ? 8 : o.maxRestarts;
+    this.slots = [];
+    this.queue = [];
+    this.disposed = false;
+    this.disabled = !this.factory;
+    this.disabledReason = this.factory ? "" : "Worker \u304C\u5229\u7528\u3067\u304D\u306A\u3044\u74B0\u5883\u3067\u3059\u3002";
+    this.stats = { submitted: 0, completed: 0, failed: 0, cancelled: 0, discarded: 0, crashes: 0, restarts: 0, timeouts: 0, retried: 0, peakBusy: 0, workerGenMs: 0, workerMeshMs: 0, roundTripMs: 0, transferredBytes: 0 };
+  }
+  get available() {
+    return !this.disposed && !this.disabled;
+  }
+  get busy() {
+    let n = 0;
+    for (const s of this.slots) if (s.task) n++;
+    return n;
+  }
+  get queued() {
+    return this.queue.length;
+  }
+  get idle() {
+    return !this.queue.length && this.busy === 0;
+  }
+  /** Worker を先に全部起動しておく（最初のフレームで起動コストが出ないように）。起動できなければ無効化される。 */
+  prewarm() {
+    while (this.available && this.slots.length < this.size) if (!this._spawn()) break;
+    return this;
+  }
+  /** 仕事を投入する。priority は小さいほど先。tag は呼び出し側の目印（reprioritize で使う）。 */
+  submit(job, priority = 0, tag = null) {
+    if (!this.available) throw new MassiveEngineError("TerrainWorkerPool: " + (this.disabledReason || "\u5229\u7528\u3067\u304D\u307E\u305B\u3093"), "E_WORKER_UNAVAILABLE");
+    const t = { id: TASK_ID++, job, priority, tag, state: "queued", result: null, error: null, retries: 0, submittedAt: now(), startedAt: 0, doneAt: 0, workerId: -1 };
+    this._insert(t);
+    this.stats.submitted++;
+    this._pump();
+    return t;
+  }
+  _insert(t) {
+    const q = this.queue;
+    let i = q.length;
+    while (i > 0 && q[i - 1].priority > t.priority) i--;
+    q.splice(i, 0, t);
+  }
+  // 優先度順（同じ優先度は投入順）
+  /** 待機中なら取り消し、実行中なら結果を捨てる。 */
+  cancel(t) {
+    if (!t || t.state === "done" || t.state === "failed" || t.state === "cancelled") return false;
+    const q = this.queue.indexOf(t);
+    if (q >= 0) this.queue.splice(q, 1);
+    else {
+      for (const s of this.slots) if (s.task === t) {
+        s.task = null;
+        s.discard = true;
+        this.stats.discarded++;
+      }
+    }
+    t.state = "cancelled";
+    this.stats.cancelled++;
+    this._pump();
+    return true;
+  }
+  reprioritize(fn) {
+    for (const t of this.queue) t.priority = fn(t);
+    this.queue.sort((a, b) => a.priority - b.priority);
+  }
+  _spawn() {
+    if (this.slots.length >= this.size || this.disabled) return null;
+    const slot = { w: null, task: null, discard: false, id: this.slots.length, inc: 0, ready: false };
+    try {
+      this._start(slot);
+    } catch (e) {
+      this._disable("Worker \u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093: " + (e && e.message || e));
+      return null;
+    }
+    this.slots.push(slot);
+    return slot;
+  }
+  _start(slot) {
+    const inc = ++slot.inc, w = this.factory();
+    slot.w = w;
+    slot.discard = false;
+    w.onmessage = (e) => {
+      if (slot.inc === inc) this._onMessage(slot, e.data);
+    };
+    w.onerror = (e) => {
+      if (slot.inc === inc) this._onCrash(slot, e && e.message || "worker error");
+    };
+    w.postMessage({ type: "init", terrain: this.terrain });
+  }
+  _pump() {
+    if (this.disposed) return;
+    while (this.queue.length && !this.disabled) {
+      let slot = null;
+      for (const s of this.slots) if (!s.task && !s.discard && s.w) {
+        slot = s;
+        break;
+      }
+      if (!slot) slot = this._spawn();
+      if (!slot) break;
+      const t = this.queue.shift();
+      t.state = "running";
+      t.startedAt = now();
+      t.workerId = slot.id;
+      slot.task = t;
+      try {
+        slot.w.postMessage({ type: "gen", id: t.id, job: t.job, terrain: this.terrain });
+      } catch (e) {
+        this._onCrash(slot, "postMessage \u5931\u6557: " + (e && e.message || e));
+        continue;
+      }
+      const b = this.busy;
+      if (b > this.stats.peakBusy) this.stats.peakBusy = b;
+    }
+  }
+  _onMessage(slot, m) {
+    if (m.type === "ready") return;
+    if (slot.discard && !slot.task) {
+      slot.discard = false;
+      this._pump();
+      return;
+    }
+    const t = slot.task;
+    if (!t || m.id !== t.id) {
+      return;
+    }
+    slot.task = null;
+    if (m.type === "fail") {
+      this._fail(t, new MassiveEngineError("\u30EF\u30FC\u30AB\u30FC\u306E\u5730\u5F62\u751F\u6210\u304C\u5931\u6557: " + m.message, "E_WORKER_JOB"));
+      this._pump();
+      return;
+    }
+    if (m.type === "result") {
+      try {
+        const r = unpackJobResult(m);
+        t.result = r;
+        t.state = "done";
+        t.doneAt = now();
+        const st = this.stats;
+        st.completed++;
+        st.workerGenMs += m.genMs;
+        st.workerMeshMs += m.meshMs;
+        st.roundTripMs += t.doneAt - t.startedAt;
+        st.transferredBytes += m.heights.byteLength + m.normals.byteLength + m.colors.byteLength;
+      } catch (e) {
+        this._requeueOrFail(t, e);
+      }
+    }
+    this._pump();
+  }
+  _onCrash(slot, msg) {
+    const t = slot.task;
+    slot.task = null;
+    this.stats.crashes++;
+    try {
+      slot.w.terminate();
+      if (slot.w._free) slot.w._free();
+    } catch (_) {
+    }
+    slot.w = null;
+    slot.discard = false;
+    if (this.disposed) return;
+    this.stats.restarts++;
+    if (this.stats.restarts > this.maxRestarts) {
+      this._disable("Worker \u304C\u7E70\u308A\u8FD4\u3057\u7570\u5E38\u7D42\u4E86\u3057\u305F\u305F\u3081\u7121\u52B9\u5316\u3057\u307E\u3057\u305F\uFF08" + msg + "\uFF09");
+      if (t) this._fail(t, new MassiveEngineError(this.disabledReason, "E_WORKER_DISABLED"));
+      return;
+    }
+    try {
+      this._start(slot);
+    } catch (e) {
+      const i = this.slots.indexOf(slot);
+      if (i >= 0) this.slots.splice(i, 1);
+      this._disable("Worker \u3092\u518D\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093: " + (e && e.message || e));
+      if (t) this._fail(t, new MassiveEngineError(this.disabledReason, "E_WORKER_DISABLED"));
+      return;
+    }
+    if (t) this._requeueOrFail(t, new MassiveEngineError("\u30EF\u30FC\u30AB\u30FC\u304C\u7570\u5E38\u7D42\u4E86: " + msg, "E_WORKER"));
+    this._pump();
+  }
+  _requeueOrFail(t, err) {
+    if (t.retries < this.maxRetries && !this.disabled) {
+      t.retries++;
+      this.stats.retried++;
+      t.state = "queued";
+      t.priority -= 1e3;
+      this._insert(t);
+    } else this._fail(t, err);
+  }
+  _fail(t, err) {
+    t.state = "failed";
+    t.error = err;
+    t.doneAt = now();
+    this.stats.failed++;
+  }
+  _disable(reason) {
+    this.disabled = true;
+    this.disabledReason = reason;
+    for (const t of this.queue.splice(0)) this._fail(t, new MassiveEngineError(reason, "E_WORKER_DISABLED"));
+    for (const s of this.slots) {
+      if (s.task) {
+        this._fail(s.task, new MassiveEngineError(reason, "E_WORKER_DISABLED"));
+        s.task = null;
+      }
+      if (s.w) {
+        try {
+          s.w.terminate();
+        } catch (_) {
+        }
+        s.w = null;
+      }
+    }
+  }
+  /** 毎フレーム呼ぶ: 応答のないワーカーをタイムアウトとして扱う。 */
+  tick(t = now()) {
+    for (const s of this.slots) if (s.task && t - s.task.startedAt > this.timeoutMs) {
+      this.stats.timeouts++;
+      this._onCrash(s, "\u5FDC\u7B54\u306A\u3057\uFF08" + this.timeoutMs + "ms\uFF09");
+    }
+  }
+  /** テスト用: ワーカー i を未捕捉例外で異常終了させる。 */
+  debugCrash(i = 0) {
+    const s = this.slots[i];
+    if (s && s.w) s.w.postMessage({ type: "__test_crash" });
+  }
+  /** テスト用: ワーカー i を応答なしにする。 */
+  debugHang(i = 0) {
+    const s = this.slots[i];
+    if (s && s.w) s.w.postMessage({ type: "__test_hang" });
+  }
+  /** 同期で結果を得たい（flush など）とき、待機中・実行中の仕事をすべて取り消す。 */
+  cancelAll() {
+    for (const t of this.queue.slice()) this.cancel(t);
+    for (const s of this.slots) if (s.task) this.cancel(s.task);
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const t of this.queue.splice(0)) {
+      t.state = "cancelled";
+    }
+    for (const s of this.slots) {
+      if (s.task) s.task.state = "cancelled";
+      s.task = null;
+      if (s.w) {
+        try {
+          s.w.terminate();
+          if (s.w._free) s.w._free();
+        } catch (_) {
+        }
+        s.w = null;
+      }
+    }
+    this.slots.length = 0;
+  }
+};
+
+// src/world/chunk.js
+var CHUNK_STATE = Object.freeze({ UNLOADED: 0, QUEUED: 1, LOADING: 2, LOADED: 3 });
+var CHUNK_STATE_NAMES = ["unloaded", "queued", "loading", "loaded"];
+var chunkKey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+var Chunk = class {
+  constructor(cx, cz) {
+    this.cx = cx;
+    this.cz = cz;
+    this.key = chunkKey(cx, cz);
+    this.state = CHUNK_STATE.QUEUED;
+    this.data = null;
+    this.root = null;
+    this.mesh = null;
+    this.propMeshes = null;
+    this.lod = -1;
+    this.lodFrame = 0;
+    this.visible = true;
+    this.physicsActive = false;
+    this.physicsHandles = null;
+    this.gpuBytes = 0;
+    this.cpuBytes = 0;
+    this.queuedAt = 0;
+    this.loadMs = 0;
+    this.genMs = 0;
+    this.cacheHit = false;
+    this.lastDist = 0;
+    this._job = null;
+  }
+  get loaded() {
+    return this.state === CHUNK_STATE.LOADED;
+  }
+  get stateName() {
+    return CHUNK_STATE_NAMES[this.state];
+  }
+};
+
+// src/world/loader.js
+var ChunkScheduler = class {
+  constructor({ budgetMs = 4, maxConcurrent = 4 } = {}) {
+    this.budgetMs = budgetMs;
+    this.maxConcurrent = Math.max(1, maxConcurrent | 0);
+    this.queue = [];
+    this.active = [];
+    this._rr = 0;
+    this.stats = { started: 0, completed: 0, cancelled: 0, failed: 0, stepsRun: 0, peakActive: 0, lastRunMs: 0, lastSteps: 0, budgetOverrunMs: 0, waitSkips: 0 };
+  }
+  get queued() {
+    return this.queue.length;
+  }
+  get loading() {
+    return this.active.length;
+  }
+  get idle() {
+    return !this.queue.length && !this.active.length;
+  }
+  /** 実行中ジョブの待機（wait）をすべて解除する（flush などで同期生成へ切り替えるとき）。 */
+  releaseWaits() {
+    for (const e of this.active) e.wait = null;
+  }
+  /** @param {object} chunk @param {number} priority @param {() => Generator} make  読み込み処理（ジェネレータ関数） @param {{onDone, onCancel, onError}} cb */
+  enqueue(chunk, priority, make, cb = {}) {
+    const e = { chunk, priority, make, cb, gen: null, startedAt: 0, cancelled: false };
+    chunk._job = e;
+    this.queue.push(e);
+    return e;
+  }
+  /** priorityOf(chunk) → number で全待機ジョブの優先度を付け直して並べ替える。 */
+  reprioritize(priorityOf) {
+    for (const e of this.queue) e.priority = priorityOf(e.chunk);
+    this.queue.sort((a, b) => a.priority - b.priority);
+  }
+  /** 待機中・読み込み中のジョブを取り消す。取り消せたら true。 */
+  cancel(chunk) {
+    const e = chunk._job;
+    if (!e) return false;
+    const q = this.queue.indexOf(e);
+    if (q >= 0) {
+      this.queue.splice(q, 1);
+      chunk._job = null;
+      this.stats.cancelled++;
+      if (e.cb.onCancel) e.cb.onCancel(chunk, false);
+      return true;
+    }
+    const a = this.active.indexOf(e);
+    if (a >= 0) {
+      this.active.splice(a, 1);
+      e.cancelled = true;
+      try {
+        e.gen.return();
+      } catch (err) {
+        if (e.cb.onError) e.cb.onError(chunk, err);
+      }
+      chunk._job = null;
+      this.stats.cancelled++;
+      if (e.cb.onCancel) e.cb.onCancel(chunk, true);
+      return true;
+    }
+    return false;
+  }
+  /**
+   * 時間予算つきで進める。budgetMs が Infinity なら全部終わるまで（テスト・ロード画面用）。最低 1 ステップは必ず進む（飢餓防止）。
+   * @returns {number} 実行したステップ数
+   */
+  run(budgetMs = this.budgetMs) {
+    const t0 = now();
+    let steps = 0;
+    const fill = () => {
+      while (this.active.length < this.maxConcurrent && this.queue.length) {
+        const e = this.queue.shift();
+        e.gen = e.make();
+        e.startedAt = now();
+        this.active.push(e);
+        this.stats.started++;
+        if (this.active.length > this.stats.peakActive) this.stats.peakActive = this.active.length;
+      }
+    };
+    fill();
+    while (this.active.length) {
+      if (steps > 0 && now() - t0 >= budgetMs) break;
+      let e = null;
+      for (let k = 0, n = this.active.length; k < n; k++) {
+        this._rr = (this._rr + 1) % this.active.length;
+        const c = this.active[this._rr];
+        if (c.wait) {
+          if (c.wait()) c.wait = null;
+          else {
+            this.stats.waitSkips++;
+            continue;
+          }
+        }
+        e = c;
+        break;
+      }
+      if (!e) break;
+      let r;
+      try {
+        r = e.gen.next();
+      } catch (err) {
+        this._finish(e);
+        this.stats.failed++;
+        if (e.cb.onError) e.cb.onError(e.chunk, err);
+        fill();
+        steps++;
+        continue;
+      }
+      steps++;
+      this.stats.stepsRun++;
+      if (!r.done && r.value && typeof r.value.wait === "function") e.wait = r.value.wait;
+      if (r.done) {
+        this._finish(e);
+        this.stats.completed++;
+        if (e.cb.onDone) e.cb.onDone(e.chunk, now() - e.startedAt);
+        fill();
+      }
+    }
+    const el = now() - t0;
+    this.stats.lastRunMs = el;
+    this.stats.lastSteps = steps;
+    if (isFinite(budgetMs) && el > budgetMs) this.stats.budgetOverrunMs = Math.max(this.stats.budgetOverrunMs, el - budgetMs);
+    return steps;
+  }
+  _finish(e) {
+    const a = this.active.indexOf(e);
+    if (a >= 0) this.active.splice(a, 1);
+    e.chunk._job = null;
+  }
+};
+
+// src/world/memory.js
+var ChunkCache = class {
+  constructor({ maxEntries = 64, maxBytes = 64 * 1048576 } = {}) {
+    this.map = /* @__PURE__ */ new Map();
+    this.maxEntries = maxEntries;
+    this.maxBytes = maxBytes;
+    this.bytes = 0;
+    this.hits = 0;
+    this.misses = 0;
+    this.evictions = 0;
+  }
+  get size() {
+    return this.map.size;
+  }
+  has(key) {
+    return this.map.has(key);
+  }
+  get(key) {
+    const e = this.map.get(key);
+    if (!e) {
+      this.misses++;
+      return null;
+    }
+    this.map.delete(key);
+    this.map.set(key, e);
+    this.hits++;
+    return e.data;
+  }
+  // 最近使った順に並べ替える
+  peek(key) {
+    const e = this.map.get(key);
+    return e ? e.data : null;
+  }
+  put(key, data) {
+    const old = this.map.get(key);
+    if (old) {
+      this.bytes -= old.bytes;
+      this.map.delete(key);
+    }
+    const bytes = data.byteSize || 0;
+    this.map.set(key, { data, bytes });
+    this.bytes += bytes;
+    this._trim();
+  }
+  delete(key) {
+    const e = this.map.get(key);
+    if (!e) return false;
+    this.bytes -= e.bytes;
+    this.map.delete(key);
+    return true;
+  }
+  /** isResident(key) が true のものは捨てない（読み込み中・常駐中のデータ）。 */
+  _trim(isResident = null) {
+    for (const [k, e] of this.map) {
+      if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) break;
+      if (isResident && isResident(k)) continue;
+      this.map.delete(k);
+      this.bytes -= e.bytes;
+      this.evictions++;
+    }
+  }
+  trimTo(entries, isResident = null) {
+    const m = this.maxEntries;
+    this.maxEntries = Math.max(0, entries);
+    this._trim(isResident);
+    this.maxEntries = m;
+  }
+  clear() {
+    this.map.clear();
+    this.bytes = 0;
+  }
+};
+var MemoryBudget = class {
+  constructor({ limitBytes = 256 * 1048576, stage1 = 0.7, stage2 = 0.85, stage3 = 1, margin = 0.08 } = {}) {
+    this.limitBytes = limitBytes;
+    this.t = [stage1, stage2, stage3];
+    this.margin = margin;
+    this.stage = 0;
+    this.ratio = 0;
+    this.peakRatio = 0;
+  }
+  /** 使用量から段階を更新して返す。上がるときは即時、下がるときは 1 段ずつ・境界より margin 下回ってから（ちらつき防止）。 */
+  evaluate(usedBytes) {
+    const r = this.ratio = usedBytes / this.limitBytes;
+    if (r > this.peakRatio) this.peakRatio = r;
+    let s = this.stage;
+    while (s < 3 && r >= this.t[s]) s++;
+    if (s === this.stage && s > 0 && r < this.t[s - 1] - this.margin) s--;
+    const changed = s !== this.stage;
+    this.stage = s;
+    return { stage: s, ratio: r, changed };
+  }
+};
+
+// src/world/lod.js
+function selectLod(dist, thresholds, current = -1, hysteresis = 0.1) {
+  const n = thresholds.length;
+  if (current < 0 || current > n) {
+    let l2 = 0;
+    while (l2 < n && dist >= thresholds[l2]) l2++;
+    return l2;
+  }
+  let l = current;
+  while (l < n && dist >= thresholds[l] * (1 + hysteresis)) l++;
+  while (l > 0 && dist < thresholds[l - 1] * (1 - hysteresis)) l--;
+  return l;
+}
+var LODGroup = class {
+  constructor(mesh, levels, { dynamic = false, hysteresis = 0.1, dwellFrames = 8, crossfadeFrames = 0 } = {}) {
+    if (!levels || !levels.length) throw new RangeError("LODGroup: levels \u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.mesh = mesh;
+    this.levels = levels.map((l) => ({ geometry: l.geometry || null, distance: l.distance || 0 })).sort((a, b) => a.distance - b.distance);
+    this.thresholds = this.levels.slice(1).map((l) => l.distance);
+    this.dynamic = dynamic;
+    this.hysteresis = hysteresis;
+    this.dwellFrames = dwellFrames;
+    this.crossfadeFrames = crossfadeFrames | 0;
+    this.ghost = null;
+    this.fadeT = 1;
+    this.current = -1;
+    this.lastSwitch = -1e9;
+    this.nextEval = 0;
+    this.lastDist = 0;
+    this.baseGeometry = mesh.geometry;
+  }
+  get level() {
+    return this.current;
+  }
+  _startFade(prevGeo, mgr) {
+    this._endFade(mgr);
+    const m = this.mesh, g = new Mesh(prevGeo, m.material, { frustumCulled: m.frustumCulled, name: (m.name || "lod") + "#fade" });
+    g.castShadow = false;
+    g.receiveShadow = m.receiveShadow;
+    g.renderOrder = m.renderOrder;
+    g.fadeOut = true;
+    g.fade = 0;
+    g.userData.lodGhost = true;
+    this._syncGhost(g);
+    m.parent.add(g);
+    this.ghost = g;
+    this.fadeT = 0;
+    m.fade = 0;
+    m.fadeOut = false;
+    if (mgr) mgr.fading.add(this);
+  }
+  _syncGhost(g = this.ghost) {
+    const m = this.mesh;
+    g.position.set(m.position);
+    g.quaternion.set(m.quaternion);
+    g.scale.set(m.scale);
+    g.markDirty();
+  }
+  /** クロスフェードを 1 フレーム進める。終わったら true。 */
+  _stepFade(mgr) {
+    this.fadeT += 1 / this.crossfadeFrames;
+    if (this.fadeT >= 1) {
+      this._endFade(mgr);
+      return true;
+    }
+    this.mesh.fade = this.fadeT;
+    this.ghost.fade = this.fadeT;
+    this._syncGhost();
+    return false;
+  }
+  _endFade(mgr) {
+    if (this.ghost) {
+      this.ghost.removeFromParent();
+      this.ghost = null;
+    }
+    this.mesh.fade = null;
+    this.fadeT = 1;
+    if (mgr) mgr.fading.delete(this);
+  }
+  apply(level, mgr = null) {
+    const L = this.levels[level], prev = this.current >= 0 ? this.levels[this.current] : null;
+    this.current = level;
+    if (this.crossfadeFrames > 0 && prev && prev.geometry && L.geometry && prev.geometry !== L.geometry && this.mesh.parent && !this.mesh.material.transparent) this._startFade(prev.geometry, mgr);
+    if (!L.geometry) {
+      this.mesh.visible = false;
+      return;
+    }
+    this.mesh.visible = true;
+    if (this.mesh.geometry !== L.geometry) this.mesh.geometry = L.geometry;
+  }
+};
+var LODManager = class {
+  /** @param {{staticMoveThreshold?:number, farEvalInterval?:number}} [o] */
+  constructor(o = {}) {
+    this.groups = /* @__PURE__ */ new Set();
+    this.fading = /* @__PURE__ */ new Set();
+    this.frame = 0;
+    this.staticMoveThreshold = o.staticMoveThreshold === void 0 ? 2 : o.staticMoveThreshold;
+    this.farEvalInterval = o.farEvalInterval || 8;
+    this._lastCam = null;
+    this.stats = { groups: 0, evaluated: 0, switched: 0, byLevel: [] };
+    Object.defineProperty(this.stats, "fading", { get: () => this.fading.size, enumerable: true });
+  }
+  register(mesh, levels, opts) {
+    const g = new LODGroup(mesh, levels, opts);
+    this.groups.add(g);
+    return g;
+  }
+  unregister(g) {
+    if (g) g._endFade(this);
+    if (g && this.groups.delete(g) && g.baseGeometry && g.levels[0] && g.mesh.geometry !== g.baseGeometry) {
+      g.mesh.geometry = g.baseGeometry;
+      g.mesh.visible = true;
+    }
+  }
+  clear() {
+    for (const g of Array.from(this.groups)) this.unregister(g);
+  }
+  /** カメラのワールド位置 (cx,cy,cz) で全グループを評価する。 */
+  update(cx, cy, cz) {
+    for (const g of Array.from(this.fading)) g._stepFade(this);
+    this.frame++;
+    const st = this.stats;
+    st.evaluated = 0;
+    st.switched = 0;
+    st.groups = this.groups.size;
+    for (let k = 0; k < st.byLevel.length; k++) st.byLevel[k] = 0;
+    const moved = !this._lastCam || Math.hypot(cx - this._lastCam[0], cy - this._lastCam[1], cz - this._lastCam[2]) >= this.staticMoveThreshold;
+    if (moved) {
+      if (!this._lastCam) this._lastCam = [0, 0, 0];
+      this._lastCam[0] = cx;
+      this._lastCam[1] = cy;
+      this._lastCam[2] = cz;
+    }
+    for (const g of this.groups) {
+      const m = g.mesh, w = m._world;
+      if (!g.dynamic && !moved && g.current >= 0) {
+        this._count(g);
+        continue;
+      }
+      if (g.dynamic && g.current >= 0 && g.lastDist > g.thresholds[0] * 1.5 && (this.frame + (m.id | 0)) % this.farEvalInterval !== 0) {
+        this._count(g);
+        continue;
+      }
+      const x = w[12], y = w[13], z = w[14];
+      const d = Math.hypot(x - cx, y - cy, z - cz);
+      g.lastDist = d;
+      st.evaluated++;
+      const next = selectLod(d, g.thresholds, g.current, g.hysteresis);
+      if (next !== g.current && (g.current < 0 || this.frame - g.lastSwitch >= g.dwellFrames)) {
+        g.apply(next, this);
+        g.lastSwitch = this.frame;
+        st.switched++;
+      }
+      this._count(g);
+    }
+  }
+  _count(g) {
+    const b = this.stats.byLevel;
+    while (b.length <= g.current) b.push(0);
+    if (g.current >= 0) b[g.current]++;
+  }
+};
+
+// src/world/culling.js
+var _min = new Float64Array(3);
+var _max = new Float64Array(3);
+var ChunkCuller = class {
+  constructor() {
+    this.frustum = new Frustum();
+    this.stats = { visible: 0, culled: 0, occluded: 0 };
+  }
+  /** camera: Camera（updateCamera 済み）。chunks: Iterable<Chunk>。 */
+  update(camera, chunks, chunkSize, occlusion = null, offX = 0, offZ = 0) {
+    this.frustum.setFromMatrix(camera.viewProjection);
+    const st = this.stats;
+    st.visible = 0;
+    st.culled = 0;
+    st.occluded = 0;
+    const cp = camera._world ? [camera._world[12] + offX, camera._world[13], camera._world[14] + offZ] : [0, 0, 0];
+    for (const c of chunks) {
+      if (!c.root) continue;
+      const d = c.data;
+      const x0 = c.cx * chunkSize - offX, z0 = c.cz * chunkSize - offZ;
+      _min[0] = x0;
+      _min[1] = d ? d.minY - 2 : -1e4;
+      _min[2] = z0;
+      _max[0] = x0 + chunkSize;
+      _max[1] = d ? d.maxY + 30 : 1e4;
+      _max[2] = z0 + chunkSize;
+      let vis = this.frustum.intersectsAABB(_min, _max);
+      if (vis && occlusion && occlusion.enabled && d) {
+        if (occlusion.isOccluded(cp, c, chunkSize)) {
+          vis = false;
+          st.occluded++;
+        }
+      }
+      if (c.visible !== vis) {
+        c.visible = vis;
+        c.root.visible = vis;
+      }
+      if (vis) st.visible++;
+      else st.culled++;
+    }
+    return st;
+  }
+};
+var TerrainOcclusion = class {
+  /** @param {(x:number,z:number)=>number} heightFn ワールド座標の高さ（読み込み済みチャンクから引く）。未読み込みなら NaN を返す。 */
+  constructor(heightFn, { enabled = false, samples = 12, minDistance = 100 } = {}) {
+    this.heightFn = heightFn;
+    this.enabled = enabled;
+    this.samples = samples;
+    this.minDistance = minDistance;
+    this.tests = 0;
+    this.hits = 0;
+  }
+  /** チャンクの最高点 5 点（中心+四隅の上端）のどれかがカメラから見えれば「遮蔽されていない」。 */
+  isOccluded(cam, chunk, size) {
+    const d = chunk.data, x0 = chunk.cx * size, z0 = chunk.cz * size, top = d.maxY + 3, cx = x0 + size / 2, cz = z0 + size / 2;
+    if (Math.hypot(cx - cam[0], cz - cam[2]) < this.minDistance) return false;
+    this.tests++;
+    const pts = [[cx, cz], [x0, z0], [x0 + size, z0], [x0, z0 + size], [x0 + size, z0 + size]];
+    for (const [px, pz] of pts) if (this._visible(cam, px, top, pz)) return false;
+    this.hits++;
+    return true;
+  }
+  _visible(cam, px, py, pz) {
+    const n = this.samples;
+    for (let k = 1; k < n; k++) {
+      const t = k / n, x = cam[0] + (px - cam[0]) * t, z = cam[2] + (pz - cam[2]) * t, y = cam[1] + (py - cam[1]) * t, h = this.heightFn(x, z);
+      if (h !== h) continue;
+      if (h > y + 0.5) return false;
+    }
+    return true;
+  }
+};
+
+// src/world/pool.js
+var ArrayPool = class {
+  constructor({ maxBytes = 8 * 1048576 } = {}) {
+    this.maxBytes = maxBytes;
+    this.free = /* @__PURE__ */ new Map();
+    this.bytes = 0;
+    this.stats = { acquired: 0, reused: 0, released: 0, dropped: 0 };
+  }
+  acquire(Type, length) {
+    this.stats.acquired++;
+    const l = this.free.get(Type.name + ":" + length);
+    if (l && l.length) {
+      const a = l.pop();
+      this.bytes -= a.byteLength;
+      this.stats.reused++;
+      return a;
+    }
+    return new Type(length);
+  }
+  release(a) {
+    if (!a || !a.buffer || a.byteLength === 0) return false;
+    if (this.bytes + a.byteLength > this.maxBytes) {
+      this.stats.dropped++;
+      return false;
+    }
+    const k = a.constructor.name + ":" + a.length;
+    let l = this.free.get(k);
+    if (!l) this.free.set(k, l = []);
+    l.push(a);
+    this.bytes += a.byteLength;
+    this.stats.released++;
+    return true;
+  }
+  clear() {
+    this.free.clear();
+    this.bytes = 0;
+  }
+};
+var ObjectPool = class {
+  constructor(create2, reset = null, { max = 1024 } = {}) {
+    this.create = create2;
+    this.reset = reset;
+    this.max = max;
+    this.items = [];
+    this.stats = { created: 0, reused: 0, dropped: 0 };
+  }
+  acquire() {
+    if (this.items.length) {
+      this.stats.reused++;
+      return this.items.pop();
+    }
+    this.stats.created++;
+    return this.create();
+  }
+  release(o) {
+    if (this.items.length >= this.max) {
+      this.stats.dropped++;
+      return;
+    }
+    if (this.reset) this.reset(o);
+    this.items.push(o);
+  }
+  get size() {
+    return this.items.length;
+  }
+  clear() {
+    this.items.length = 0;
+  }
+};
+
+// src/world/physics.js
+var ChunkPhysics = class {
+  /** @param {import('../rigid/world.js').RigidBodyWorld} rigid @param {{tileCells?:number, props?:boolean, group?:number}} o */
+  constructor(rigid, o = {}) {
+    this.rigid = rigid;
+    this.tileCells = o.tileCells || 8;
+    this.props = o.props !== false;
+    this.group = o.group;
+    this.registered = 0;
+    this.pool = o.pool === void 0 ? new ArrayPool({ maxBytes: 2 * 1048576 }) : o.pool;
+  }
+  /** チャンクの物理ボディを作る。chunk.physicsHandles に保存。戻り値: 作った数。 */
+  register(chunk, offX = 0, offZ = 0) {
+    if (!this.rigid || chunk.physicsActive || !chunk.data) return 0;
+    const t0 = now(), d = chunk.data, S = d.chunkSize, ox = chunk.cx * S - offX, oz = chunk.cz * S - offZ, rb = this.rigid, hs = chunk.physicsHandles = [];
+    const g = this.group === void 0 ? {} : { group: this.group };
+    const tiles = buildCollisionTiles(d, Math.min(this.tileCells, d.cells), this.pool);
+    chunk.physicsArrays = tiles.map((t) => t.hf.heights);
+    for (const t of tiles) hs.push(rb.addBody(Object.assign({ type: "static", shape: "heightfield", heightfield: t.hf, position: [ox + t.ox, 0, oz + t.oz], friction: t.friction, userData: { chunk: chunk.key, terrain: true } }, g)));
+    if (this.props) {
+      for (let k = 0; k < d.trees.length; k += 5) hs.push(rb.addBody(Object.assign({ type: "static", shape: "capsule", radius: 0.35 * d.trees[k + 3], halfLength: 1.5 * d.trees[k + 3], position: [ox + d.trees[k], d.trees[k + 1] + 1.85 * d.trees[k + 3], oz + d.trees[k + 2]], friction: 0.6 }, g)));
+      for (let k = 0; k < d.rocks.length; k += 5) {
+        const s = d.rocks[k + 3];
+        hs.push(rb.addBody(Object.assign({ type: "static", shape: "sphere", radius: 0.8 * s, position: [ox + d.rocks[k], d.rocks[k + 1] + 0.2 * s, oz + d.rocks[k + 2]], friction: 0.8 }, g)));
+      }
+    }
+    chunk.physicsActive = true;
+    this.registered += hs.length;
+    return now() - t0;
+  }
+  unregister(chunk) {
+    if (!chunk.physicsActive) return 0;
+    const t0 = now(), rb = this.rigid;
+    if (rb && chunk.physicsHandles) rb.removeBodies(chunk.physicsHandles);
+    chunk.physicsHandles = null;
+    chunk.physicsActive = false;
+    if (this.pool && chunk.physicsArrays) for (const a of chunk.physicsArrays) this.pool.release(a);
+    chunk.physicsArrays = null;
+    return now() - t0;
+  }
+};
+
+// src/world/entities.js
+var TYPES2 = ["static", "dynamic", "kinematic"];
+var SHAPES = ["sphere", "obb", "obb", "capsule"];
+function captureBodyDef(rb, bh) {
+  const i = rb._idx(bh);
+  if (i < 0) return null;
+  const par = rb.par, q = i * 4, t = rb.type[i];
+  const def = { type: TYPES2[rb.btype[i]], shape: SHAPES[t], restitution: rb.rest[i], staticFriction: rb.fs[i], dynamicFriction: rb.fk[i], linearDamping: rb.ld[i], angularDamping: rb.ad[i], gravityScale: rb.gs[i], group: rb.group[i], mask: rb.mask[i], sensor: (rb.extra[i] & 1) !== 0, lockRotation: rb.lockRot[i] === 1, allowSleep: rb.allowSleep[i] === 1 };
+  if (t === 0) def.radius = par[q];
+  else if (t === 1 || t === 2) def.halfExtents = [par[q], par[q + 1], par[q + 2]];
+  else if (t === 3) {
+    def.radius = par[q];
+    def.halfLength = par[q + 1];
+  } else return null;
+  if (rb.btype[i] === 1) def.mass = rb.mass[i];
+  if (rb.ccdMode[i] === 1) def.ccd = true;
+  else if (rb.ccdMode[i] === 2) def.ccd = false;
+  return def;
+}
+var ChunkEntityManager = class {
+  constructor(sw) {
+    this.sw = sw;
+    this.recs = /* @__PURE__ */ new Map();
+    this.byChunk = /* @__PURE__ */ new Map();
+    this.spawners = [];
+    this.visited = /* @__PURE__ */ new Set();
+    this.stats = { tracked: 0, active: 0, frozen: 0, dormant: 0, moved: 0, thawed: 0, frozenCount: 0, spawned: 0, logicCalls: 0 };
+    this.nearInterval = 0;
+    this.midInterval = 0.05;
+    this.farInterval = 0.25;
+    this.dormantInterval = 1;
+  }
+  get game() {
+    return this.sw.game;
+  }
+  /**
+   * @param {number} h ECS ハンドル
+   * @param {{freezeUntilGround?:boolean, dormantLogic?:Function, logicInterval?:number, throttle?:boolean}} [o]
+   */
+  track(h, o = {}) {
+    if (this.recs.has(h)) return h;
+    const w = this.sw.ecs;
+    if (!w || w.indexOf(h) < 0) throw new RangeError("track: \u7121\u52B9\u306A\u30A8\u30F3\u30C6\u30A3\u30C6\u30A3\u3067\u3059\u3002");
+    const rec = { h, cx: NaN, cz: NaN, key: -1, state: "active", def: null, snap: null, opts: o, acc: 0, logicAcc: 0, interval: 0, orig: null, wrapped: null };
+    this.recs.set(h, rec);
+    const g = this.game;
+    if (g && o.throttle !== false) {
+      const b = w.get(h, g.C.Behavior);
+      if (b && b.onUpdate) {
+        const f = b.onUpdate;
+        rec.orig = f;
+        rec.wrapped = (self, dt, gm) => {
+          rec.acc += dt;
+          if (rec.acc >= rec.interval) {
+            const a = rec.acc;
+            rec.acc = 0;
+            f(self, a, gm);
+          }
+        };
+        b.onUpdate = rec.wrapped;
+      }
+    }
+    this._place(rec);
+    const ch = this.sw.chunks.get(rec.key), want = ch && ch.state === 3 ? ch.physicsActive ? "active" : "frozen" : "dormant";
+    if (want !== "active") {
+      this._freeze(rec, want);
+      this._setVisible(rec, want === "frozen");
+      rec.state = want;
+    }
+    return h;
+  }
+  untrack(h) {
+    const rec = this.recs.get(h);
+    if (!rec) return false;
+    const g = this.game;
+    if (rec.wrapped && g && this.sw.ecs.indexOf(h) >= 0) {
+      const b = this.sw.ecs.get(h, g.C.Behavior);
+      if (b && b.onUpdate === rec.wrapped) b.onUpdate = rec.orig;
+    }
+    if (rec.state !== "active") this._thaw(rec, true);
+    this._leave(rec);
+    this.recs.delete(h);
+    return true;
+  }
+  isTracked(h) {
+    return this.recs.has(h);
+  }
+  getState(h) {
+    const r = this.recs.get(h);
+    return r ? r.state : null;
+  }
+  getChunkOf(h) {
+    const r = this.recs.get(h);
+    return r ? this.sw.getChunk(r.cx, r.cz) : null;
+  }
+  entitiesInChunk(cx, cz) {
+    const s = this.byChunk.get(this.sw.keyOf(cx, cz));
+    return s ? Array.from(s) : [];
+  }
+  /** チャンクが初めて有効になったとき spawn(chunk, rng) を呼ぶ。返したハンドルは自動で track される。rng はチャンクと seed で決まる乱数（再現可能）。 */
+  registerSpawner(fn, trackOpts = {}) {
+    this.spawners.push({ fn, trackOpts });
+    return () => {
+      this.spawners = this.spawners.filter((s) => s.fn !== fn);
+    };
+  }
+  _runSpawners(chunk) {
+    if (this.visited.has(chunk.key) || !this.spawners.length) return;
+    this.visited.add(chunk.key);
+    for (const s of this.spawners) {
+      const rng = mulberry32(hashInts(this.sw.terrain.seedInt ^ 20973, chunk.cx, chunk.cz));
+      const list = s.fn(chunk, rng) || [];
+      for (const h of list) {
+        this.track(h, s.trackOpts);
+        this.stats.spawned++;
+      }
+    }
+  }
+  _pos(rec) {
+    const w = this.sw.ecs, i = w.indexOf(rec.h);
+    if (i < 0) return null;
+    const T = this.game.C.Transform;
+    return [T.x[i] + this.sw.originX, T.y[i], T.z[i] + this.sw.originZ];
+  }
+  // チャンクの判定は絶対座標
+  _leave(rec) {
+    const s = this.byChunk.get(rec.key);
+    if (s) {
+      s.delete(rec.h);
+      if (!s.size) this.byChunk.delete(rec.key);
+    }
+  }
+  _place(rec) {
+    const p = this._pos(rec);
+    if (!p) return false;
+    const S = this.sw.chunkSize, cx = Math.floor(p[0] / S), cz = Math.floor(p[2] / S);
+    if (cx === rec.cx && cz === rec.cz) return false;
+    const old = rec.key;
+    if (old >= 0) this._leave(rec);
+    rec.cx = cx;
+    rec.cz = cz;
+    rec.key = this.sw.keyOf(cx, cz);
+    let s = this.byChunk.get(rec.key);
+    if (!s) this.byChunk.set(rec.key, s = /* @__PURE__ */ new Set());
+    s.add(rec.h);
+    if (old >= 0) {
+      this.stats.moved++;
+      this.sw.stats.counters.entitiesMoved++;
+      this.sw.emit("entityMoved", { entity: rec.h, cx, cz });
+    }
+    return true;
+  }
+  _freeze(rec, state) {
+    const g = this.game, w = this.sw.ecs, rb = g && g.rigid, i = w.indexOf(rec.h);
+    if (i < 0) return;
+    const bh = g ? g.objects.body(rec.h) : 0;
+    if (bh && rb && rb.isValid(bh)) {
+      rec.def = captureBodyDef(rb, bh);
+      const T = g.C.Transform;
+      rec.snap = { p: rb.getPosition(bh), q: rb.getOrientation(bh), v: rb.getLinearVelocity(bh), w: rb.getAngularVelocity(bh), node: rb.getNode(bh), ud: rb.userData[rb._idx(bh)] };
+      T.x[i] = rec.snap.p[0];
+      T.y[i] = rec.snap.p[1];
+      T.z[i] = rec.snap.p[2];
+      T.qx[i] = rec.snap.q[0];
+      T.qy[i] = rec.snap.q[1];
+      T.qz[i] = rec.snap.q[2];
+      T.qw[i] = rec.snap.q[3];
+      rb.removeBody(bh);
+      g.C.Body.handle[i] = 0;
+      w.remove(rec.h, "Body");
+      this.stats.frozenCount++;
+    }
+  }
+  _thaw(rec, force) {
+    const g = this.game, w = this.sw.ecs, rb = g && g.rigid, i = w.indexOf(rec.h);
+    if (i < 0 || !rec.def || !rb) {
+      rec.def = null;
+      return;
+    }
+    const T = g.C.Transform, nr = w.hasIndex(i, g.C.NodeRef) ? g.C.NodeRef.store[i].node : null;
+    let x = T.x[i], y = T.y[i], z = T.z[i];
+    const gh = this.sw.getHeightAt(x, z);
+    if (gh === gh && y < gh - 0.5) y = gh + 1;
+    const def = Object.assign({}, rec.def, { position: [x, y, z], orientation: [T.qx[i], T.qy[i], T.qz[i], T.qw[i]], userData: rec.h });
+    if (rec.snap) {
+      def.velocity = rec.snap.v;
+      def.angularVelocity = rec.snap.w;
+    }
+    if (nr) def.node = nr;
+    const bh = rb.addBody(def);
+    w.add(rec.h, "Body", { handle: bh });
+    T.y[i] = y;
+    rec.def = null;
+    rec.snap = null;
+    this.stats.thawed++;
+    void force;
+  }
+  _setVisible(rec, on) {
+    const g = this.game, w = this.sw.ecs, i = w.indexOf(rec.h);
+    if (i < 0) return;
+    if (w.hasIndex(i, g.C.NodeRef)) {
+      const n = g.C.NodeRef.store[i].node;
+      if (n && n.visible !== on) n.visible = on;
+    }
+  }
+  /** 毎フレーム: 所属チャンクの更新・状態遷移・間引き間隔の設定。 */
+  update(dt) {
+    const sw = this.sw, g = this.game;
+    if (!g) return;
+    if (this.spawners.length) {
+      let n = 4;
+      for (const ch of sw.chunks.values()) {
+        if (ch.state === 3 && !this.visited.has(ch.key)) {
+          this._runSpawners(ch);
+          if (--n <= 0) break;
+        }
+      }
+    }
+    const st = this.stats;
+    st.active = st.frozen = st.dormant = 0;
+    const t0 = now();
+    let removed = null;
+    for (const rec of this.recs.values()) {
+      const w = sw.ecs;
+      if (w.indexOf(rec.h) < 0) {
+        (removed || (removed = [])).push(rec);
+        continue;
+      }
+      this._place(rec);
+      const ch = sw.chunks.get(rec.key), loaded = ch && ch.state === 3;
+      if (loaded) this._runSpawners(ch);
+      const want = loaded ? ch.physicsActive ? "active" : "frozen" : "dormant";
+      if (want !== rec.state) {
+        if (want === "active") {
+          this._thaw(rec);
+          this._setVisible(rec, true);
+        } else {
+          if (rec.state === "active") this._freeze(rec, want);
+          this._setVisible(rec, want === "frozen");
+        }
+        rec.state = want;
+        sw.emit("entityState", { entity: rec.h, state: want });
+      }
+      st[want]++;
+      if (want === "dormant") {
+        const o = rec.opts;
+        if (o.dormantLogic) {
+          rec.logicAcc += dt;
+          const iv = o.logicInterval || this.dormantInterval;
+          if (rec.logicAcc >= iv) {
+            const a = rec.logicAcc;
+            rec.logicAcc = 0;
+            st.logicCalls++;
+            try {
+              o.dormantLogic(rec.h, a, g);
+            } catch (e) {
+              g._reportError(e, "dormant-logic");
+            }
+          }
+        }
+      } else {
+        const d = sw.chunkDistance(ch);
+        rec.interval = want === "frozen" ? this.farInterval : d <= sw.simulation.nearRadius ? this.nearInterval : this.midInterval;
+      }
+    }
+    if (removed) for (const r of removed) {
+      this._leave(r);
+      this.recs.delete(r.h);
+    }
+    st.tracked = this.recs.size;
+    st.updateMs = now() - t0;
+  }
+  /** この位置の足元に物理（地面）があるか。プレイヤーの「読み込み中」表示に使う。 */
+  isGroundReady(x, z) {
+    const S = this.sw.chunkSize, c = this.sw.getChunk(Math.floor((x + this.sw.originX) / S), Math.floor((z + this.sw.originZ) / S));
+    return !!(c && c.state === 3 && c.physicsActive);
+  }
+};
+
+// src/world/stats.js
+var StreamingStats = class {
+  constructor(windowSize = 240) {
+    this.windowSize = windowSize;
+    this.win = {
+      genMs: new StatWindow(windowSize),
+      // チャンク生成（地形データ）の時間（1 チャンクあたり）
+      meshMs: new StatWindow(windowSize),
+      // メッシュ・配置物の構築時間
+      loadMs: new StatWindow(windowSize),
+      // 1 チャンクの読み込みに使った CPU 時間の合計（生成+メッシュ+配置）
+      loadLatencyMs: new StatWindow(windowSize),
+      // キューに入ってから使用可能になるまでの実時間
+      unloadMs: new StatWindow(windowSize),
+      // 解放の時間
+      physicsRegMs: new StatWindow(windowSize),
+      // 物理登録の時間
+      lodRebuildMs: new StatWindow(windowSize),
+      // LOD 切り替え（再メッシュ）の時間
+      updateMs: new StatWindow(windowSize),
+      // world.update() 1 回の CPU 時間
+      uploadMs: new StatWindow(windowSize),
+      // GPU への事前アップロード（1 チャンク）
+      workerRoundTripMs: new StatWindow(windowSize),
+      // Worker へ投入してから結果を受け取るまで
+      workerQueueMs: new StatWindow(windowSize),
+      // Worker に割り当てられるまでの待ち
+      frameMs: new StatWindow(windowSize),
+      // フレーム間隔（update の呼び出し間隔）
+      cpuMs: new StatWindow(windowSize)
+      // ゲームの CPU フレーム時間（Game を使っていれば Game の値）
+    };
+    this.counters = { chunksLoaded: 0, chunksUnloaded: 0, loadsCancelled: 0, cacheHits: 0, cacheMisses: 0, cacheEvictions: 0, lodSwitches: 0, entitiesMoved: 0, memoryPressureEvents: 0, physicsRegistered: 0, physicsUnregistered: 0, workerChunks: 0, syncChunks: 0, workerFallbacks: 0, originShifts: 0, lodNeighborClamps: 0, loadFailures: 0, staleUnloadsSkipped: 0, longFrames: 0, hitches: 0 };
+    this._lastUpdate = 0;
+  }
+  push(name, v) {
+    const w = this.win[name];
+    if (w && isFinite(v)) w.push(v);
+  }
+  /** update() の呼び出し間隔をフレーム時間として記録。 */
+  frame(t = now()) {
+    if (this._lastUpdate) {
+      const d = t - this._lastUpdate;
+      if (d > 0 && d < 5e3) {
+        this.win.frameMs.push(d);
+        if (d > 33.4) this.counters.longFrames++;
+        if (d > 100) this.counters.hitches++;
+      }
+    }
+    this._lastUpdate = t;
+  }
+  /** 1 つの窓の要約。 */
+  summary(name) {
+    return this.win[name].summary();
+  }
+  all() {
+    const o = {};
+    for (const k of Object.keys(this.win)) o[k] = this.win[k].summary();
+    return o;
+  }
+  /** FPS = 1000 / frameMs（平均）、P95 のフレーム時間は「遅い 5% の境目」。 */
+  fps() {
+    const m = this.win.frameMs.mean();
+    return m > 0 ? 1e3 / m : 0;
+  }
+  reset() {
+    for (const k of Object.keys(this.win)) this.win[k].clear();
+    for (const k of Object.keys(this.counters)) this.counters[k] = 0;
+    this._lastUpdate = 0;
+  }
+};
+function jsHeapMB() {
+  if (typeof performance !== "undefined" && performance.memory) return performance.memory.usedJSHeapSize / 1048576;
+  if (typeof process !== "undefined" && process.memoryUsage) return process.memoryUsage().heapUsed / 1048576;
+  return null;
+}
+
+// src/world/props.js
+function bake(parts, name) {
+  let vc = 0, ic = 0;
+  for (const p of parts) {
+    vc += p.g.vertexCount;
+    ic += p.g.indexCount;
+  }
+  const P = new Float32Array(vc * 3), N = new Float32Array(vc * 3), C = new Float32Array(vc * 3), I = new Uint16Array(ic);
+  let vo = 0, io = 0;
+  for (const p of parts) {
+    const g = p.g, n = g.vertexCount, s = p.s === void 0 ? 1 : p.s, sy = p.sy === void 0 ? s : p.sy;
+    for (let i = 0; i < n; i++) {
+      const o = (vo + i) * 3;
+      P[o] = g.positions[i * 3] * s + (p.x || 0);
+      P[o + 1] = g.positions[i * 3 + 1] * sy + (p.y || 0);
+      P[o + 2] = g.positions[i * 3 + 2] * s + (p.z || 0);
+      N[o] = g.normals[i * 3];
+      N[o + 1] = g.normals[i * 3 + 1];
+      N[o + 2] = g.normals[i * 3 + 2];
+      const sh = 1 + (i * 7919 % 13 - 6) * 0.012;
+      C[o] = p.c[0] * sh;
+      C[o + 1] = p.c[1] * sh;
+      C[o + 2] = p.c[2] * sh;
+    }
+    for (let k = 0; k < g.indexCount; k++) I[io + k] = g.indices[k] + vo;
+    vo += n;
+    io += g.indexCount;
+  }
+  return new Geometry({ name, positions: P, normals: N, colors: C, indices: I });
+}
+var BARK = [0.36, 0.25, 0.15];
+var LEAF = [0.18, 0.4, 0.14];
+var LEAF2 = [0.22, 0.46, 0.17];
+var ROCKC = [0.5, 0.48, 0.45];
+function makeTreeGeometry(detail = 0) {
+  if (detail === 0) return bake([
+    { g: Geometry.cylinder(0.22, 0.34, 2.2, 7), y: 1.1, c: BARK },
+    { g: Geometry.cylinder(0, 2, 2.6, 9, true), y: 2.9, c: LEAF },
+    { g: Geometry.cylinder(0, 1.6, 2.4, 9, true), y: 4.4, c: LEAF2 },
+    { g: Geometry.cylinder(0, 1.1, 2, 9, true), y: 5.9, c: LEAF }
+  ], "tree-lod0");
+  if (detail === 1) return bake([{ g: Geometry.cylinder(0.25, 0.35, 2, 5), y: 1, c: BARK }, { g: Geometry.cylinder(0, 1.8, 6, 6, false), y: 4.4, c: LEAF }], "tree-lod1");
+  const quad = (rot) => {
+    const c = Math.cos(rot), s = Math.sin(rot), w = 1.6, h = 7;
+    const pos = [-w * c, 0, -w * s, w * c, 0, w * s, w * c, h, w * s, -w * c, h, -w * s], nor = [s, 0, -c, s, 0, -c, s, 0, -c, s, 0, -c];
+    return new Geometry({ positions: pos.concat(pos), normals: nor.concat(nor.map((v, i) => i % 3 === 1 ? 0 : -v)), indices: [0, 1, 2, 0, 2, 3, 4 + 2, 4 + 1, 4 + 0, 4 + 3, 4 + 2, 4 + 0] });
+  };
+  return bake([{ g: quad(0), c: LEAF }, { g: quad(Math.PI / 2), c: LEAF }], "tree-lod2");
+}
+function makeRockGeometry(detail = 0) {
+  const seg = detail === 0 ? [10, 7] : [6, 4];
+  return bake([{ g: Geometry.sphere(1, seg[0], seg[1]), s: 1, sy: 0.65, y: 0.3, c: ROCKC }], "rock-lod" + detail);
+}
+var PropLibrary = class {
+  constructor() {
+    this.tree = [makeTreeGeometry(0), makeTreeGeometry(1), makeTreeGeometry(2)];
+    this.rock = [makeRockGeometry(0), makeRockGeometry(1)];
+    this.treeMaterial = new Material({ color: 16777215, vertexColors: true, specular: 0.04, doubleSided: false, name: "tree" });
+    this.rockMaterial = new Material({ color: 16777215, vertexColors: true, specular: 0.1, name: "rock" });
+    this.treeMaterialFar = new Material({ color: 16777215, vertexColors: true, specular: 0, doubleSided: true, name: "tree-far" });
+  }
+  /** 共有ジオメトリの GPU バッファを解放（ワールド破棄時のみ）。 */
+  dispose() {
+    for (const g of this.tree.concat(this.rock)) g.dispose();
+  }
+};
+
+// src/world/streaming-world.js
+var DEFAULTS3 = {
+  chunkSize: 64,
+  cells: 32,
+  loadRadius: 4,
+  unloadRadius: 6,
+  maxLoadedChunks: 128,
+  physicsRadius: 2,
+  minLoadRadius: 1,
+  lodDistances: null,
+  lodHysteresis: 0.12,
+  lodBias: 1,
+  lodSpeedFactor: 0.5,
+  lodSpeedRef: 40,
+  neighborLodLimit: true,
+  lodMinDwellFrames: 30,
+  maxLodRebuildsPerFrame: 2,
+  propMaxLod: 2,
+  frameBudgetMs: 4,
+  maxConcurrentLoads: 4,
+  maxUnloadsPerFrame: 4,
+  maxPhysicsPerFrame: 2,
+  tileCells: 8,
+  cacheChunks: 64,
+  cacheMB: 48,
+  memoryBudgetMB: 256,
+  props: true,
+  culling: true,
+  occlusion: false,
+  lookAhead: 1,
+  terrain: null,
+  generator: null,
+  autoUpdate: false,
+  castShadow: false,
+  workers: "auto",
+  workerCount: 0,
+  workerTimeoutMs: 15e3,
+  workerFactory: null,
+  geomorph: true,
+  gpuPreupload: true,
+  origin: null,
+  simulation: { nearRadius: 1, midInterval: 0.05, farInterval: 0.25, dormantInterval: 1 }
+};
+var StreamingWorld = class extends Emitter {
+  /**
+   * @param {object} [o]
+   *  chunkSize(64) cells(32: LOD0 の分割数) loadRadius(4) unloadRadius(6) maxLoadedChunks(128) physicsRadius(2)
+   *  lodDistances([80,160,260] m を chunkSize/64 倍) lodHysteresis(0.12) propMaxLod(2: これより粗い LOD では木・岩を描かない)
+   *  frameBudgetMs(4) maxConcurrentLoads(4) maxUnloadsPerFrame(4) maxPhysicsPerFrame(2) cacheChunks(64) memoryBudgetMB(256)
+   *  terrain({seed,...}: TerrainGenerator のオプション) generator(自前の生成器: generateChunk(cx,cz,{chunkSize,cells}) を持つもの)
+   *  props(true) culling(true) occlusion(false: 実験的) autoUpdate(false: true なら Game の Update で自動 update)
+   *  game / ecs / rigid / sceneRoot / camera（Game を渡せば自動で取得。省略するとその機能なし = ヘッドレスでも動く）
+   */
+  constructor(o = {}) {
+    super();
+    const c = this.options = Object.assign({}, DEFAULTS3, o);
+    this.simulation = Object.assign({}, DEFAULTS3.simulation, o.simulation);
+    if (!(c.chunkSize > 0) || !Number.isInteger(c.cells) || c.cells < 2) throw new RangeError("StreamingWorld: chunkSize > 0 \u3068 cells(2 \u4EE5\u4E0A\u306E\u6574\u6570) \u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!(c.loadRadius > 0) || c.unloadRadius < c.loadRadius) throw new RangeError("StreamingWorld: unloadRadius \u306F loadRadius \u4EE5\u4E0A\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!(c.maxLoadedChunks >= 1)) throw new RangeError("StreamingWorld: maxLoadedChunks \u306F 1 \u4EE5\u4E0A\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.game = c.game || null;
+    this.ecs = c.ecs || this.game && this.game.world || null;
+    this.rigid = c.rigid || this.game && this.game.rigid || null;
+    this.sceneRoot = c.sceneRoot || this.game && this.game.sceneGraph || null;
+    this.camera = c.camera || this.game && this.game.camera || null;
+    this.origin = c.origin || this.game && this.game.origin || null;
+    this._unOrigin = this.origin ? this.origin.onShift(() => this._onOriginShift()) : null;
+    this.chunkSize = c.chunkSize;
+    this.cells = c.cells;
+    this.disposed = false;
+    this._forceSync = false;
+    this._workerWarned = false;
+    this.terrain = c.generator || new TerrainGenerator(c.terrain || {});
+    if (!this.terrain.seedInt) this.terrain.seedInt = 0;
+    this.root = new Group("StreamingWorld");
+    this.root.userData.noOriginShift = true;
+    if (this.sceneRoot) this.sceneRoot.add(this.root);
+    this.chunks = /* @__PURE__ */ new Map();
+    this._terrainEdits = [];
+    this.scheduler = new ChunkScheduler({ budgetMs: c.frameBudgetMs, maxConcurrent: c.maxConcurrentLoads });
+    this.pool = null;
+    this.workerMode = "sync";
+    const wo = c.workers, wantW = !c.generator && wo !== false && wo !== 0 && (wo === "auto" ? typeof Worker !== "undefined" : true);
+    if (wantW) {
+      const f = c.workerFactory || defaultWorkerFactory();
+      if (f) {
+        this.pool = new TerrainWorkerPool({ terrain: this.terrain.options, workers: typeof wo === "number" ? wo : c.workerCount, timeoutMs: c.workerTimeoutMs, factory: f });
+        this.workerMode = "worker";
+        this.pool.prewarm();
+        this.scheduler.maxConcurrent = Math.max(this.scheduler.maxConcurrent, this.pool.size * 2);
+      }
+    }
+    this.cache = new ChunkCache({ maxEntries: c.cacheChunks, maxBytes: c.cacheMB * 1048576 });
+    this.budget = new MemoryBudget({ limitBytes: c.memoryBudgetMB * 1048576 });
+    this.stats = new StreamingStats();
+    this.culler = new ChunkCuller();
+    this.lod = new LODManager();
+    this.occlusion = new TerrainOcclusion((x, z) => {
+      const ch = this.chunks.get(chunkKey(Math.floor(x / this.chunkSize), Math.floor(z / this.chunkSize)));
+      return ch && ch.data ? ch.data.heightAtLocal(x - ch.cx * this.chunkSize, z - ch.cz * this.chunkSize) : NaN;
+    }, { enabled: !!c.occlusion });
+    this.physics = this.rigid ? new ChunkPhysics(this.rigid, { tileCells: c.tileCells }) : null;
+    this.entities = new ChunkEntityManager(this);
+    Object.assign(this.entities, { midInterval: this.simulation.midInterval, farInterval: this.simulation.farInterval, dormantInterval: this.simulation.dormantInterval });
+    this.lodSteps = [1, 2, 4, 8].filter((s) => c.cells % s === 0 && c.cells / s >= 2);
+    const k = c.chunkSize / 64;
+    this.lodDistances = (c.lodDistances || [80, 160, 260].map((d) => d * k)).slice(0, this.lodSteps.length - 1);
+    this.center = { x: 0, y: 0, z: 0 };
+    this.velocity = { x: 0, z: 0 };
+    this._lastCenter = null;
+    this._lastCenterT = 0;
+    this._cc = [NaN, NaN];
+    this._planDirty = true;
+    this.effLoadRadius = c.loadRadius;
+    this.failures = /* @__PURE__ */ new Map();
+    this.aheadChunks = 0;
+    this._recover = 0;
+    this.frame = 0;
+    this._lastGameFrame = -1;
+    this._unloadList = [];
+    this._idleWaiters = [];
+    this._lodCursor = 0;
+    this._material = null;
+    this._detail = null;
+    this._props = null;
+    this._unhooks = [];
+    this._lastT = now();
+    this.cameraPos = [0, 0, 0];
+    this.memory = { stage: 0, ratio: 0, usedBytes: 0 };
+    if (this.game) {
+      this._unhooks.push(this.game.onRender(() => {
+        if (c.culling) this._cull();
+      }));
+      if (c.autoUpdate) this._unhooks.push(this.game.onUpdate(() => {
+        if (c.follow) {
+          const f = () => typeof c.follow === "function" ? c.follow() : c.follow;
+          if (this.origin && c.autoOrigin !== false) this.origin.update(f());
+          this.setCenter(f());
+        }
+        this.update();
+      }));
+    }
+  }
+  /* ---------------- 座標・問い合わせ ---------------- */
+  keyOf(cx, cz) {
+    return chunkKey(cx, cz);
+  }
+  /** 原点（Floating Origin）の X / Z オフセット。原点なしなら 0。 描画座標 + オフセット = 絶対座標。 */
+  get originX() {
+    return this.origin ? this.origin.x : 0;
+  }
+  get originZ() {
+    return this.origin ? this.origin.z : 0;
+  }
+  /** 公開メソッドの x, z は「描画座標」（原点なしなら絶対座標と同じ）。内部（chunk, center, terrain）は絶対座標。 */
+  worldToChunk(x, z) {
+    return [Math.floor((x + this.originX) / this.chunkSize), Math.floor((z + this.originZ) / this.chunkSize)];
+  }
+  /** (cx, cz) のチャンク（読み込み中・待機中も含む）。無ければ null。 */
+  getChunk(cx, cz) {
+    return this.chunks.get(chunkKey(cx, cz)) || null;
+  }
+  /** ワールド座標 (x, z) を含むチャンク。 */
+  getChunkAt(x, z) {
+    return this.getChunk(Math.floor((x + this.originX) / this.chunkSize), Math.floor((z + this.originZ) / this.chunkSize));
+  }
+  /** 読み込み済みチャンクの一覧（新しい配列）。 */
+  get loadedChunks() {
+    const a = [];
+    for (const c of this.chunks.values()) if (c.state === CHUNK_STATE.LOADED) a.push(c);
+    return a;
+  }
+  isChunkLoaded(cx, cz) {
+    const c = this.getChunk(cx, cz);
+    return !!c && c.state === CHUNK_STATE.LOADED;
+  }
+  /** 地形の高さ。読み込み済みなら描画・物理と同じ三角形補間、そうでなければ生成関数から直接。 */
+  getHeightAt(x, z) {
+    x += this.originX;
+    z += this.originZ;
+    const c = this.getChunk(Math.floor(x / this.chunkSize), Math.floor(z / this.chunkSize));
+    if (c && c.data) {
+      const h = c.data.heightAtLocal(x - c.cx * this.chunkSize, z - c.cz * this.chunkSize);
+      if (h === h) return h;
+    }
+    return this.terrain.heightAt(x, z);
+  }
+  /** Edit loaded or future terrain. mode: raise/lower/flatten; coordinates are render-space world x/z. */
+  editTerrain({ x, z, radius, mode = "raise", strength = 1, targetHeight = 0 } = {}) {
+    if (!Number.isFinite(x + z) || !(radius > 0) || !Number.isFinite(radius + strength + targetHeight) || !["raise", "lower", "flatten"].includes(mode)) throw new RangeError("editTerrain: invalid brush arguments");
+    const edit = { x: x + this.originX, z: z + this.originZ, radius, mode, strength, targetHeight, id: this._terrainEdits.length + 1 };
+    this._terrainEdits.push(edit);
+    let changed = 0;
+    const touched = [];
+    for (const chunk of this.chunks.values()) if (chunk.state === CHUNK_STATE.LOADED && chunk.data) {
+      const n = this._applyEditToData(chunk.data, edit);
+      if (n) {
+        changed += n;
+        chunk._terrainEditVersion = this._terrainEdits.length;
+        touched.push(chunk);
+      }
+    }
+    for (const chunk of touched) this._refreshEditedChunk(chunk);
+    this.emit("terrainChanged", { edit: { ...edit }, chunks: touched.map((c) => ({ cx: c.cx, cz: c.cz })), vertices: changed });
+    return { vertices: changed, chunks: touched.length, editId: edit.id };
+  }
+  _applyEditToData(data, edit) {
+    const n = data.applyHeightBrush(edit.x, edit.z, edit.radius, edit.mode, edit.strength, edit.targetHeight);
+    if (n && typeof this.terrain._shade === "function") {
+      const col = [0, 0, 0], w = data.cells + 1;
+      for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+        const k = data.index(i, j), x = data.cx * this.chunkSize + i * data.cell, z = data.cz * this.chunkSize + j * data.cell;
+        data.materials[k] = this.terrain._shade(x, z, data.heights[k], data.normals[k * 3 + 1], col);
+        data.colors[k * 3] = col[0];
+        data.colors[k * 3 + 1] = col[1];
+        data.colors[k * 3 + 2] = col[2];
+      }
+    }
+    return n;
+  }
+  _applyPendingTerrainEdits(data) {
+    let v = data._terrainEditVersion || 0;
+    for (; v < this._terrainEdits.length; v++) this._applyEditToData(data, this._terrainEdits[v]);
+    data._terrainEditVersion = v;
+  }
+  _refreshEditedChunk(chunk) {
+    const wasPhysical = chunk.physicsActive;
+    if (wasPhysical && this.physics) this.physics.unregister(chunk);
+    chunk.lodArrays = [];
+    const geo = this._lodGeometry(chunk, chunk.lod);
+    const old = chunk.mesh.geometry;
+    chunk.mesh.geometry = geo;
+    old.dispose();
+    if (wasPhysical && this.physics) this.physics.register(chunk, this.originX, this.originZ);
+    this._updateBytes(chunk);
+    this.emit("terrainChunkUpdated", { chunk });
+  }
+  serializeTerrainEdits() {
+    return { version: 1, edits: this._terrainEdits.map((e) => ({ ...e })) };
+  }
+  restoreTerrainEdits(snapshot) {
+    if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.edits)) throw new TypeError("restoreTerrainEdits: unsupported terrain edit data");
+    this._terrainEdits = [];
+    for (const e of snapshot.edits) {
+      if (!e || !Number.isFinite(e.x + e.z + e.radius + e.strength + e.targetHeight) || !(e.radius > 0) || !["raise", "lower", "flatten"].includes(e.mode)) throw new TypeError("restoreTerrainEdits: invalid edit");
+      this._terrainEdits.push({ x: e.x, z: e.z, radius: e.radius, mode: e.mode, strength: e.strength, targetHeight: e.targetHeight, id: this._terrainEdits.length + 1 });
+    }
+    for (const chunk of this.chunks.values()) if (chunk.state === CHUNK_STATE.LOADED && chunk.data) {
+      const fresh = this.terrain.generateChunk(chunk.cx, chunk.cz, { chunkSize: this.chunkSize, cells: this.cells });
+      for (const e of this._terrainEdits) this._applyEditToData(fresh, e);
+      fresh._terrainEditVersion = this._terrainEdits.length;
+      chunk.data = fresh;
+      this.cache.put(chunk.key, fresh);
+      this._refreshEditedChunk(chunk);
+    }
+    return this;
+  }
+  getNormalAt(x, z, out = [0, 1, 0]) {
+    x += this.originX;
+    z += this.originZ;
+    const c = this.getChunk(Math.floor(x / this.chunkSize), Math.floor(z / this.chunkSize));
+    if (c && c.data && c.data.normalAtLocal(x - c.cx * this.chunkSize, z - c.cz * this.chunkSize, out)) return out;
+    return this.terrain.normalAt(x, z, 1, out);
+  }
+  /** 足元の地面（物理）が登録済みか。 */
+  isGroundReady(x, z) {
+    return this.entities.isGroundReady(x, z);
+  }
+  /** チャンク中心と現在の中心の距離（チャンク単位）。 */
+  chunkDistance(c) {
+    const S = this.chunkSize;
+    return Math.hypot(c.cx + 0.5 - this.center.x / S, c.cz + 0.5 - this.center.z / S);
+  }
+  /** 共有マテリアル（地形）。 */
+  get terrainMaterial() {
+    if (!this._material) {
+      const d = makeDetailTextureData(64, 3);
+      this._detail = new Texture({ data: d.data, width: d.width, height: d.height }, { name: "terrain-detail" });
+      this._material = new Material({ color: 16777215, vertexColors: true, map: this._detail, specular: 0.03, name: "terrain" });
+    }
+    return this._material;
+  }
+  get propLibrary() {
+    return this._props || (this._props = new PropLibrary());
+  }
+  /* ---------------- 中心・カメラ ---------------- */
+  /** 中心位置を設定。配列 [x,y,z] / Float64Array / {x,y,z} / (x, y, z) を受け付ける。velocity は省略すると前回との差から推定する。 */
+  setCenter(p, y, z) {
+    let x;
+    if (typeof p === "number") {
+      x = p;
+    } else if (p && p.length >= 3) {
+      x = p[0];
+      y = p[1];
+      z = p[2];
+    } else if (p && "x" in p) {
+      x = p.x;
+      y = p.y;
+      z = p.z;
+    } else throw new TypeError("setCenter: [x,y,z] \u304B {x,y,z} \u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (!isFinite(x + y + z)) throw new RangeError("setCenter: \u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (this.origin) {
+      x += this.origin.x;
+      z += this.origin.z;
+    }
+    const t = now();
+    if (this._lastCenter && t > this._lastCenterT) {
+      const dt = (t - this._lastCenterT) / 1e3, vx = (x - this._lastCenter[0]) / dt, vz = (z - this._lastCenter[2]) / dt, a = Math.min(1, dt * 4);
+      if (dt < 1 && Math.hypot(x - this._lastCenter[0], z - this._lastCenter[2]) < this.chunkSize * 8) {
+        this.velocity.x += (vx - this.velocity.x) * a;
+        this.velocity.z += (vz - this.velocity.z) * a;
+      } else {
+        this.velocity.x = this.velocity.z = 0;
+      }
+    }
+    this._lastCenter = [x, y, z];
+    this._lastCenterT = t;
+    this.center.x = x;
+    this.center.y = y;
+    this.center.z = z;
+    return this;
+  }
+  setCamera(camera) {
+    this.camera = camera;
+    return this;
+  }
+  /** LOD 距離の基準（カメラがあればカメラ位置、なければ中心）。 */
+  _camPos() {
+    const cam = this.camera;
+    if (cam && cam._world) {
+      this.cameraPos[0] = cam._world[12] + this.originX;
+      this.cameraPos[1] = cam._world[13];
+      this.cameraPos[2] = cam._world[14] + this.originZ;
+    } else {
+      this.cameraPos[0] = this.center.x;
+      this.cameraPos[1] = this.center.y;
+      this.cameraPos[2] = this.center.z;
+    }
+    return this.cameraPos;
+  }
+  /* ---------------- 毎フレーム ---------------- */
+  /**
+   * 1 フレームぶんの処理（同じ Game フレームで 2 回呼んでも 2 回目は何もしない）。
+   * @param {{budgetMs?:number, dt?:number, force?:boolean}} [o] budgetMs を Infinity にすると予算なし（ロード画面・テスト用）。dt は休眠ロジック等に渡す経過秒（省略時は Game の dt）
+   */
+  update(o = {}) {
+    if (this.disposed) return this;
+    const gf = this.game ? this.game.frame : -1;
+    if (gf >= 0 && gf === this._lastGameFrame && o.force !== true && o.budgetMs === void 0) return this;
+    this._lastGameFrame = gf;
+    const t0 = now(), unlimited = o.budgetMs === Infinity, dt = o.dt !== void 0 ? o.dt : this.game ? this.game.dt : Math.min(0.1, (t0 - this._lastT) / 1e3);
+    this._lastT = t0;
+    this.frame++;
+    this.stats.frame(t0);
+    const S = this.chunkSize, ccx = Math.floor(this.center.x / S), ccz = Math.floor(this.center.z / S);
+    if (this._planDirty || ccx !== this._cc[0] || ccz !== this._cc[1] || this.frame % 30 === 0) {
+      this._cc[0] = ccx;
+      this._cc[1] = ccz;
+      this._plan();
+      this._planDirty = false;
+    }
+    if (this.pool) {
+      this.pool.tick(t0);
+      if (this.pool.disabled && !this._workerWarned) this._workerFallback(null);
+    }
+    this.scheduler.run(o.budgetMs === void 0 ? this.options.frameBudgetMs : o.budgetMs);
+    this._unloadStep(unlimited);
+    this._lodStep(unlimited);
+    if (this.physics) this._physicsStep(unlimited);
+    this._memoryStep();
+    this.entities.update(dt);
+    const cp = this._camPos();
+    this.lod.update(cp[0], cp[1], cp[2]);
+    if (this.options.culling && !this.game) this._cull();
+    this._notifyIdle();
+    const ms = now() - t0;
+    this.stats.push("updateMs", ms);
+    if (this.game) this.stats.push("cpuMs", this.game.loop.stats.cpuMs || 0);
+    return this;
+  }
+  /** 読み込み・LOD・物理登録がすべて終わるまで予算なしで進める（ロード画面・テスト・ヘッドレス用。メインスレッドを止める）。 */
+  flush(maxRounds = 64) {
+    this._forceSync = true;
+    if (this.pool) this.pool.cancelAll();
+    this.scheduler.releaseWaits();
+    try {
+      for (let i = 0; i < maxRounds; i++) {
+        this.update({ budgetMs: Infinity, force: true });
+        if (this.isIdle()) break;
+      }
+    } finally {
+      this._forceSync = false;
+    }
+    return this;
+  }
+  isIdle() {
+    if (this._planDirty || !this.scheduler.idle || this._unloadList.length) return false;
+    if (this.physics) {
+      for (const c of this.chunks.values()) if (c.state === CHUNK_STATE.LOADED && !c.physicsActive && this.chunkDistance(c) <= this.options.physicsRadius + 0.5) return false;
+    }
+    return true;
+  }
+  /** 読み込みが落ち着いたら解決する Promise（update() が呼ばれ続けていること）。 */
+  whenIdle() {
+    return this.isIdle() ? Promise.resolve(this) : new Promise((r) => this._idleWaiters.push(r));
+  }
+  _notifyIdle() {
+    if (this._idleWaiters.length && this.isIdle()) {
+      const w = this._idleWaiters;
+      this._idleWaiters = [];
+      for (const r of w) r(this);
+    }
+  }
+  /* ---------------- 計画: どのチャンクを読み込み / 解放するか ---------------- */
+  _priority(c) {
+    const S = this.chunkSize, dx = c.cx + 0.5 - this.center.x / S, dz = c.cz + 0.5 - this.center.z / S, d = Math.hypot(dx, dz);
+    let s = d;
+    if (c.cx === this._cc[0] && c.cz === this._cc[1]) s -= 100;
+    const sp = Math.hypot(this.velocity.x, this.velocity.z);
+    if (sp > 1 && d > 0.01) s -= 0.8 * (dx * this.velocity.x + dz * this.velocity.z) / (d * sp);
+    return s;
+  }
+  _plan() {
+    const S = this.chunkSize, R = this.effLoadRadius, px = this.center.x / S, pz = this.center.z / S, max = this.options.maxLoadedChunks, want = [], t = now();
+    const sp = Math.hypot(this.velocity.x, this.velocity.z), spN = Math.min(1, sp / this.options.lodSpeedRef), ahead = this.memory.stage >= 2 ? 0 : this.options.lookAhead * 2 * spN, fx = sp > 1 ? this.velocity.x / sp : 0, fz = sp > 1 ? this.velocity.z / sp : 0;
+    this.aheadChunks = ahead;
+    const U = this.options.unloadRadius + ahead, Rm = R + ahead;
+    for (let cz = Math.floor(pz - Rm - 1); cz <= Math.ceil(pz + Rm); cz++) for (let cx = Math.floor(px - Rm - 1); cx <= Math.ceil(px + Rm); cx++) {
+      const dx = cx + 0.5 - px, dz = cz + 0.5 - pz, d = Math.hypot(dx, dz);
+      let ok = d <= R;
+      if (!ok && ahead > 0 && d <= Rm) ok = (dx * fx + dz * fz) / d > 0.6 && d <= R + ahead * (dx * fx + dz * fz) / d;
+      if (!ok) continue;
+      const f = this.failures.get(chunkKey(cx, cz));
+      if (f && f.until > t) continue;
+      want.push({ cx, cz, d });
+    }
+    want.sort((a, b) => a.d - b.d);
+    if (want.length > max) want.length = max;
+    const wantKeys = /* @__PURE__ */ new Set();
+    for (const w of want) {
+      const key = chunkKey(w.cx, w.cz);
+      wantKeys.add(key);
+      if (!this.chunks.has(key)) this._enqueue(new Chunk(w.cx, w.cz));
+    }
+    const list = [];
+    for (const c of this.chunks.values()) {
+      const d = this.chunkDistance(c);
+      if (c.state !== CHUNK_STATE.LOADED) {
+        if (!wantKeys.has(c.key)) this._cancel(c);
+        continue;
+      }
+      if (d > U) list.push(c);
+    }
+    let over = this.chunks.size - max;
+    if (over > 0) {
+      const cand = [];
+      for (const c of this.chunks.values()) if (c.state === CHUNK_STATE.LOADED && !wantKeys.has(c.key) && list.indexOf(c) < 0) cand.push(c);
+      cand.sort((a, b) => this.chunkDistance(b) - this.chunkDistance(a));
+      for (const c of cand) {
+        if (over <= 0) break;
+        list.push(c);
+        over--;
+      }
+    }
+    list.sort((a, b) => this.chunkDistance(b) - this.chunkDistance(a));
+    this._unloadList = list;
+    this.scheduler.reprioritize((c) => this._priority(c));
+    if (this.pool) this.pool.reprioritize((t2) => this._priority(t2.tag));
+  }
+  _enqueue(chunk) {
+    chunk.queuedAt = now();
+    this.chunks.set(chunk.key, chunk);
+    this.scheduler.enqueue(chunk, this._priority(chunk), () => this._load(chunk), { onDone: (c, ms) => this._onLoaded(c, ms), onCancel: (c) => this._onCancelled(c), onError: (c, e) => this._onFailed(c, e) });
+    this.emit("chunkQueued", { chunk });
+  }
+  _cancel(chunk) {
+    this.scheduler.cancel(chunk);
+  }
+  _onCancelled(chunk) {
+    this._releaseVisuals(chunk, false);
+    this.chunks.delete(chunk.key);
+    chunk.state = CHUNK_STATE.UNLOADED;
+    this.stats.counters.loadsCancelled++;
+    this.emit("chunkCancelled", { chunk });
+  }
+  _onFailed(chunk, err) {
+    this._releaseVisuals(chunk, false);
+    this.chunks.delete(chunk.key);
+    chunk.state = CHUNK_STATE.UNLOADED;
+    const f = this.failures.get(chunk.key) || { n: 0, until: 0 };
+    f.n++;
+    f.until = now() + Math.min(3e4, 250 * Math.pow(2, f.n - 1));
+    this.failures.set(chunk.key, f);
+    this.stats.counters.loadFailures++;
+    this.emit("chunkFailed", { chunk, error: err, retryInMs: f.until - now() });
+    if (!this.emit("error", err) && typeof console !== "undefined") console.error("StreamingWorld: \u30C1\u30E3\u30F3\u30AF\u8AAD\u307F\u8FBC\u307F\u5931\u6557", chunk.cx, chunk.cz, err);
+  }
+  /* ---------------- 読み込み（ジェネレータ: yield のたびに時間予算を確認できる） ----------------
+   * 段階（1.5）: ① 生成（Worker。無ければメインで同期）→ ② ジオメトリ組み立て → ③ 配置物 → ④ GPU 登録（事前アップロード）→ ⑤ シーンへ確定
+   * ①の Worker 待ちは CPU を使わない（yield { wait }）。②〜⑤は 1 ステップずつ時間予算に収まるよう分割。 */
+  _useWorkers() {
+    return !!this.pool && this.pool.available && !this._forceSync;
+  }
+  *_load(chunk) {
+    chunk.state = CHUNK_STATE.LOADING;
+    let committed = false, last = now(), cpu = 0, task = null;
+    const lap = () => {
+      const t = now();
+      cpu += t - last;
+      last = t;
+    };
+    try {
+      let data = this.cache.get(chunk.key), lods = null;
+      if (data) {
+        chunk.cacheHit = true;
+        this.stats.counters.cacheHits++;
+      } else {
+        this.stats.counters.cacheMisses++;
+        if (this._useWorkers()) {
+          const S = this.chunkSize;
+          task = this.pool.submit({ cx: chunk.cx, cz: chunk.cz, chunkSize: S, cells: this.cells, steps: this.lodSteps, geomorph: this.options.geomorph }, this._priority(chunk), chunk);
+          chunk._task = task;
+          lap();
+          yield { wait: () => this._forceSync || task.state === "done" || task.state === "failed" || task.state === "cancelled" };
+          last = now();
+          if (task.state === "done") {
+            data = task.result.data;
+            lods = task.result.lods;
+            chunk.genMs = task.result.genMs;
+            chunk.viaWorker = true;
+            this.stats.counters.workerChunks++;
+            this.stats.push("genMs", chunk.genMs);
+            this.stats.push("workerRoundTripMs", task.doneAt - task.startedAt);
+            this.stats.push("workerQueueMs", task.startedAt - task.submittedAt);
+          } else {
+            if (task.state === "queued" || task.state === "running") this.pool.cancel(task);
+            if (!this._forceSync) this._workerFallback(task.error);
+          }
+          task = null;
+          chunk._task = null;
+        }
+        if (!data) {
+          const g0 = now();
+          data = this.terrain.generateChunk(chunk.cx, chunk.cz, { chunkSize: this.chunkSize, cells: this.cells });
+          chunk.genMs = now() - g0;
+          this.stats.push("genMs", chunk.genMs);
+          this.stats.counters.syncChunks++;
+        }
+        this._applyPendingTerrainEdits(data);
+        this.cache.put(chunk.key, data);
+      }
+      if (chunk.cacheHit) this._applyPendingTerrainEdits(data);
+      chunk.data = data;
+      chunk.lodArrays = lods || [];
+      chunk.cpuBytes = data.byteSize;
+      lap();
+      yield;
+      last = now();
+      const m0 = now(), lod = Math.max(this._desiredLod(chunk, -1), this._memMinLod(chunk)), geo = this._lodGeometry(chunk, lod);
+      chunk.lod = lod;
+      chunk._geo = geo;
+      lap();
+      yield;
+      last = now();
+      const props = this._buildProps(chunk, lod);
+      chunk._props = props;
+      lap();
+      yield;
+      last = now();
+      if (this.options.gpuPreupload && this._preupload(geo)) {
+        lap();
+        yield;
+        last = now();
+      }
+      const root = new Group("chunk(" + chunk.cx + "," + chunk.cz + ")");
+      root.setPosition(chunk.cx * this.chunkSize - this.originX, 0, chunk.cz * this.chunkSize - this.originZ);
+      const mesh = new Mesh(geo, this.terrainMaterial, { static: true, frustumCulled: true, name: "terrain" });
+      mesh.receiveShadow = true;
+      mesh.castShadow = !!this.options.castShadow;
+      mesh.morphRange = this._morphRange(lod);
+      root.add(mesh);
+      chunk.mesh = mesh;
+      chunk.propMeshes = props;
+      if (props) for (const p of props) root.add(p);
+      chunk.root = root;
+      this.root.add(root);
+      chunk._geo = null;
+      chunk._props = null;
+      chunk.lodFrame = this.frame;
+      this._updateBytes(chunk);
+      chunk.state = CHUNK_STATE.LOADED;
+      committed = true;
+      this.stats.push("meshMs", now() - m0);
+      lap();
+    } finally {
+      if (task && (task.state === "queued" || task.state === "running") && this.pool) this.pool.cancel(task);
+      chunk._task = null;
+      if (!committed) {
+        this._releaseVisuals(chunk, true);
+        chunk.state = CHUNK_STATE.UNLOADED;
+      }
+      chunk.loadMs = cpu;
+    }
+  }
+  _workerFallback(err) {
+    this.stats.counters.workerFallbacks++;
+    if (!this._workerWarned && this.pool && this.pool.disabled) {
+      this._workerWarned = true;
+      this.workerMode = "sync-fallback";
+      this.emit("workerFallback", { reason: this.pool.disabledReason });
+      if (typeof console !== "undefined") console.warn("StreamingWorld: \u5730\u5F62\u751F\u6210\u30EF\u30FC\u30AB\u30FC\u3092\u4F7F\u3048\u306A\u3044\u305F\u3081\u3001\u30E1\u30A4\u30F3\u30B9\u30EC\u30C3\u30C9\u306E\u6642\u9593\u5206\u5272\u751F\u6210\u306B\u5207\u308A\u66FF\u3048\u307E\u3057\u305F: " + this.pool.disabledReason);
+    }
+    void err;
+  }
+  /** LOD レベル level のジオメトリを作る（Worker が作った配列があればそれを使い、無ければ同期で作る）。 */
+  _lodGeometry(chunk, level) {
+    let a = chunk.lodArrays[level];
+    if (!a) a = chunk.lodArrays[level] = buildTerrainArrays(chunk.data, this.lodSteps[level], { morphStep: this.options.geomorph ? this.lodSteps[level + 1] || 0 : 0 });
+    return new Geometry({ name: "terrain(" + chunk.cx + "," + chunk.cz + ")@" + this.lodSteps[level], positions: a.positions, normals: a.normals, colors: a.colors, uvs: a.uvs, indices: a.indices, morph: a.morph });
+  }
+  /** ジオモーフィングの範囲 [始まる距離, 終わる距離]（カメラからの水平距離, m）。最も粗い LOD は null（モーフなし）。 */
+  _morphRange(level) {
+    if (!this.options.geomorph || level >= this.lodDistances.length) return null;
+    const k = 1 / this.lodScale, end = this.lodDistances[level] * (1 - this.options.lodHysteresis) * k, base = level > 0 ? this.lodDistances[level - 1] * k : 0;
+    return [base + 0.6 * (end - base), end];
+  }
+  /** GPU 登録（頂点バッファのアップロード）を描画より前に済ませる。描画器が無い（ヘッドレス）・失効中なら何もしない。 */
+  _preupload(geo) {
+    const eng = this.game && this.game.engine, r = eng && eng.renderer;
+    if (!r || r.lost || r.disposed || !r.uploadGeometry) return false;
+    const t0 = now();
+    try {
+      r.uploadGeometry(geo);
+    } catch (e) {
+      return false;
+    }
+    this.stats.push("uploadMs", now() - t0);
+    return true;
+  }
+  _onLoaded(chunk, wallMs) {
+    this.failures.delete(chunk.key);
+    this.stats.counters.chunksLoaded++;
+    this.stats.push("loadMs", chunk.loadMs);
+    this.stats.push("loadLatencyMs", now() - chunk.queuedAt);
+    this.emit("chunkLoaded", { chunk });
+    void wallMs;
+  }
+  /** 木・岩の InstancedMesh（チャンクローカル座標）。粗い LOD や粗すぎるときは作らない。 */
+  _buildProps(chunk, lod) {
+    if (!this.options.props || lod > this.options.propMaxLod || this.memory.stage >= 2 && this.chunkDistance(chunk) > 2.5) return null;
+    const d = chunk.data, lib = this.propLibrary, out = [], S = this.chunkSize, k = S / 64, M = mat4.create();
+    const mk = (arr2, geos, mat, name, dist) => {
+      const n = arr2.length / 5;
+      if (!n) return;
+      const im = new InstancedMesh(geos[0], mat, { capacity: n, dynamic: false, lods: geos.slice(1).map((g, i) => ({ geometry: g, distance: dist[i] * k })), maxDistance: 330 * k, name });
+      im.setCount(n);
+      for (let i = 0; i < n; i++) {
+        const s = arr2[i * 5 + 3], r = arr2[i * 5 + 4], c = Math.cos(r) * s, sn = Math.sin(r) * s;
+        M.fill(0);
+        M[0] = c;
+        M[2] = -sn;
+        M[5] = s;
+        M[8] = sn;
+        M[10] = c;
+        M[12] = arr2[i * 5];
+        M[13] = arr2[i * 5 + 1];
+        M[14] = arr2[i * 5 + 2];
+        M[15] = 1;
+        im.setMatrixAt(i, M);
+      }
+      im.castShadow = !!this.options.castShadow;
+      out.push(im);
+    };
+    mk(d.trees, lib.tree, lib.treeMaterial, "trees", [70, 160]);
+    mk(d.rocks, lib.rock, lib.rockMaterial, "rocks", [90]);
+    return out.length ? out : null;
+  }
+  _updateBytes(chunk) {
+    let g = chunk.mesh ? chunk.mesh.geometry.byteSize : 0;
+    if (chunk.propMeshes) for (const p of chunk.propMeshes) g += p.byteSize;
+    chunk.gpuBytes = g;
+    let c = chunk.data ? chunk.data.byteSize : 0;
+    if (chunk.lodArrays) {
+      for (const a of chunk.lodArrays) if (a) c += a.positions.byteLength + a.normals.byteLength + a.colors.byteLength + a.uvs.byteLength + a.indices.byteLength + (a.morph ? a.morph.byteLength : 0);
+    }
+    chunk.cpuBytes = c;
+  }
+  /** 読み込み途中・解放時に、チャンクが所有する描画資源（地形ジオメトリ・インスタンスバッファ）を解放する。共有資源（配置物ジオメトリ・マテリアル）は解放しない。 */
+  _releaseVisuals(chunk, partial) {
+    if (chunk.root) {
+      chunk.root.removeFromParent();
+      chunk.root = null;
+    }
+    if (chunk.mesh) {
+      chunk.mesh.geometry.dispose();
+      chunk.mesh.removeFromParent();
+      chunk.mesh = null;
+    } else if (partial && chunk._geo) {
+      chunk._geo.dispose();
+    }
+    chunk._geo = null;
+    chunk.lodArrays = null;
+    const ps = chunk.propMeshes || (partial ? chunk._props : null);
+    if (ps) for (const p of ps) p.dispose();
+    chunk.propMeshes = null;
+    chunk._props = null;
+    chunk.gpuBytes = 0;
+  }
+  /* ---------------- 解放 ---------------- */
+  _unloadStep(unlimited) {
+    const list = this._unloadList;
+    if (!list.length) return;
+    let n = unlimited ? Infinity : this.options.maxUnloadsPerFrame;
+    const U = this.options.unloadRadius + (this.aheadChunks || 0);
+    while (list.length && n-- > 0) {
+      const c = list.shift();
+      if (c.state !== CHUNK_STATE.LOADED || this.chunks.get(c.key) !== c) continue;
+      if (this.chunkDistance(c) <= U && this.chunks.size <= this.options.maxLoadedChunks) {
+        this.stats.counters.staleUnloadsSkipped++;
+        continue;
+      }
+      this.unloadChunk(c);
+    }
+  }
+  /** チャンクを今すぐ解放（物理登録解除 → 描画資源解放 → データはキャッシュへ）。エンティティは休眠状態で保持される。 */
+  unloadChunk(c) {
+    const t0 = now();
+    if (c.state !== CHUNK_STATE.LOADED) return false;
+    if (this.physics) {
+      const pt = this.physics.unregister(c);
+      if (pt) this.stats.counters.physicsUnregistered++;
+    }
+    this._releaseVisuals(c, false);
+    this.chunks.delete(c.key);
+    c.state = CHUNK_STATE.UNLOADED;
+    c.data = null;
+    this.stats.counters.chunksUnloaded++;
+    this.stats.push("unloadMs", now() - t0);
+    this.emit("chunkUnloaded", { chunk: c });
+    return true;
+  }
+  /* ---------------- LOD ---------------- */
+  _distToChunk(c, cp) {
+    const S = this.chunkSize, x0 = c.cx * S, z0 = c.cz * S, dx = Math.max(x0 - cp[0], 0, cp[0] - (x0 + S)), dz = Math.max(z0 - cp[2], 0, cp[2] - (z0 + S));
+    return Math.hypot(dx, dz);
+  }
+  /** LOD 距離の実効スケール（品質 lodBias × 移動速度）。速く動いているほど遠方の細部は目立たないので、LOD を早めに粗くする（なめらかに変化）。 */
+  get lodScale() {
+    return this._lodScale || 1;
+  }
+  _desiredLod(c, current) {
+    const cp = this._camPos();
+    return selectLod(this._distToChunk(c, cp) * this.lodScale, this.lodDistances, current, this.options.lodHysteresis);
+  }
+  /** メモリ逼迫（段階 2 以上）では、遠方の LOD を粗く固定する。 */
+  _memMinLod(c) {
+    return this.memory.stage >= 2 && this.chunkDistance(c) > 2.5 ? Math.min(2, this.lodSteps.length - 1) : 0;
+  }
+  _lodStep(unlimited) {
+    const c0 = this.options, cp = this._camPos(), S = this.chunkSize;
+    const sp = Math.hypot(this.velocity.x, this.velocity.z), goal = c0.lodBias * (1 + c0.lodSpeedFactor * Math.min(1, sp / c0.lodSpeedRef));
+    this._lodScale = (this._lodScale || c0.lodBias) + (goal - (this._lodScale || c0.lodBias)) * 0.05;
+    const scaleChanged = Math.abs(this._lodScale - (this._lodScalePrev || 0)) > 4e-3;
+    if (scaleChanged) this._lodScalePrev = this._lodScale;
+    const loaded = [];
+    for (const c of this.chunks.values()) {
+      if (c.state !== CHUNK_STATE.LOADED) continue;
+      c.lastDist = this._distToChunk(c, cp);
+      loaded.push(c);
+    }
+    for (const c of loaded) {
+      let want = Math.max(this._desiredLod(c, c.lod), this._memMinLod(c));
+      if (want !== c.lod && this.frame - c.lodFrame < c0.lodMinDwellFrames) want = c.lod;
+      c._want = want;
+    }
+    let limited = 0;
+    if (c0.neighborLodLimit) for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      for (const c of loaded) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const n = this.chunks.get(chunkKey(c.cx + dx, c.cz + dz));
+        if (n && n.state === CHUNK_STATE.LOADED && c._want > n._want + 1) {
+          c._want = n._want + 1;
+          changed = true;
+          limited++;
+        }
+      }
+      if (!changed) break;
+    }
+    const cands = [];
+    for (const c of loaded) if (c._want !== c.lod) cands.push(c);
+    if (cands.length) {
+      cands.sort((a, b) => (a._want < a.lod ? 0 : 1) - (b._want < b.lod ? 0 : 1) || a.lastDist - b.lastDist);
+      let n = unlimited ? Infinity : c0.maxLodRebuildsPerFrame + (sp > c0.lodSpeedRef * 0.5 ? 2 : 0);
+      for (const c of cands) {
+        if (n-- <= 0) break;
+        this._rebuildLod(c, c._want);
+      }
+    }
+    if (limited) this.stats.counters.lodNeighborClamps += limited;
+    if (scaleChanged && c0.geomorph) {
+      for (const c of loaded) if (c.mesh) c.mesh.morphRange = this._morphRange(c.lod);
+    }
+  }
+  /** 新しいメッシュを先に作ってから 1 回で差し替える（空白・ちらつきなし）。古いジオメトリは差し替え後に解放。 */
+  _rebuildLod(c, want) {
+    const t0 = now(), geo = this._lodGeometry(c, want), old = c.mesh.geometry;
+    if (this.options.gpuPreupload) this._preupload(geo);
+    c.mesh.geometry = geo;
+    c.mesh.morphRange = this._morphRange(want);
+    old.dispose();
+    const hadProps = !!c.propMeshes, needProps = this.options.props && want <= c0Prop(this) && !(this.memory.stage >= 2 && this.chunkDistance(c) > 2.5);
+    if (hadProps && !needProps) {
+      for (const p of c.propMeshes) p.dispose();
+      c.propMeshes = null;
+    } else if (!hadProps && needProps) {
+      const ps = this._buildProps(c, want);
+      if (ps) {
+        c.propMeshes = ps;
+        for (const p of ps) c.root.add(p);
+      }
+    }
+    const prev = c.lod;
+    c.lod = want;
+    c.lodFrame = this.frame;
+    this._updateBytes(c);
+    this.stats.counters.lodSwitches++;
+    this.stats.push("lodRebuildMs", now() - t0);
+    this.emit("lodChanged", { chunk: c, from: prev, to: want });
+  }
+  /* ---------------- 物理 ---------------- */
+  _physicsStep(unlimited) {
+    const R = this.options.physicsRadius, add2 = [], rem = [];
+    for (const c of this.chunks.values()) {
+      if (c.state !== CHUNK_STATE.LOADED) continue;
+      const d = this.chunkDistance(c);
+      if (!c.physicsActive && d <= R + 0.5) add2.push([d, c]);
+      else if (c.physicsActive && d > R + 1.5) rem.push(c);
+    }
+    for (const c of rem) {
+      this.physics.unregister(c);
+      this.stats.counters.physicsUnregistered++;
+    }
+    if (!add2.length) return;
+    add2.sort((a, b) => a[0] - b[0]);
+    let n = unlimited ? Infinity : this.options.maxPhysicsPerFrame;
+    for (const [, c] of add2) {
+      if (n-- <= 0) break;
+      const ms = this.physics.register(c, this.originX, this.originZ);
+      this.stats.push("physicsRegMs", ms);
+      this.stats.counters.physicsRegistered++;
+      this.emit("chunkPhysics", { chunk: c });
+    }
+  }
+  /* ---------------- メモリ ---------------- */
+  _usedBytes() {
+    let b = 0;
+    for (const c of this.chunks.values()) b += c.cpuBytes + c.gpuBytes;
+    for (const [k, e] of this.cache.map) if (!this.chunks.has(k) || !this.chunks.get(k).data) b += e.bytes;
+    return b;
+  }
+  _memoryStep() {
+    const used = this._usedBytes(), r = this.budget.evaluate(used);
+    this.memory.stage = r.stage;
+    this.memory.ratio = r.ratio;
+    this.memory.usedBytes = used;
+    if (r.changed) {
+      this.stats.counters.memoryPressureEvents++;
+      this.emit("memoryPressure", { stage: r.stage, ratio: r.ratio });
+    }
+    const resident = (k) => this.chunks.has(k);
+    if (r.stage >= 1) this.cache.trimTo(Math.floor(this.cache.size / 2), resident);
+    if (r.stage >= 3) {
+      if (this.effLoadRadius > this.options.minLoadRadius) {
+        this.effLoadRadius = Math.max(this.options.minLoadRadius, this.effLoadRadius - 1);
+        this._planDirty = true;
+      }
+      const far = this.loadedChunks.filter((c) => this.chunkDistance(c) > this.options.minLoadRadius + 0.5).sort((a, b) => this.chunkDistance(b) - this.chunkDistance(a));
+      let u = used, n = 8;
+      for (const c of far) {
+        if (n-- <= 0 || u < this.budget.limitBytes * 0.95) break;
+        u -= c.cpuBytes + c.gpuBytes;
+        this.unloadChunk(c);
+      }
+    } else if (r.stage === 0 && this.effLoadRadius < this.options.loadRadius && ++this._recover >= 60) {
+      this.effLoadRadius++;
+      this._recover = 0;
+      this._planDirty = true;
+    }
+    if (r.stage >= 1) {
+      this.cache.trimTo(0, resident);
+    }
+  }
+  /* ---------------- カリング ---------------- */
+  /** カメラの視錐台でチャンクの表示/非表示を更新する（Game に接続していれば描画の直前に自動で呼ばれる。手動描画ループでは自分で呼ぶ）。 */
+  updateVisibility() {
+    return this._cull();
+  }
+  _cull() {
+    const cam = this.camera;
+    if (!cam || !this.options.culling) return;
+    cam.updateCamera();
+    return this.culler.update(cam, this.chunks.values(), this.chunkSize, this.occlusion, this.originX, this.originZ);
+  }
+  /** 地形オクルージョン（実験的）の切り替え。 */
+  setOcclusion(on) {
+    this.occlusion.enabled = !!on;
+    return this;
+  }
+  /* ---------------- 統計 ---------------- */
+  getStats() {
+    let loaded = 0, loading = 0, queued = 0, phys = 0, vis = 0;
+    const byLod = this.lodSteps.map(() => 0);
+    let trees = 0, rocks = 0, gpuEst = 0, cpuEst = 0, tris = 0;
+    for (const c of this.chunks.values()) {
+      if (c.state === CHUNK_STATE.LOADED) {
+        loaded++;
+        if (c.physicsActive) phys++;
+        if (c.visible) vis++;
+        if (c.lod >= 0) byLod[c.lod]++;
+        gpuEst += c.gpuBytes;
+        cpuEst += c.cpuBytes;
+        if (c.mesh) tris += c.mesh.geometry.triangleCount;
+        if (c.data) {
+          trees += c.data.treeCount;
+          rocks += c.data.rockCount;
+        }
+      } else if (c.state === CHUNK_STATE.LOADING) loading++;
+      else queued++;
+    }
+    const r = this.game && this.game.engine ? this.game.engine.renderer.stats : null, ls = this.game ? this.game.loop.stats : null, fm = this.stats.win.frameMs;
+    return {
+      chunks: { loaded, loading, queued, active: loaded, physics: phys, visible: vis, culled: loaded - vis, occluded: this.culler.stats.occluded, cached: this.cache.size, effLoadRadius: this.effLoadRadius },
+      lod: { counts: byLod, steps: this.lodSteps.slice(), distances: this.lodDistances.slice(), switches: this.stats.counters.lodSwitches, objectGroups: this.lod.stats },
+      render: r ? { drawCalls: r.drawCalls, triangles: r.triangles, instances: r.instances, visibleObjects: r.visibleObjects, culledObjects: r.culledObjects, visibleInstanceChunks: r.visibleChunks, culledInstanceChunks: r.culledChunks, gpuBytes: r.gpuBytes, geometries: r.geometries, textures: r.textures } : null,
+      terrainTriangles: tris,
+      treesInLoaded: trees,
+      rocksInLoaded: rocks,
+      timings: this.stats.all(),
+      fps: this.stats.fps(),
+      frameP95Ms: fm.n ? fm.percentile(0.95) : null,
+      cpuFrameMs: ls ? ls.cpuMs : null,
+      counters: Object.assign({}, this.stats.counters, { cacheEvictions: this.cache.evictions }),
+      scheduler: Object.assign({}, this.scheduler.stats, { queued: this.scheduler.queued, loading: this.scheduler.loading }),
+      workers: this.getWorkerStats(),
+      origin: this.origin ? { x: this.origin.x, y: this.origin.y, z: this.origin.z, shifts: this.origin.shifts } : null,
+      memory: this.getMemoryStats(),
+      entities: Object.assign({}, this.entities.stats),
+      gpuEstimateBytes: gpuEst,
+      cpuEstimateBytes: cpuEst,
+      occlusion: { enabled: this.occlusion.enabled, tests: this.occlusion.tests, hits: this.occlusion.hits }
+    };
+  }
+  getWorkerStats() {
+    const p = this.pool;
+    if (!p) return { mode: this.workerMode, size: 0 };
+    return Object.assign({ mode: this.workerMode, size: p.size, busy: p.busy, queued: p.queued, available: p.available, disabled: p.disabled, reason: p.disabledReason }, p.stats);
+  }
+  /** 原点（Floating Origin）が動いたとき: チャンクの描画位置を「絶対座標 - 新しい原点」に置き直す。物理ボディは RigidBodyWorld.shiftOrigin 側で移動済み。 */
+  _onOriginShift() {
+    const S = this.chunkSize, ox = this.originX, oz = this.originZ;
+    for (const c of this.chunks.values()) if (c.root) c.root.setPosition(c.cx * S - ox, 0, c.cz * S - oz);
+    this.stats.counters.originShifts++;
+    this.emit("originShift", { origin: this.origin });
+  }
+  /** 取得できる範囲のメモリ統計。JS ヒープは Chromium / Node のみ（無ければ null）。GPU 使用量は Engine の描画器の集計（Game に Engine があるときだけ）。 */
+  getMemoryStats() {
+    const used = this._usedBytes(), eng = this.game && this.game.engine;
+    return { stage: this.memory.stage, ratio: this.budget.ratio, peakRatio: this.budget.peakRatio, limitBytes: this.budget.limitBytes, usedBytes: used, cacheBytes: this.cache.bytes, cacheEntries: this.cache.size, jsHeapMB: jsHeapMB(), gpuBytes: eng ? eng.renderer.stats.gpuBytes : null, note: "usedBytes \u306F\u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u304C\u7BA1\u7406\u3059\u308B\u8CC7\u6E90\u306E\u898B\u7A4D\u308A\uFF08CPU \u30C7\u30FC\u30BF + \u898B\u7A4D\u308A GPU \u30D0\u30A4\u30C8\uFF09\u3002\u30D6\u30E9\u30A6\u30B6\u5168\u4F53\u306E\u30E1\u30E2\u30EA\u3067\u306F\u306A\u3044\u3002" };
+  }
+  /* ---------------- 破棄 ---------------- */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const c of Array.from(this.chunks.values())) {
+      if (c.state === CHUNK_STATE.LOADED) {
+        if (this.physics) this.physics.unregister(c);
+        this._releaseVisuals(c, false);
+      } else this.scheduler.cancel(c);
+      c.state = CHUNK_STATE.UNLOADED;
+    }
+    if (this.pool) {
+      this.pool.dispose();
+      this.pool = null;
+    }
+    if (this._unOrigin) {
+      this._unOrigin();
+      this._unOrigin = null;
+    }
+    this.chunks.clear();
+    this.cache.clear();
+    this.lod.clear();
+    for (const t of this._unhooks) t();
+    this._unhooks = [];
+    this.root.removeFromParent();
+    for (const id of Array.from(this.entities.recs.keys())) this.entities.untrack(id);
+    if (this._props) this._props.dispose();
+    if (this._detail) this._detail.dispose();
+    this._props = this._detail = this._material = null;
+    this.emit("dispose", {});
+    this.clearListeners();
+  }
+};
+var c0Prop = (sw) => sw.options.propMaxLod;
+
+// src/world/origin.js
+var FloatingOrigin = class extends Emitter {
+  /** @param {{threshold?:number, snap?:number, axes?:'xz'|'xyz', x?:number, y?:number, z?:number}} [o] */
+  constructor(o = {}) {
+    super();
+    this.threshold = o.threshold === void 0 ? 1024 : o.threshold;
+    this.snap = o.snap === void 0 ? 512 : o.snap;
+    this.axes = o.axes === "xyz" ? "xyz" : "xz";
+    if (!(this.threshold > 0) || !(this.snap > 0)) throw new RangeError("FloatingOrigin: threshold \u3068 snap \u306F\u6B63\u306E\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (this.snap > this.threshold) throw new RangeError("FloatingOrigin: snap \u306F threshold \u4EE5\u4E0B\u304C\u5FC5\u8981\u3067\u3059\uFF08\u518D\u914D\u7F6E\u76F4\u5F8C\u306B\u518D\u3073\u95BE\u5024\u3092\u8D85\u3048\u306A\u3044\u305F\u3081\uFF09\u3002");
+    this.x = o.x || 0;
+    this.y = o.y || 0;
+    this.z = o.z || 0;
+    this.shifts = 0;
+    this.lastShift = [0, 0, 0];
+    this._hooks = [];
+    this._unhooks = [];
+    this._shifting = false;
+    this.totalShift = 0;
+  }
+  /** 絶対座標 → 描画座標。 */
+  toRender(wx, wy, wz, out = [0, 0, 0]) {
+    out[0] = wx - this.x;
+    out[1] = wy - this.y;
+    out[2] = wz - this.z;
+    return out;
+  }
+  /** 描画座標 → 絶対座標。 */
+  toWorld(rx, ry, rz, out = [0, 0, 0]) {
+    out[0] = rx + this.x;
+    out[1] = ry + this.y;
+    out[2] = rz + this.z;
+    return out;
+  }
+  /** 原点が動いたときに呼ばれる関数を登録する（fn(dx,dy,dz,origin)）。解除関数を返す。 */
+  onShift(fn) {
+    this._hooks.push(fn);
+    return () => {
+      const i = this._hooks.indexOf(fn);
+      if (i >= 0) this._hooks.splice(i, 1);
+    };
+  }
+  /** 描画座標 (x,y,z)（プレイヤーなど）が原点から遠ければ再配置する。再配置したら true。ステップ中（物理 step の途中）では呼ばないこと。 */
+  update(x, y = 0, z = 0) {
+    if (Array.isArray(x) || ArrayBuffer.isView(x)) {
+      z = x[2];
+      y = x[1];
+      x = x[0];
+    }
+    if (!isFinite(x + y + z)) throw new RangeError("FloatingOrigin.update: \u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    const xyz = this.axes === "xyz", far = Math.hypot(x, z, xyz ? y : 0) > this.threshold;
+    if (!far) return false;
+    const s = this.snap, dx = Math.round(x / s) * s, dy = xyz ? Math.round(y / s) * s : 0, dz = Math.round(z / s) * s;
+    return this.shift(dx, dy, dz);
+  }
+  /** 原点を (dx,dy,dz) だけ動かす（描画座標は -d）。dx 等は snap の倍数にすることを推奨。 */
+  shift(dx, dy = 0, dz = 0) {
+    if (this._shifting) throw new MassiveEngineError("FloatingOrigin.shift: \u518D\u914D\u7F6E\u4E2D\u306B\u518D\u5165\u3067\u304D\u307E\u305B\u3093\u3002", "E_ORIGIN");
+    if (!(isFinite(dx) && isFinite(dy) && isFinite(dz))) throw new RangeError("FloatingOrigin.shift: \u6709\u9650\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    if (dx === 0 && dy === 0 && dz === 0) return false;
+    this._shifting = true;
+    try {
+      this.x += dx;
+      this.y += dy;
+      this.z += dz;
+      this.shifts++;
+      this.lastShift[0] = dx;
+      this.lastShift[1] = dy;
+      this.lastShift[2] = dz;
+      this.totalShift += Math.hypot(dx, dy, dz);
+      for (const h of this._hooks.slice()) h(dx, dy, dz, this);
+    } finally {
+      this._shifting = false;
+    }
+    this.emit("shift", { dx, dy, dz, origin: this });
+    return true;
+  }
+  /** セーブ用: 絶対座標の原点は保存しなくてよい（位置は toWorld で絶対座標にして保存する）が、デバッグ・再現用に取り出せる。 */
+  serialize() {
+    return { x: this.x, y: this.y, z: this.z };
+  }
+  restore(s) {
+    if (!s || !isFinite(s.x + s.y + s.z)) throw new TypeError("FloatingOrigin.restore: {x,y,z} \u304C\u5FC5\u8981\u3067\u3059\u3002");
+    const dx = s.x - this.x, dy = s.y - this.y, dz = s.z - this.z;
+    if (dx || dy || dz) this.shift(dx, dy, dz);
+    return this;
+  }
+  /**
+   * Game に接続する。原点が動くたびに次を自動で同期する:
+   *  - 剛体ワールド（RigidBodyWorld.shiftOrigin）  - ECS の Transform（x,y,z）  - シーン直下の子ノード（userData.noOriginShift が true のものを除く）
+   *  - カメラ位置・OrbitControls の target（Engine があるとき）
+   * @param {import('../game/game.js').Game} game
+   * @param {{nodes?:boolean, camera?:boolean, ecs?:boolean, physics?:boolean}} [o] 同期する対象（既定すべて true）
+   */
+  attachGame(game, o = {}) {
+    if (this.game) throw new MassiveEngineError("FloatingOrigin: \u3059\u3067\u306B Game \u306B\u63A5\u7D9A\u6E08\u307F\u3067\u3059\u3002", "E_ORIGIN");
+    this.game = game;
+    game.origin = this;
+    const un = [];
+    if (o.physics !== false) un.push(this.onShift((dx, dy, dz) => {
+      if (game.rigid) game.rigid.shiftOrigin(dx, dy, dz);
+    }));
+    if (o.ecs !== false) {
+      const C = game.C, q = game.world.query([C.Transform]);
+      un.push(this.onShift((dx, dy, dz) => {
+        const T = C.Transform, X = T.x, Y = T.y, Z = T.z;
+        for (let k = 0; k < q.count; k++) {
+          const i = q.dense[k];
+          X[i] -= dx;
+          Y[i] -= dy;
+          Z[i] -= dz;
+        }
+      }));
+    }
+    if (o.nodes !== false) un.push(this.onShift((dx, dy, dz) => {
+      for (const n of game.sceneGraph.children) {
+        if (n.userData && n.userData.noOriginShift) continue;
+        n.position[0] -= dx;
+        n.position[1] -= dy;
+        n.position[2] -= dz;
+        n.markDirty();
+      }
+    }));
+    if (o.camera !== false) un.push(this.onShift((dx, dy, dz) => {
+      const eng = game.engine;
+      if (!eng) return;
+      const cam = eng.camera;
+      if (cam && cam.parent !== game.sceneGraph) {
+        cam.position[0] -= dx;
+        cam.position[1] -= dy;
+        cam.position[2] -= dz;
+        cam.markDirty();
+      }
+      if (eng.controls && eng.controls.target) {
+        eng.controls.target[0] -= dx;
+        eng.controls.target[1] -= dy;
+        eng.controls.target[2] -= dz;
+      }
+    }));
+    this._unhooks.push(...un);
+    return this;
+  }
+  /** 追加のノード（シーン直下以外・Game 外のオブジェクト）を同期対象にする。解除関数を返す。 */
+  registerNode(node) {
+    return this.onShift((dx, dy, dz) => {
+      node.position[0] -= dx;
+      node.position[1] -= dy;
+      node.position[2] -= dz;
+      node.markDirty();
+    });
+  }
+  dispose() {
+    for (const u of this._unhooks) u();
+    this._unhooks = [];
+    this._hooks = [];
+    if (this.game && this.game.origin === this) this.game.origin = null;
+    this.game = null;
+    this.clearListeners();
+  }
+};
+
+// src/game/game.js
+var Game = class extends Emitter {
+  /**
+   * @param {object} [o]
+   *  canvas / engine(既存 Engine)                 どちらも無ければ headless
+   *  fixedTimeStep(1/60) maxSubSteps(8) maxFrameDt(0.1) timeScale(1) targetFps(0) stepBudgetMs(0) pauseWhenHidden(true)
+   *  physics(true|false|{RigidBodyWorld のオプション})   既定 true（重力 [0,-9.81,0]・補間あり）
+   *  collision(false|{CollisionWorld のオプション})
+   *  layers(['default','player',…])  world({capacity,maxComponents})  state(初期ゲーム状態)
+   *  input(false|{element,keyTarget,deadzone,lookSensitivity,...})  engineOptions({Engine のオプション})
+   *  autoStart(false)  scheduler / document（テスト用の差し替え）  onError(fn)
+   */
+  constructor(o = {}) {
+    super();
+    this.options = Object.assign({}, o);
+    this.disposed = false;
+    this._errorHandler = (e, s) => this._reportError(e, s);
+    if (o.onError) this.on("error", o.onError);
+    const fixed = o.fixedTimeStep === void 0 ? 1 / 60 : o.fixedTimeStep;
+    if (!(fixed > 0)) throw new RangeError("Game: fixedTimeStep \u306F\u6B63\u306E\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this._hooks = { fixed: [], update: [], late: [], render: [], paused: [] };
+    this._profiler = null;
+    this.world = new World(Object.assign({ onError: (e, s) => this._reportError(e, s) }, o.world));
+    if (o.layers) this.world.defineLayers(o.layers);
+    this.C = defineBuiltins(this.world);
+    this._streaming = [];
+    this.origin = null;
+    Object.defineProperty(this.world, "createStreamingWorld", { value: (opts) => this.createStreamingWorld(opts), enumerable: false, configurable: true });
+    this.engine = null;
+    this._ownsEngine = false;
+    if (o.engine) {
+      this.engine = o.engine;
+      this.engine.stop();
+    } else if (o.canvas) {
+      this.engine = new Engine(Object.assign({ canvas: o.canvas, autoStart: false, controls: false, keyboard: false, pauseWhenHidden: false }, o.engineOptions));
+      this._ownsEngine = true;
+    }
+    this.sceneGraph = this.engine ? this.engine.scene : new Scene();
+    this.canvas = this.engine ? this.engine.canvas : null;
+    this.camera = this.engine ? this.engine.camera : null;
+    this.resources = this.engine ? this.engine.resources : new ResourceManager();
+    this.rigid = null;
+    this.collision = null;
+    this._fixedDt = fixed;
+    this.objects = new GameObjects(this);
+    installSystems(this);
+    if (o.origin) {
+      this.origin = new FloatingOrigin(o.origin === true ? {} : o.origin);
+      this.origin.attachGame(this);
+    }
+    if (o.physics !== false) this.enablePhysics(o.physics === true || o.physics === void 0 ? {} : o.physics);
+    if (o.collision) this.enableCollision(o.collision === true ? {} : o.collision);
+    this.input = o.input === false ? null : new GameInput(Object.assign({ element: this.canvas, keyTarget: o.keyTarget, document: o.document }, o.input));
+    this.state = new GameState(o.state);
+    this.scenes = new SceneManager(this);
+    this.loop = new GameLoop({
+      fixedTimeStep: fixed,
+      maxSubSteps: o.maxSubSteps,
+      maxFrameDt: o.maxFrameDt,
+      timeScale: o.timeScale,
+      targetFps: o.targetFps,
+      stepBudgetMs: o.stepBudgetMs,
+      pauseWhenHidden: o.pauseWhenHidden,
+      scheduler: o.scheduler,
+      document: o.document,
+      onFrameStart: (raw) => this._frameStart(raw),
+      onFixedUpdate: (dt, idx) => this._fixedUpdate(dt, idx),
+      onUpdate: (dt) => this._update(dt),
+      onLateUpdate: (dt) => this._lateUpdate(dt),
+      onRender: (alpha, raw) => this._render(alpha, raw),
+      onFrameEnd: (raw) => this._frameEnd(raw),
+      onPausedFrame: (raw) => this._pausedFrame(raw),
+      onError: (e) => this._reportError(e, "loop")
+    });
+    if (o.autoStart) this.start();
+  }
+  /* ---------------- 状態 ---------------- */
+  get isRunning() {
+    return this.loop.running;
+  }
+  get isPaused() {
+    return this.loop.paused;
+  }
+  get time() {
+    return this.loop.time;
+  }
+  get dt() {
+    return this.loop.dt;
+  }
+  get fixedTimeStep() {
+    return this._fixedDt;
+  }
+  get frame() {
+    return this.loop.frame;
+  }
+  get timeScale() {
+    return this.loop.timeScale;
+  }
+  get physics() {
+    return this.rigid;
+  }
+  get Scene() {
+    return GameScene;
+  }
+  /* ---------------- 開始・停止・一時停止 ---------------- */
+  /** ループを開始する（rAF）。既に動いていれば何もしない。 */
+  start() {
+    this._assertAlive();
+    if (this.loop.running) return this;
+    this.loop.start();
+    this.emit("start", {});
+    return this;
+  }
+  /** ループを完全に止める（描画もしない）。start() で再開できる。 */
+  stop() {
+    if (this.disposed) return this;
+    const was = this.loop.running;
+    this.loop.stop();
+    if (was) this.emit("stop", {});
+    return this;
+  }
+  /** ゲーム内時間（Update・物理）を止める。描画は続くのでポーズ画面を出せる。入力は受け付け続ける。 */
+  pause() {
+    this._assertAlive();
+    if (!this.loop.paused) {
+      this.loop.pause();
+      this.emit("pause", {});
+    }
+    return this;
+  }
+  resume() {
+    this._assertAlive();
+    if (this.loop.paused) {
+      this.loop.resume();
+      this.emit("resume", {});
+    }
+    return this;
+  }
+  togglePause() {
+    return this.loop.paused ? this.resume() : this.pause();
+  }
+  setTimeScale(v) {
+    this.loop.setTimeScale(v);
+    return this;
+  }
+  setTargetFps(v) {
+    this.loop.setTargetFps(v);
+    return this;
+  }
+  /** 一時停止中に 1 ステップだけ進める（デバッグ）。 */
+  stepFrame() {
+    this._assertAlive();
+    this.loop.stepFrame();
+    return this;
+  }
+  _assertAlive() {
+    if (this.disposed) throw new MassiveEngineError("Game \u306F\u7834\u68C4\u6E08\u307F\u3067\u3059\u3002", "E_DISPOSED");
+  }
+  /* ---------------- 物理・衝突 ---------------- */
+  /** 剛体物理（RigidBodyWorld）を有効化。固定刻みは Game のものに揃う。 */
+  enablePhysics(options = {}) {
+    this._assertAlive();
+    if (this.rigid) throw new MassiveEngineError("\u7269\u7406\u306F\u65E2\u306B\u6709\u52B9\u3067\u3059\u3002", "E_PHYSICS_EXISTS");
+    const o = Object.assign({ interpolate: true, onWarning: (m) => this.emit("warning", { message: m }) }, options);
+    o.fixedTimeStep = this._fixedDt;
+    delete o.maxFrameDt;
+    o.onContactBegin = (a, b, s) => {
+      this.objects._onContact(1, a, b, s);
+      if (options.onContactBegin) options.onContactBegin(a, b, s);
+    };
+    o.onContactEnd = (a, b, s) => {
+      this.objects._onContact(2, a, b, s);
+      if (options.onContactEnd) options.onContactEnd(a, b, s);
+    };
+    this.rigid = new RigidBodyWorld(o);
+    return this.rigid;
+  }
+  disablePhysics() {
+    if (this.rigid) {
+      this.rigid.dispose();
+      this.rigid = null;
+    }
+    return this;
+  }
+  _needPhysics() {
+    if (!this.rigid) throw new MassiveEngineError("\u7269\u7406\u304C\u6709\u52B9\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08new Game({ physics: true }) \u304B enablePhysics()\uFF09\u3002", "E_NO_PHYSICS");
+    return this.rigid;
+  }
+  enableCollision(options = {}) {
+    this._assertAlive();
+    if (this.collision) throw new MassiveEngineError("\u885D\u7A81\u30EF\u30FC\u30EB\u30C9\u306F\u65E2\u306B\u6709\u52B9\u3067\u3059\u3002", "E_COLLISION_EXISTS");
+    this.collision = new CollisionWorld(Object.assign({ onWarning: (m) => this.emit("warning", { message: m }) }, options));
+    return this.collision;
+  }
+  disableCollision() {
+    if (this.collision) {
+      this.collision.dispose();
+      this.collision = null;
+    }
+    return this;
+  }
+  /**
+   * 1.4: オープンワールドのストリーミングワールドを作る（チャンクの読み込み/解放・LOD・カリング・地形物理・Entity 管理）。
+   * Game の ECS・剛体物理・シーングラフ・カメラに自動で接続する。Game#dispose で一緒に破棄される。
+   */
+  createStreamingWorld(options = {}) {
+    this._assertAlive();
+    const sw = new StreamingWorld(Object.assign({ game: this }, options));
+    this._streaming.push(sw);
+    sw.on("dispose", () => {
+      const k = this._streaming.indexOf(sw);
+      if (k >= 0) this._streaming.splice(k, 1);
+    });
+    return sw;
+  }
+  /** プロファイラ（フェーズ別の時間・エンティティ数などを移動窓で集計）。 */
+  enableProfiler(options = {}) {
+    if (!this._profiler) this._profiler = new Profiler(options);
+    this._profiler.enabled = true;
+    return this._profiler;
+  }
+  get profiler() {
+    return this._profiler;
+  }
+  /* ---------------- フック ---------------- */
+  _hook(kind, fn) {
+    if (typeof fn !== "function") throw new TypeError("\u30B3\u30FC\u30EB\u30D0\u30C3\u30AF\u306F\u95A2\u6570\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this._hooks[kind] = this._hooks[kind].concat(fn);
+    return () => {
+      this._hooks[kind] = this._hooks[kind].filter((f) => f !== fn);
+    };
+  }
+  /** 毎フレーム fn(dt)。dt = 実時間 × timeScale。解除関数を返す。 */
+  onUpdate(fn) {
+    return this._hook("update", fn);
+  }
+  /** 固定刻みごと fn(fixedDt)。物理の直前に呼ばれる（力・速度の設定はここで）。 */
+  onFixedUpdate(fn) {
+    return this._hook("fixed", fn);
+  }
+  onLateUpdate(fn) {
+    return this._hook("late", fn);
+  }
+  /** 描画の直前 fn(alpha, rawDt)。alpha は固定ステップ間の補間率。 */
+  onRender(fn) {
+    return this._hook("render", fn);
+  }
+  /** 一時停止中も毎フレーム fn(rawDt)（ポーズメニューの操作など）。 */
+  onPausedUpdate(fn) {
+    return this._hook("paused", fn);
+  }
+  _emitEvent(type, payload) {
+    if (this.hasListeners(type)) this.emit(type, payload);
+  }
+  _reportError(e, source) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    if (source && !err.source) err.source = source;
+    if (!this.emit("error", err) && typeof console !== "undefined") console.error("Game error" + (source ? " [" + source + "]" : "") + ":", err);
+  }
+  _run(list, a, b) {
+    for (let k = 0; k < list.length; k++) {
+      try {
+        list[k](a, b);
+      } catch (e) {
+        this._reportError(e, "hook");
+      }
+    }
+  }
+  /* ---------------- フレーム処理（GameLoop から呼ばれる） ---------------- */
+  _frameStart(raw) {
+    if (this.input) this.input.poll();
+    if (this.rigid && !this.loop.paused) {
+      const n = this.loop.plannedSteps(raw);
+      if (n > 0) this.rigid.prepareKinematicNodes(n);
+    }
+  }
+  _fixedUpdate(fdt, idx) {
+    const p = this._profiler, w = this.world;
+    this._run(this._hooks.fixed, fdt);
+    this.scenes._fixed(fdt);
+    w.runPhase("fixed", fdt);
+    if (this.rigid) {
+      if (p) p.begin("physics");
+      this.rigid.step(fdt);
+      if (p) p.end("physics");
+    }
+    if (this.collision) this.collision.step();
+    this.objects.dispatchContacts();
+    w.flush();
+    this.objects.pullPhysics();
+    if (this.input) this.input.afterFixedStep();
+  }
+  _update(dt) {
+    const p = this._profiler;
+    if (p) p.begin("update");
+    this._run(this._hooks.update, dt);
+    this.scenes._update(dt);
+    this.world.runPhase("update", dt);
+    if (this.engine) {
+      try {
+        this.engine.stepFrame(dt);
+      } catch (e) {
+        this._reportError(e, "engine-update");
+      }
+    }
+    if (p) p.end("update");
+  }
+  _lateUpdate(dt) {
+    const p = this._profiler;
+    if (p) p.begin("late");
+    this._run(this._hooks.late, dt);
+    this.scenes._late(dt);
+    this.world.runPhase("late", dt);
+    if (p) p.end("late");
+  }
+  _render(alpha, raw) {
+    const p = this._profiler;
+    if (p) p.begin("render");
+    if (this.rigid) {
+      this.rigid.alpha = alpha;
+      this.rigid.syncTransforms();
+    }
+    this._run(this._hooks.render, alpha, raw);
+    if (this.engine && !this.engine.disposed) {
+      try {
+        this.engine.renderOnce();
+      } catch (e) {
+        this._reportError(e, "render");
+      }
+    }
+    if (p) p.end("render");
+  }
+  _pausedFrame(raw) {
+    this._run(this._hooks.paused, raw);
+  }
+  _frameEnd() {
+    if (this.input) this.input.endFrame();
+    const p = this._profiler;
+    if (p) {
+      const s = this.loop.stats;
+      p.record("frame", s.frameMs, { unit: "ms", kind: "time" });
+      p.record("cpu", s.cpuMs, { unit: "ms", kind: "time" });
+      p.gauge("entities", this.world.entityCount);
+      p.gauge("fixedSteps", s.fixedSteps);
+      if (this.rigid) {
+        const r = this.rigid.stats;
+        p.gauge("rigidBodies", r.bodies);
+        p.gauge("rigidActive", r.activeBodies);
+        p.gauge("rigidContacts", r.contactPoints);
+      }
+      p.endFrame();
+    }
+  }
+  /** ループを使わず 1 フレームぶん進める（テスト・ヘッドレス用）。ts はミリ秒の時刻。start() 済みであること。 */
+  tick(ts) {
+    this.loop.tick(ts);
+    return this;
+  }
+  /* ---------------- 統計・メモリ・リソース ---------------- */
+  getStats() {
+    const s = this.loop.getStats();
+    s.entities = this.world.entityCount;
+    s.scene = this.scenes.current;
+    s.input = this.input ? { map: this.input.currentMap } : null;
+    if (this.rigid) {
+      const r = this.rigid.getStats();
+      s.physics = { bodies: r.bodies, active: r.activeBodies, sleeping: r.sleepingBodies, contacts: r.contactPoints, stepMs: r.stepMs, broadphase: r.broadphase };
+    }
+    if (this.engine) {
+      const r = this.engine.renderer.stats;
+      s.render = { drawCalls: r.drawCalls, triangles: r.triangles, instances: r.instances, geometries: r.geometries, textures: r.textures, gpuBytes: r.gpuBytes };
+    }
+    s.objects = Object.assign({}, this.objects.stats);
+    if (this._streaming.length) s.streaming = this._streaming.map((w) => {
+      const c = w.getStats();
+      return { chunks: c.chunks, memory: c.memory.usedBytes };
+    });
+    return s;
+  }
+  /** 確保しているメモリの目安。JS ヒープは performance.memory がある環境（Chromium）でだけ値が入り、それ以外は null。 */
+  getMemoryStats() {
+    const heap = typeof performance !== "undefined" && performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null;
+    const w = this.world.getStats(), rb = this.rigid ? this.rigid.capacity : 0;
+    return { jsHeapMB: heap, ecsBytes: w.memoryBytes, ecsCapacity: w.capacity, entities: w.entities, pooledFree: w.pooledFree, rigidCapacity: rb, gpuBytes: this.engine ? this.engine.renderer.stats.gpuBytes : null };
+  }
+  /** シーン解放の確認に使う、残存リソースの一覧。 */
+  getResourceStats() {
+    const r = { entities: this.world.entityCount, rigidBodies: this.rigid ? this.rigid.bodyCount : 0, colliders: this.collision ? this.collision.alloc.liveCount : 0, sceneGraphNodes: 0, sceneGraphChildren: this.sceneGraph.children.length, systems: this.world.systems.fixed.length + this.world.systems.update.length + this.world.systems.late.length };
+    this.sceneGraph.traverse(() => {
+      r.sceneGraphNodes++;
+    });
+    const a = this.resources.stats();
+    r.assets = a.count;
+    r.assetGeometries = a.geometries;
+    r.assetTextures = a.textures;
+    if (this.engine) {
+      const s = this.engine.renderer.stats;
+      r.gpuGeometries = s.geometries;
+      r.gpuTextures = s.textures;
+      r.gpuBytes = s.gpuBytes;
+    }
+    return r;
+  }
+  /* ---------------- 破棄 ---------------- */
+  dispose() {
+    if (this.disposed) return;
+    this.loop.stop();
+    this.disposed = true;
+    this.emit("dispose", {});
+    try {
+      this.scenes.dispose();
+    } catch (e) {
+      this._reportError(e, "dispose");
+    }
+    for (const sw of this._streaming.slice()) sw.dispose();
+    this._streaming = [];
+    this.objects.dispose();
+    this.world.clear();
+    this.loop.dispose();
+    if (this.input) this.input.dispose();
+    if (this.origin) {
+      this.origin.dispose();
+      this.origin = null;
+    }
+    if (this.rigid) {
+      this.rigid.dispose();
+      this.rigid = null;
+    }
+    if (this.collision) {
+      this.collision.dispose();
+      this.collision = null;
+    }
+    if (this.engine && this._ownsEngine) this.engine.dispose();
+    else if (this.resources && !this.engine) this.resources.dispose();
+    this._hooks = { fixed: [], update: [], late: [], render: [], paused: [] };
+    this.clearListeners();
+  }
+};
+
+// src/world/index.js
+var world_exports = {};
+__export(world_exports, {
+  ArrayPool: () => ArrayPool,
+  CHUNK_STATE: () => CHUNK_STATE,
+  Chunk: () => Chunk,
+  ChunkCache: () => ChunkCache,
+  ChunkCuller: () => ChunkCuller,
+  ChunkEntityManager: () => ChunkEntityManager,
+  ChunkPhysics: () => ChunkPhysics,
+  ChunkScheduler: () => ChunkScheduler,
+  FloatingOrigin: () => FloatingOrigin,
+  HeightfieldData: () => HeightfieldData,
+  LODGroup: () => LODGroup,
+  LODManager: () => LODManager,
+  MATERIALS: () => MATERIALS,
+  MATERIAL_INFO: () => MATERIAL_INFO,
+  MainThreadMonitor: () => MainThreadMonitor,
+  MemoryBudget: () => MemoryBudget,
+  Noise2D: () => Noise2D,
+  ObjectPool: () => ObjectPool,
+  PropLibrary: () => PropLibrary,
+  StreamingStats: () => StreamingStats,
+  StreamingWorld: () => StreamingWorld,
+  TerrainChunkData: () => TerrainChunkData,
+  TerrainGenerator: () => TerrainGenerator,
+  TerrainOcclusion: () => TerrainOcclusion,
+  TerrainWorkerPool: () => TerrainWorkerPool,
+  buildCollisionTiles: () => buildCollisionTiles,
+  buildTerrainArrays: () => buildTerrainArrays,
+  buildTerrainGeometry: () => buildTerrainGeometry,
+  captureBodyDef: () => captureBodyDef,
+  chunkKey: () => chunkKey,
+  defaultWorkerFactory: () => defaultWorkerFactory,
+  hashInts: () => hashInts,
+  jsHeapMB: () => jsHeapMB,
+  makeDetailTextureData: () => makeDetailTextureData,
+  makeRockGeometry: () => makeRockGeometry,
+  makeTreeGeometry: () => makeTreeGeometry,
+  mulberry32: () => mulberry32,
+  packJobResult: () => packJobResult,
+  runTerrainJob: () => runTerrainJob,
+  sampleHeightfield: () => sampleHeightfield,
+  seedToInt: () => seedToInt,
+  selectLod: () => selectLod,
+  unpackJobResult: () => unpackJobResult
+});
+
+// src/world/monitor.js
+var MainThreadMonitor = class {
+  constructor({ windowSize = 600, longFrameMs = 33.4, hitchMs = 100 } = {}) {
+    this.frameWin = new StatWindow(windowSize);
+    this.busyWin = new StatWindow(windowSize);
+    this.longFrameMs = longFrameMs;
+    this.hitchMs = hitchMs;
+    this.longFrames = 0;
+    this.hitches = 0;
+    this.frames = 0;
+    this._last = 0;
+    this._b = 0;
+    this.longTasks = null;
+    this._obs = null;
+    if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.includes("longtask")) {
+      this.longTasks = 0;
+      try {
+        this._obs = new PerformanceObserver((l) => {
+          this.longTasks += l.getEntries().length;
+        });
+        this._obs.observe({ entryTypes: ["longtask"] });
+      } catch (_) {
+        this.longTasks = null;
+      }
+    }
+  }
+  frame(t = now()) {
+    if (this._last) {
+      const d = t - this._last;
+      if (d > 0 && d < 5e3) {
+        this.frameWin.push(d);
+        this.frames++;
+        if (d > this.longFrameMs) this.longFrames++;
+        if (d > this.hitchMs) this.hitches++;
+      }
+    }
+    this._last = t;
+  }
+  begin() {
+    this._b = now();
+  }
+  end() {
+    const d = now() - this._b;
+    this.busyWin.push(d);
+    return d;
+  }
+  getStats() {
+    return { frames: this.frames, frameMs: this.frameWin.summary(), busyMs: this.busyWin.summary(), longFrames: this.longFrames, hitches: this.hitches, longTasks: this.longTasks };
+  }
+  reset() {
+    this.frameWin.clear();
+    this.busyWin.clear();
+    this.longFrames = this.hitches = this.frames = 0;
+    this._last = 0;
+    if (this.longTasks !== null) this.longTasks = 0;
+  }
+  dispose() {
+    if (this._obs) {
+      this._obs.disconnect();
+      this._obs = null;
+    }
+  }
+};
+
 // src/rigid/constraints.js
 var _r = new Float64Array(6);
 function setup(world, c) {
@@ -12848,9 +19582,688 @@ var BallSocketConstraint = class {
     applyImpulseArr(world, this, -(K[0] * x + K[1] * y + K[2] * z), -(K[3] * x + K[4] * y + K[5] * z), -(K[6] * x + K[7] * y + K[8] * z));
   }
 };
+var HingeConstraint = class {
+  constructor(o) {
+    if (!o || o.a === void 0 || o.b === void 0) throw new TypeError("HingeConstraint: a \u3068 b \u306E\u525B\u4F53\u30CF\u30F3\u30C9\u30EB\u304C\u5FC5\u8981\u3067\u3059\u3002");
+    this.a = o.a;
+    this.b = o.b;
+    this.la = o.anchorA || [0, 0, 0];
+    this.lb = o.anchorB || [0, 0, 0];
+    this.axisA = norm3(o.axisA || [0, 0, 1]);
+    this.axisB = norm3(o.axisB || [0, 0, 1]);
+    this.beta = o.beta === void 0 ? 0.2 : o.beta;
+    this.lowerLimit = o.lowerLimit;
+    this.upperLimit = o.upperLimit;
+    if (this.lowerLimit !== void 0 && this.upperLimit !== void 0 && this.lowerLimit > this.upperLimit) throw new RangeError("HingeConstraint: lowerLimit \u306F upperLimit \u4EE5\u4E0B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+    this.motorEnabled = !!o.motorEnabled;
+    this.motorSpeed = o.motorSpeed === void 0 ? 0 : o.motorSpeed;
+    this.maxMotorTorque = o.maxMotorTorque === void 0 ? 0 : o.maxMotorTorque;
+    if (!Number.isFinite(this.beta) || this.beta < 0 || !Number.isFinite(this.motorSpeed) || !Number.isFinite(this.maxMotorTorque) || this.maxMotorTorque < 0) throw new RangeError("HingeConstraint: beta / motorSpeed / maxMotorTorque must be finite; beta and maxMotorTorque must be non-negative.");
+    for (const limit of [this.lowerLimit, this.upperLimit]) if (limit !== void 0 && !Number.isFinite(limit)) throw new RangeError("HingeConstraint limits must be finite radians.");
+    this.anchor = new BallSocketConstraint({ a: this.a, b: this.b, anchorA: this.la, anchorB: this.lb, beta: this.beta });
+    this.referenceAngle = o.referenceAngle;
+    this._limitLambda = 0;
+    this._motorLambda = 0;
+  }
+  prepare(world, dt) {
+    this.anchor.prepare(world, dt);
+    this.ia = this.anchor.ia;
+    this.ib = this.anchor.ib;
+    if (this.ia < 0 || this.ib < 0) return;
+    const A = world.rotm, ia = this.ia * 9, ib = this.ib * 9;
+    this.ax = rotate(A, ia, this.axisA);
+    this.bx = rotate(A, ib, this.axisB);
+    this.ax = norm3(this.ax);
+    this.bx = norm3(this.bx);
+    this.t1 = perp32(this.ax);
+    this.t2 = cross3(this.ax, this.t1);
+    this.axisError = cross3(this.ax, this.bx);
+    this.ra = rotate(A, ia, perpendicular(this.axisA));
+    this.rb = rotate(A, ib, perpendicular(this.axisB));
+    this.ra = norm3(this.ra);
+    this.rb = norm3(this.rb);
+    let sin = dot3(this.ax, cross3(this.ra, this.rb));
+    let cos = Math.max(-1, Math.min(1, dot3(this.ra, this.rb)));
+    let angle = Math.atan2(sin, cos);
+    if (this.referenceAngle === void 0) this.referenceAngle = angle;
+    angle -= this.referenceAngle;
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    this.angle = angle;
+    this.dt = dt;
+    this._limitLambda = 0;
+    this._motorLambda = 0;
+  }
+  solveVelocity(world) {
+    if (this.ia < 0 || this.ib < 0) return;
+    this.anchor.solveVelocity(world);
+    solveAxisAlignment(world, this, this.t1);
+    solveAxisAlignment(world, this, this.t2);
+    const speed = dotRelativeAngular(world, this.ia, this.ib, this.ax);
+    const k = angularMass(world, this.ia, this.ib, this.ax);
+    if (!(k > 1e-12)) return;
+    if (this.motorEnabled && this.maxMotorTorque > 0) {
+      const cap = this.maxMotorTorque * this.dt;
+      const next = clamp3(this._motorLambda - (speed - this.motorSpeed) / k, -cap, cap);
+      applyAngularImpulse(world, this.ia, this.ib, this.ax, next - this._motorLambda);
+      this._motorLambda = next;
+    }
+    let err = 0, side = 0;
+    if (this.lowerLimit !== void 0 && this.angle < this.lowerLimit) {
+      err = this.angle - this.lowerLimit;
+      side = 1;
+    } else if (this.upperLimit !== void 0 && this.angle > this.upperLimit) {
+      err = this.angle - this.upperLimit;
+      side = -1;
+    }
+    if (side) {
+      const limitSpeed = dotRelativeAngular(world, this.ia, this.ib, this.ax);
+      const proposed = this._limitLambda - (limitSpeed + this.beta * err / this.dt) / k;
+      const next = side > 0 ? Math.max(0, proposed) : Math.min(0, proposed);
+      applyAngularImpulse(world, this.ia, this.ib, this.ax, next - this._limitLambda);
+      this._limitLambda = next;
+    } else this._limitLambda = 0;
+  }
+};
+var SpringConstraint = class extends DistanceConstraint {
+  constructor(o = {}) {
+    super(o);
+    this.stiffness = o.stiffness === void 0 ? 80 : o.stiffness;
+    this.damping = o.damping === void 0 ? 8 : o.damping;
+    if (!(this.stiffness >= 0 && this.damping >= 0 && Number.isFinite(this.stiffness + this.damping))) throw new RangeError("SpringConstraint stiffness/damping must be finite and non-negative");
+  }
+  prepare(world, dt) {
+    super.prepare(world, dt);
+    if (this.ia < 0 || this.ib < 0) return;
+    const k = this.m > 0 ? 1 / this.m : 0;
+    this.gamma = 1 / (dt * (this.damping + dt * this.stiffness) || 1);
+    this.m = k + this.gamma > 0 ? 1 / (k + this.gamma) : 0;
+    this.bias = this.C * dt * this.stiffness * this.gamma;
+    this.lambda = 0;
+  }
+  solveVelocity(world) {
+    if (this.ia < 0 || this.ib < 0) return;
+    relVel(world, this, _v3);
+    const n = this.n, dl = -this.m * (_v3[0] * n[0] + _v3[1] * n[1] + _v3[2] * n[2] + this.bias + this.gamma * this.lambda);
+    this.lambda += dl;
+    applyImpulseArr(world, this, n[0] * dl, n[1] * dl, n[2] * dl);
+  }
+};
+var FixedConstraint = class {
+  constructor(o = {}) {
+    this.a = o.a;
+    this.b = o.b;
+    this.anchor = new BallSocketConstraint(o);
+    this.beta = o.beta === void 0 ? 0.2 : o.beta;
+    this.rest = null;
+    this._error = [0, 0, 0];
+  }
+  prepare(w, dt) {
+    this.anchor.prepare(w, dt);
+    this.ia = this.anchor.ia;
+    this.ib = this.anchor.ib;
+    if (this.ia < 0 || this.ib < 0) return;
+    const qa = this.ia * 4, qb = this.ib * 4, Q = w.quat;
+    if (!this.rest) {
+      const ax2 = Q[qa], ay2 = Q[qa + 1], az2 = Q[qa + 2], aw2 = Q[qa + 3], bx2 = Q[qb], by2 = Q[qb + 1], bz2 = Q[qb + 2], bw2 = Q[qb + 3];
+      this.rest = [aw2 * bx2 - ax2 * bw2 - ay2 * bz2 + az2 * by2, aw2 * by2 + ax2 * bz2 - ay2 * bw2 - az2 * bx2, aw2 * bz2 - ax2 * by2 + ay2 * bx2 - az2 * bw2, aw2 * bw2 + ax2 * bx2 + ay2 * by2 + az2 * bz2];
+    }
+    const ax = Q[qa], ay = Q[qa + 1], az = Q[qa + 2], aw = Q[qa + 3], [rx, ry, rz, rw] = this.rest;
+    const tx = aw * rx + ax * rw + ay * rz - az * ry, ty = aw * ry - ax * rz + ay * rw + az * rx, tz = aw * rz + ax * ry - ay * rx + az * rw, tw = aw * rw - ax * rx - ay * ry - az * rz, bx = Q[qb], by = Q[qb + 1], bz = Q[qb + 2], bw = Q[qb + 3];
+    let ex = -tw * bx + tx * bw - ty * bz + tz * by, ey = -tw * by + tx * bz + ty * bw - tz * bx, ez = -tw * bz - tx * by + ty * bx + tz * bw, ew = tw * bw + tx * bx + ty * by + tz * bz;
+    if (ew < 0) {
+      ex = -ex;
+      ey = -ey;
+      ez = -ez;
+    }
+    this._error = [2 * ex, 2 * ey, 2 * ez];
+    this.dt = dt;
+  }
+  solveVelocity(w) {
+    if (this.ia < 0 || this.ib < 0) return;
+    this.anchor.solveVelocity(w);
+    for (let k = 0; k < 3; k++) {
+      const n = k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, 1], m = angularMass(w, this.ia, this.ib, n);
+      if (m > 1e-12) applyAngularImpulse(w, this.ia, this.ib, n, -(dotRelativeAngular(w, this.ia, this.ib, n) + this.beta * this._error[k] / this.dt) / m);
+    }
+  }
+};
+function norm3(v) {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  if (!(l > 1e-12)) throw new RangeError("Constraint axis must be non-zero.");
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+function rotate(R, i, v) {
+  return [R[i] * v[0] + R[i + 3] * v[1] + R[i + 6] * v[2], R[i + 1] * v[0] + R[i + 4] * v[1] + R[i + 7] * v[2], R[i + 2] * v[0] + R[i + 5] * v[1] + R[i + 8] * v[2]];
+}
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+function cross3(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+function perp32(a) {
+  const u = Math.abs(a[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+  return norm3(cross3(a, u));
+}
+function perpendicular(a) {
+  return perp32(norm3(a));
+}
+function clamp3(x, lo, hi) {
+  return Math.max(lo, Math.min(hi, x));
+}
+function angularMass(w, a, b, n) {
+  return quadraticIw(w.iw, a * 9, n) + quadraticIw(w.iw, b * 9, n);
+}
+function quadraticIw(I, i, n) {
+  return n[0] * (I[i] * n[0] + I[i + 1] * n[1] + I[i + 2] * n[2]) + n[1] * (I[i + 3] * n[0] + I[i + 4] * n[1] + I[i + 5] * n[2]) + n[2] * (I[i + 6] * n[0] + I[i + 7] * n[1] + I[i + 8] * n[2]);
+}
+function solveAxisAlignment(world, c, n) {
+  const k = angularMass(world, c.ia, c.ib, n);
+  if (k > 1e-12) applyAngularImpulse(world, c.ia, c.ib, n, -(dotRelativeAngular(world, c.ia, c.ib, n) + c.beta * dot3(c.axisError, n) / c.dt) / k);
+}
+function dotRelativeAngular(w, a, b, n) {
+  const i = a * 3, j = b * 3;
+  return (w.ang[j] - w.ang[i]) * n[0] + (w.ang[j + 1] - w.ang[i + 1]) * n[1] + (w.ang[j + 2] - w.ang[i + 2]) * n[2];
+}
+function applyAngularImpulse(w, a, b, n, lambda) {
+  const x = n[0] * lambda, y = n[1] * lambda, z = n[2] * lambda;
+  const ia = a * 9, ib = b * 9, va = a * 3, vb = b * 3;
+  w.ang[va] -= w.iw[ia] * x + w.iw[ia + 1] * y + w.iw[ia + 2] * z;
+  w.ang[va + 1] -= w.iw[ia + 3] * x + w.iw[ia + 4] * y + w.iw[ia + 5] * z;
+  w.ang[va + 2] -= w.iw[ia + 6] * x + w.iw[ia + 7] * y + w.iw[ia + 8] * z;
+  w.ang[vb] += w.iw[ib] * x + w.iw[ib + 1] * y + w.iw[ib + 2] * z;
+  w.ang[vb + 1] += w.iw[ib + 3] * x + w.iw[ib + 4] * y + w.iw[ib + 5] * z;
+  w.ang[vb + 2] += w.iw[ib + 6] * x + w.iw[ib + 7] * y + w.iw[ib + 8] * z;
+}
+
+// src/navigation.js
+var NavigationGrid = class {
+  constructor({ width, height, cellSize = 1, origin = [0, 0], diagonal = true } = {}) {
+    if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 && cellSize > 0)) throw new RangeError("NavigationGrid requires positive integer dimensions and cellSize");
+    this.width = width;
+    this.height = height;
+    this.cellSize = cellSize;
+    this.origin = [origin[0] || 0, origin[1] || 0];
+    this.diagonal = !!diagonal;
+    this.blocked = new Uint8Array(width * height);
+    this.costs = new Float32Array(width * height).fill(1);
+    this.version = 0;
+  }
+  _index(x, z) {
+    return z * this.width + x;
+  }
+  setBlocked(x, z, value = true) {
+    if (!this._inside(x, z)) return false;
+    this.blocked[this._index(x, z)] = value ? 1 : 0;
+    this.version++;
+    return true;
+  }
+  setCost(x, z, cost) {
+    if (!this._inside(x, z) || !(cost > 0) || !Number.isFinite(cost)) return false;
+    this.costs[this._index(x, z)] = cost;
+    this.version++;
+    return true;
+  }
+  _inside(x, z) {
+    return x >= 0 && z >= 0 && x < this.width && z < this.height;
+  }
+  worldToCell(x, z) {
+    return [Math.floor((x - this.origin[0]) / this.cellSize), Math.floor((z - this.origin[1]) / this.cellSize)];
+  }
+  cellToWorld(x, z, out = [0, 0]) {
+    out[0] = this.origin[0] + (x + 0.5) * this.cellSize;
+    out[1] = this.origin[1] + (z + 0.5) * this.cellSize;
+    return out;
+  }
+  findPath(start, goal, { maxVisited = this.width * this.height } = {}) {
+    let [sx, sz] = Array.isArray(start) ? start : this.worldToCell(start.x, start.z), [gx, gz] = Array.isArray(goal) ? goal : this.worldToCell(goal.x, goal.z);
+    if (!this._inside(sx, sz) || !this._inside(gx, gz) || this.blocked[this._index(sx, sz)] || this.blocked[this._index(gx, gz)]) return null;
+    const n = this.width * this.height, g = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), closed = new Uint8Array(n), heap = [];
+    const si = this._index(sx, sz), gi = this._index(gx, gz);
+    g[si] = 0;
+    const h = (x, z) => this.diagonal ? Math.max(Math.abs(gx - x), Math.abs(gz - z)) + (Math.SQRT2 - 1) * Math.min(Math.abs(gx - x), Math.abs(gz - z)) : Math.abs(gx - x) + Math.abs(gz - z);
+    const push = (i, f) => {
+      heap.push([i, f]);
+      let k = heap.length - 1;
+      while (k) {
+        const p = k - 1 >> 1;
+        if (heap[p][1] <= f) break;
+        heap[k] = heap[p];
+        k = p;
+      }
+      heap[k] = [i, f];
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        let k = 0;
+        while (k * 2 + 1 < heap.length) {
+          let c = k * 2 + 1;
+          if (c + 1 < heap.length && heap[c + 1][1] < heap[c][1]) c++;
+          if (heap[c][1] >= last[1]) break;
+          heap[k] = heap[c];
+          k = c;
+        }
+        heap[k] = last;
+      }
+      return top;
+    };
+    push(si, h(sx, sz));
+    let visited = 0;
+    const dirs = this.diagonal ? [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    while (heap.length && visited++ < maxVisited) {
+      const [i] = pop();
+      if (closed[i]) continue;
+      if (i === gi) break;
+      closed[i] = 1;
+      const x = i % this.width, z = i / this.width | 0;
+      for (const [dx, dz] of dirs) {
+        const xx = x + dx, zz = z + dz;
+        if (!this._inside(xx, zz)) continue;
+        const j = this._index(xx, zz);
+        if (this.blocked[j] || closed[j]) continue;
+        if (dx && dz && (this.blocked[this._index(x + dx, z)] || this.blocked[this._index(x, z + dz)])) continue;
+        const ng = g[i] + (dx && dz ? Math.SQRT2 : 1) * this.costs[j];
+        if (ng < g[j]) {
+          g[j] = ng;
+          prev[j] = i;
+          push(j, ng + h(xx, zz));
+        }
+      }
+    }
+    if (si !== gi && prev[gi] < 0) return null;
+    const cells = [];
+    for (let i = gi; i >= 0; i = prev[i]) {
+      cells.push([i % this.width, i / this.width | 0]);
+      if (i === si) break;
+    }
+    cells.reverse();
+    return cells.map((c) => this.cellToWorld(c[0], c[1]));
+  }
+};
+
+// src/character-controller.js
+var CharacterController = class {
+  constructor(world, { position = [0, 1, 0], radius = 0.4, halfLength = 0.5, mass = 70, speed = 5, jumpSpeed = 5, acceleration = 25, body = {} } = {}) {
+    if (!world || typeof world.addBody !== "function") throw new TypeError("CharacterController requires a RigidBodyWorld");
+    this.world = world;
+    this.radius = radius;
+    this.halfLength = halfLength;
+    this.speed = speed;
+    this.jumpSpeed = jumpSpeed;
+    this.acceleration = acceleration;
+    this.grounded = false;
+    this.velocity = [0, 0, 0];
+    this.handle = world.addBody({ ...body, shape: "capsule", radius, halfLength, position, mass, lockRotation: true, allowSleep: false, friction: 0.2 });
+  }
+  move(x, z, dt) {
+    if (!Number.isFinite(x + z + dt) || dt < 0) throw new RangeError("move requires finite input and non-negative dt");
+    const l = Math.hypot(x, z) || 1, tx = x / l * this.speed, tz = z / l * this.speed, v = this.world.getLinearVelocity(this.handle);
+    const a = Math.min(1, this.acceleration * dt);
+    this.velocity[0] = v[0] + (tx - v[0]) * a;
+    this.velocity[2] = v[2] + (tz - v[2]) * a;
+    this.world.setLinearVelocity(this.handle, this.velocity[0], v[1], this.velocity[2]);
+    return this;
+  }
+  jump() {
+    if (!this.grounded) return false;
+    const v = this.world.getLinearVelocity(this.handle);
+    this.world.setLinearVelocity(this.handle, v[0], this.jumpSpeed, v[2]);
+    this.grounded = false;
+    return true;
+  }
+  updateGrounded({ probe = 0.08, maxSlope = 50 } = {}) {
+    const p = this.position, hit = this.world.raycast([p[0], p[1] - this.halfLength - this.radius + probe, p[2]], [0, -1, 0], probe * 2);
+    this.grounded = !!hit && (!hit.normal || hit.normal[1] >= Math.cos(maxSlope * Math.PI / 180));
+    return this.grounded;
+  }
+  moveFromInput(input, dt) {
+    const x = (input.right || 0) - (input.left || 0), z = (input.forward || 0) - (input.backward || 0);
+    this.move(x, z, dt);
+    if (input.jump) this.jump();
+    return this;
+  }
+  setGrounded(value) {
+    this.grounded = !!value;
+    return this;
+  }
+  get position() {
+    return this.world.getPosition(this.handle);
+  }
+  dispose() {
+    if (this.handle !== null) {
+      this.world.removeBody(this.handle);
+      this.handle = null;
+    }
+  }
+};
+
+// src/environment.js
+var DayNightCycle = class {
+  constructor({ scene, sun = null, moon = null, ambient = null, time = 12, dayLength = 600, updateRate = 0 } = {}) {
+    this.scene = scene;
+    this.sun = sun;
+    this.moon = moon;
+    this.ambient = ambient;
+    this.time = (time % 24 + 24) % 24;
+    this.dayLength = dayLength;
+    this.updateRate = updateRate;
+    this._elapsed = 0;
+    this._baseBg = scene?.background?.slice() || [0.03, 0.05, 0.1];
+    this.update(0);
+  }
+  setTime(hours) {
+    if (!Number.isFinite(hours)) throw new TypeError("time must be finite");
+    this.time = (hours % 24 + 24) % 24;
+    this.update(0);
+    return this;
+  }
+  update(dt) {
+    this._elapsed += dt;
+    if (this.updateRate > 0 && this._elapsed < this.updateRate) return;
+    this._elapsed = 0;
+    const a = this.time / 24 * Math.PI * 2, y = Math.sin(a), day = Math.max(0, Math.sin(a - Math.PI / 2));
+    if (this.sun) {
+      this.sun.direction[0] = Math.cos(a);
+      this.sun.direction[1] = Math.max(-0.2, y);
+      this.sun.direction[2] = 0.25;
+      this.sun.intensity = 0.08 + 1.1 * day;
+    }
+    if (this.moon) this.moon.intensity = 0.18 * (1 - day);
+    if (this.ambient) this.ambient.intensity = 0.12 + 0.5 * day;
+    if (this.scene) {
+      const night = [0.012, 0.02, 0.055], dawn = [0.45, 0.2, 0.18], sky = [0.25, 0.52, 0.78], blend = day;
+      for (let i = 0; i < 3; i++) this.scene.background[i] = night[i] * (1 - blend) + sky[i] * blend;
+      const twilight = Math.max(0, 1 - Math.abs(y) * 3);
+      for (let i = 0; i < 3; i++) this.scene.background[i] += dawn[i] * twilight * 0.12;
+    }
+    this.time = (this.time + dt / this.dayLength * 24) % 24;
+    return this;
+  }
+  serialize() {
+    return { version: 1, time: this.time, dayLength: this.dayLength };
+  }
+  restore(s) {
+    if (!s || s.version !== 1) throw new TypeError("Unsupported day/night save");
+    this.dayLength = s.dayLength;
+    return this.setTime(s.time);
+  }
+};
+var SkySystem = class {
+  constructor(scene, { topColor = [0.15, 0.38, 0.72], horizonColor = [0.7, 0.82, 0.92], stars = false } = {}) {
+    this.scene = scene;
+    this.topColor = topColor.slice();
+    this.horizonColor = horizonColor.slice();
+    this.stars = !!stars;
+    this.timeOfDay = 12;
+    this.turbidity = 2;
+    this.sunDirection = [0, 1, 0];
+  }
+  setTime(hours) {
+    this.timeOfDay = (hours % 24 + 24) % 24;
+    const daylight = Math.max(0, Math.sin(this.timeOfDay / 24 * Math.PI * 2));
+    for (let i = 0; i < 3; i++) this.scene.background[i] = this.horizonColor[i] * (0.15 + 0.85 * daylight);
+    return this;
+  }
+  setSunDirection(x, y, z) {
+    const l = Math.hypot(x, y, z) || 1;
+    this.sunDirection = [x / l, y / l, z / l];
+    return this;
+  }
+};
+var FogSystem = class {
+  constructor({ color = [0.65, 0.72, 0.8], density = 0.01, near = 10, far = 500, heightFalloff = 0 } = {}) {
+    this.color = Array.from(color);
+    this.density = density;
+    this.near = near;
+    this.far = far;
+    this.heightFalloff = heightFalloff;
+    this.enabled = true;
+  }
+  apply(scene) {
+    scene.fog = this;
+    return this;
+  }
+  setEnabled(v) {
+    this.enabled = !!v;
+    return this;
+  }
+  serialize() {
+    return { color: this.color.slice(), density: this.density, near: this.near, far: this.far, heightFalloff: this.heightFalloff, enabled: this.enabled };
+  }
+  restore(s) {
+    Object.assign(this, s);
+    this.color = Array.from(s.color);
+    return this;
+  }
+};
+var WaterSystem = class {
+  constructor(scene, { size = 1e3, height = 0, color = 2650001, opacity = 0.78, waveAmplitude = 0.08, waveFrequency = 0.35 } = {}) {
+    this.scene = scene;
+    this.height = height;
+    this.waveAmplitude = waveAmplitude;
+    this.waveFrequency = waveFrequency;
+    this.time = 0;
+    this.mesh = new Mesh(Geometry.plane(size, size), new Material({ color, opacity, transparent: true, unlit: true, depthWrite: false, name: "water" }), { name: "WaterSurface", receiveShadow: false });
+    this.mesh.position[1] = height;
+    scene?.add(this.mesh);
+    this.reflection = false;
+    this.refraction = false;
+  }
+  update(dt) {
+    this.time += dt;
+    this.mesh.position[1] = this.height + Math.sin(this.time * this.waveFrequency) * this.waveAmplitude;
+    this.mesh.markDirty();
+    return this;
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.disposeResources();
+  }
+};
+
+// src/skeleton.js
+var Bone = class extends Group {
+  constructor(name = "bone") {
+    super(name);
+    this.type = "Bone";
+    this.index = -1;
+  }
+};
+var Skeleton = class _Skeleton {
+  constructor(root) {
+    if (!(root instanceof Bone)) throw new TypeError("Skeleton root must be a Bone");
+    this.root = root;
+    this.bones = [];
+    this.byName = /* @__PURE__ */ new Map();
+    this.updateHierarchy();
+  }
+  updateHierarchy() {
+    this.bones.length = 0;
+    this.byName.clear();
+    const walk = (b) => {
+      b.index = this.bones.length;
+      this.bones.push(b);
+      if (b.name) this.byName.set(b.name, b);
+      for (const c of b.children) if (c instanceof Bone) walk(c);
+    };
+    walk(this.root);
+    return this;
+  }
+  getBone(name) {
+    return this.byName.get(name) || null;
+  }
+  setPose(name, { position, rotation, scale } = {}) {
+    const b = this.getBone(name);
+    if (!b) return false;
+    if (position) b.setPosition(...position);
+    if (rotation) b.setQuaternion(...rotation);
+    if (scale) b.setScale(...scale);
+    return true;
+  }
+  serialize() {
+    return { version: 1, bones: this.bones.map((b) => ({ name: b.name, parent: b.parent instanceof Bone ? b.parent.name : null, position: Array.from(b.position), rotation: Array.from(b.quaternion), scale: Array.from(b.scale) })) };
+  }
+  static restore(data) {
+    if (!data || data.version !== 1 || !Array.isArray(data.bones)) throw new TypeError("Invalid skeleton data");
+    const map = /* @__PURE__ */ new Map();
+    for (const d of data.bones) {
+      const b = new Bone(d.name);
+      b.position.set(d.position);
+      b.quaternion.set(d.rotation);
+      b.scale.set(d.scale);
+      map.set(d.name, b);
+    }
+    for (const d of data.bones) if (d.parent && map.has(d.parent)) map.get(d.parent).add(map.get(d.name));
+    return new _Skeleton(map.get(data.bones[0]?.name));
+  }
+};
+var SkeletalAnimator = class {
+  constructor(skeleton) {
+    if (!(skeleton instanceof Skeleton)) throw new TypeError("SkeletalAnimator requires Skeleton");
+    this.skeleton = skeleton;
+    this.clips = /* @__PURE__ */ new Map();
+    this.current = null;
+    this.time = 0;
+    this.speed = 1;
+    this.loop = true;
+    this.playing = false;
+  }
+  addClip(name, clip) {
+    if (!clip || !(clip.duration > 0) || !Array.isArray(clip.tracks)) throw new TypeError("Clip requires positive duration and tracks");
+    this.clips.set(name, clip);
+    return this;
+  }
+  play(name, { restart = true, loop = true, speed = 1 } = {}) {
+    const c = this.clips.get(name);
+    if (!c) throw new RangeError("Unknown animation clip " + name);
+    this.current = c;
+    this.name = name;
+    this.loop = loop;
+    this.speed = speed;
+    if (restart) this.time = 0;
+    this.playing = true;
+    return this;
+  }
+  stop() {
+    this.playing = false;
+    return this;
+  }
+  update(dt) {
+    if (!this.playing || !this.current) return this;
+    this.time += dt * this.speed;
+    const d = this.current.duration;
+    if (this.loop) this.time = (this.time % d + d) % d;
+    else if (this.time >= d) {
+      this.time = d;
+      this.playing = false;
+    }
+    for (const t of this.current.tracks) {
+      const bone = this.skeleton.getBone(t.bone);
+      if (!bone) continue;
+      for (const prop of ["position", "rotation", "scale"]) if (t[prop]) {
+        const v = sampleKeys(t[prop], this.time, prop === "rotation");
+        if (prop === "position") bone.setPosition(...v);
+        else if (prop === "scale") bone.setScale(...v);
+        else bone.setQuaternion(...v);
+      }
+    }
+    return this;
+  }
+};
+function sampleKeys(keys, time, isQuat) {
+  if (!keys.length) return isQuat ? [0, 0, 0, 1] : [0, 0, 0];
+  let a = keys[0], b = keys[keys.length - 1];
+  for (let i = 1; i < keys.length; i++) if (keys[i].time >= time) {
+    a = keys[i - 1];
+    b = keys[i];
+    break;
+  }
+  const t = b.time === a.time ? 0 : Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time)));
+  if (isQuat) {
+    const q = [0, 0, 0, 1];
+    quat.slerp(q, a.value, b.value, t);
+    return q;
+  }
+  return a.value.map((v, i) => v + (b.value[i] - v) * t);
+}
+
+// src/scene-helpers.js
+function createDecal({ scene, position = [0, 0.02, 0], size = [1, 1], color = 16777215, opacity = 1, map = null, name = "Decal" } = {}) {
+  const mesh = new Mesh(Geometry.plane(size[0], size[1]), new Material({ color, opacity, transparent: opacity < 1, map, depthWrite: opacity >= 1, doubleSided: true, name }), { name, receiveShadow: false, castShadow: false });
+  mesh.setPosition(...position);
+  if (scene) scene.add(mesh);
+  return mesh;
+}
+function createText3D(text, { scene, documentRef = globalThis.document, font = "24px sans-serif", color = "#ffffff", background = "rgba(0,0,0,0)", padding = 8, worldWidth = 2, billboard = false, name = "Text3D" } = {}) {
+  if (!documentRef?.createElement) throw new Error("createText3D requires document.createElement(canvas)");
+  const canvas = documentRef.createElement("canvas"), ctx = canvas.getContext("2d");
+  ctx.font = font;
+  const m = ctx.measureText(String(text)), w = Math.ceil(m.width + padding * 2), h = Math.ceil(parseInt(font, 10) * 1.5 + padding * 2);
+  canvas.width = nextPow2(w);
+  canvas.height = nextPow2(h);
+  const c = canvas.getContext("2d");
+  c.font = font;
+  c.textBaseline = "middle";
+  if (background !== "rgba(0,0,0,0)") {
+    c.fillStyle = background;
+    c.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  c.fillStyle = color;
+  c.fillText(String(text), padding, canvas.height / 2);
+  const texture = Texture.fromCanvas(canvas, { name: name + " texture", minFilter: "linear" }), mesh = new Mesh(Geometry.plane(worldWidth, worldWidth * canvas.height / canvas.width), new Material({ map: texture, transparent: true, unlit: true, doubleSided: true, depthWrite: false, name }), { name });
+  mesh.userData.billboard = !!billboard;
+  if (scene) scene.add(mesh);
+  mesh.textTexture = texture;
+  return mesh;
+}
+var BillboardSystem = class {
+  constructor() {
+    this.nodes = /* @__PURE__ */ new Set();
+  }
+  add(node) {
+    this.nodes.add(node);
+    return () => this.nodes.delete(node);
+  }
+  update(camera) {
+    const p = camera.getWorldPosition();
+    for (const n of this.nodes) n.lookAt(p);
+    return this;
+  }
+  clear() {
+    this.nodes.clear();
+  }
+};
+function nextPow2(n) {
+  return 2 ** Math.ceil(Math.log2(Math.max(1, n)));
+}
+
+// src/save-load.js
+var GAME_SAVE_VERSION = 1;
+function saveGame(game, { scene = game?.engine?.scene, environment = null } = {}) {
+  if (!game) throw new TypeError("saveGame requires a Game");
+  const sceneResult = scene ? serializeScene(scene) : null;
+  return { format: "MASSIVE_GAME_SAVE", version: GAME_SAVE_VERSION, scene: sceneResult?.json || null, clock: { time: game.loop?.time || 0, timeScale: game.loop?.timeScale || 1 }, environment: environment?.serialize?.() || null, worlds: (game._streaming || []).map((w) => ({ seed: w.terrain?.seed, terrainEdits: w.serializeTerrainEdits?.() || null, origin: [w.originX || 0, w.originZ || 0] })), warnings: sceneResult?.warnings || [] };
+}
+function loadGameSave(save, { textureFactory, environment = null, restoreScene = null, game = null } = {}) {
+  if (!save || save.format !== "MASSIVE_GAME_SAVE" || save.version !== GAME_SAVE_VERSION) throw new TypeError("Unsupported game save version");
+  const scene = save.scene ? deserializeScene(save.scene, { textureFactory }) : null;
+  if (scene && restoreScene) restoreScene(scene.root, scene);
+  if (environment && save.environment) environment.restore(save.environment);
+  if (game && save.clock) {
+    game.setTimeScale(save.clock.timeScale);
+  }
+  if (game && Array.isArray(save.worlds)) for (let i = 0; i < Math.min(game._streaming?.length || 0, save.worlds.length); i++) {
+    const edits = save.worlds[i]?.terrainEdits;
+    if (edits) game._streaming[i].restoreTerrainEdits(edits);
+  }
+  return { scene, clock: save.clock || null, worlds: save.worlds || [], warnings: save.warnings || [] };
+}
 
 // src/index.js
-var EXTRA = { CollisionWorld, EVENT_START, EVENT_STAY, EVENT_END, EVENT_TRIGGER_ENTER, EVENT_TRIGGER_STAY, EVENT_TRIGGER_EXIT, COLLIDER_SPHERE: SHAPE_SPHERE2, COLLIDER_AABB: SHAPE_AABB, COLLIDER_OBB: SHAPE_OBB, COLLIDER_CAPSULE: SHAPE_CAPSULE, COLLIDER_PLANE: SHAPE_PLANE, Contact, RayHit, collide, rayShape, sweepSphere, pointDistance, BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, DynamicTree, HandleAllocator, HandlePool, FixedTimestep, Interpolator, Profiler, StatWindow, Easing, Track, AnimationClip, Animator, ParticleSystem, InputManager, AudioSystem, ResourceManager, parseOBJ, validateGeometry, mergeGeometries, DebugDraw, RigidBodyWorld, BODY_STATIC, BODY_DYNAMIC, BODY_KINEMATIC, generateManifold, DistanceConstraint, BallSocketConstraint, computeLocalInertia };
+var GAME = { Game, GameLoop, GameWorld: World, SparseSet, GameInput, normalizeSource, SceneManager, SceneContext, GameScene, GameState, GameObjects, GAME_OBJECT_KIND: KIND };
+var EXTRA = { ...GAME, ...world_exports, CollisionWorld, EVENT_START, EVENT_STAY, EVENT_END, EVENT_TRIGGER_ENTER, EVENT_TRIGGER_STAY, EVENT_TRIGGER_EXIT, COLLIDER_SPHERE: SHAPE_SPHERE2, COLLIDER_AABB: SHAPE_AABB, COLLIDER_OBB: SHAPE_OBB, COLLIDER_CAPSULE: SHAPE_CAPSULE, COLLIDER_PLANE: SHAPE_PLANE, Contact, RayHit, collide, rayShape, sweepSphere, pointDistance, BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, DynamicTree, HandleAllocator, HandlePool, FixedTimestep, Interpolator, Profiler, StatWindow, Easing, Track, AnimationClip, Animator, ParticleSystem, InputManager, AudioSystem, ResourceManager, parseOBJ, validateGeometry, mergeGeometries, DebugDraw, RigidBodyWorld, BODY_STATIC, BODY_DYNAMIC, BODY_KINEMATIC, generateManifold, DistanceConstraint, BallSocketConstraint, HingeConstraint, SpringConstraint, FixedConstraint, PostProcessPipeline, NavigationGrid, CharacterController, DayNightCycle, SkySystem, FogSystem, WaterSystem, Bone, Skeleton, SkeletalAnimator, createDecal, createText3D, BillboardSystem, saveGame, loadGameSave, GAME_SAVE_VERSION, computeLocalInertia };
 var create = (options) => new Engine(options);
 var API = Object.freeze({
   create,
@@ -12897,21 +20310,33 @@ export {
   AmbientLight,
   AnimationClip,
   Animator,
+  ArrayPool,
   AssetManager,
   AudioSystem,
   BODY_DYNAMIC,
   BODY_KINEMATIC,
   BODY_STATIC,
   BallSocketConstraint,
+  BillboardSystem,
+  Bone,
   BruteForceBroadphase,
+  CHUNK_STATE,
   SHAPE_AABB as COLLIDER_AABB,
   SHAPE_CAPSULE as COLLIDER_CAPSULE,
   SHAPE_OBB as COLLIDER_OBB,
   SHAPE_PLANE as COLLIDER_PLANE,
   SHAPE_SPHERE2 as COLLIDER_SPHERE,
   Camera,
+  CharacterController,
+  Chunk,
+  ChunkCache,
+  ChunkCuller,
+  ChunkEntityManager,
+  ChunkPhysics,
+  ChunkScheduler,
   CollisionWorld,
   Contact,
+  DayNightCycle,
   DebugDraw,
   DirectionalLight,
   DistanceConstraint,
@@ -12925,21 +20350,44 @@ export {
   Easing,
   Emitter,
   Engine,
+  FixedConstraint,
   FixedTimestep,
+  FloatingOrigin,
+  FogSystem,
   Frustum,
+  KIND as GAME_OBJECT_KIND,
+  GAME_SAVE_VERSION,
+  Game,
+  GameInput,
+  GameLoop,
+  GameObjects,
+  GameScene,
+  GameState,
+  World as GameWorld,
   Geometry,
   Group,
   HandleAllocator,
   HandlePool,
+  HeightfieldData,
+  HingeConstraint,
   InputManager,
   InstancedMesh,
   Interpolator,
   JobQueue,
+  LODGroup,
+  LODManager,
   Light,
+  MATERIALS,
+  MATERIAL_INFO,
+  MainThreadMonitor,
   MassiveEngineError,
   Material,
+  MemoryBudget,
   Mesh,
+  NavigationGrid,
   Node,
+  Noise2D,
+  ObjectPool,
   OrbitControls,
   OrthographicCamera,
   ParticleField,
@@ -12948,7 +20396,9 @@ export {
   PhysicsWorld,
   PointLight,
   Pool,
+  PostProcessPipeline,
   Profiler,
+  PropLibrary,
   QUALITY_PRESETS,
   Ray,
   RayHit,
@@ -12960,30 +20410,67 @@ export {
   SHAPE_BOX,
   SHAPE_SPHERE,
   Scene,
+  SceneContext,
+  SceneManager,
+  SkeletalAnimator,
+  Skeleton,
+  SkySystem,
+  SparseSet,
   SpatialHashBroadphase,
+  SpringConstraint,
   StatWindow,
+  StreamingStats,
+  StreamingWorld,
+  TerrainChunkData,
+  TerrainGenerator,
+  TerrainOcclusion,
+  TerrainWorkerPool,
   Texture,
   Track,
   TreeBroadphase,
   VoxelWorld,
+  WaterSystem,
+  buildCollisionTiles,
+  buildTerrainArrays,
+  buildTerrainGeometry,
+  captureBodyDef,
+  chunkKey,
   collide,
   computeLocalInertia,
   create,
+  createDecal,
   createGridHelper,
+  createText3D,
   index_default as default,
+  defaultWorkerFactory,
   deserializeScene,
   generateManifold,
+  hashInts,
   isSupported,
+  jsHeapMB,
+  loadGameSave,
+  makeDetailTextureData,
+  makeRockGeometry,
+  makeTreeGeometry,
   mat4,
   mergeGeometries,
+  mulberry32,
+  normalizeSource,
+  packJobResult,
   parseOBJ,
   pointDistance,
   quat,
   rayFromCamera,
   rayShape,
   raycast,
+  runTerrainJob,
+  sampleHeightfield,
+  saveGame,
+  seedToInt,
+  selectLod,
   serializeScene,
   sweepSphere,
+  unpackJobResult,
   validateGeometry,
   vec3,
   VERSION as version

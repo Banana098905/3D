@@ -1,13 +1,20 @@
-# MASSIVE ENGINE 1.2
+# MASSIVE ENGINE 2.0（汎用3Dゲームエンジン）
 
-外部ライブラリ（Three.js 等）に依存しない、WebGL 2 ベースの汎用 Web 3D エンジンです。
-`<script>` タグ 1 本、または ES モジュールとして既存ページへ埋め込めます。試作版 2.0（粒子シミュレーション）の API は互換モードで引き続き使えます。
+外部ライブラリ（Three.js 等）に依存しない、WebGL 2 ベースの汎用3Dゲームエンジンです。
+`<script>` タグ 1 本、または ES モジュールとして既存ページへ埋め込めます。旧試作版のAPIは互換モードで引き続き使えます。
+
+> **配布バンドルについて:** このソースZIPでは、ビルド・テストを実行しない方針に従い、`dist/` とルートの生成済みJavaScriptバンドルは1.5.0時点のままです。2.0のソースを使う前に `npm install` と `npm run build` を実行してバンドルを再生成してください。ソースのAPI版数は2.0.0です。
+> **2.0の確認状況:** 今回追加したテストコードを含め、2.0ソースのテスト・ビルド・ブラウザ動作確認は実行していません。過去のテストレポートは1.5向けです。
 
 > **最初に読んでください（正直な到達点）**
 > - 実ブラウザテストは **Chromium + ソフトウェア描画（SwiftShader）** でのみ実施しました。Firefox / Safari / 実 GPU / スマートフォンでは**未検証**です。手順は [docs/TESTING.md](docs/TESTING.md) の「あなたの環境で確認する」にあります。
 > - **BLOCKCRAFT のファイルは受け取っていないため、実ゲームとの統合テストは未実施**です。代わりに並行導入のための部品（`VoxelWorld`）と手順書 [docs/BLOCKCRAFT統合ガイド.md](docs/BLOCKCRAFT統合ガイド.md) を用意しました。
 > - 1.1 で検出専用の `CollisionWorld`（球/AABB/OBB/カプセル/平面、CCD は球のみ）を追加しました。`PhysicsWorld` は従来どおり「球と軸平行箱（回転なし）」の簡易エンジンです。フルの剛体物理エンジンではありません（[docs/LIMITATIONS.md](docs/LIMITATIONS.md)）。
 > - WebGPU は未実装です。
+> - **1.3 の Game Runtime Core**（ゲームループ・ECS・入力・シーン・ゲームオブジェクト）は既存エンジンの上に追加した層です。限界: シーンのプリロード（旧シーンを動かしたまま裏読み込み）は未実装／ECS の親子はワールド変換を合成しない／トリガーに滞在イベントなし／範囲検索は AABB 近似／ゲームパッド・タッチ・ポインターロックは実機未確認（偽イベントでの単体テストのみ）／ECS は全規模で素の配列より速いわけではない（[docs/PERFORMANCE.md](docs/PERFORMANCE.md)）。詳細は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。
+> - **1.5 の Open World Performance & Stability** は 1.4.0 の上に追加した層です（書き直しなし・1.4.0 の API とテストは維持）。地形生成の **Web Worker 化**、**Floating Origin**、LOD の改善（ジオモーフィング・クロスフェード）、ストリーミングの安定化（先読み等）、**Cascaded Shadow Maps** を追加しました。**検証は Node と Chromium + SwiftShader のみ**で、実 GPU・Firefox・Safari・スマートフォン実機は未検証です。Worker のブラウザでの性能優位は未実証（Node ではメインスレッド負荷の低下を実測）、1.5 同期モードは先読みのため 1.4.0 よりメインスレッド時間が増えます（`lookAhead: 0` で戻せます）。詳細は [TEST_REPORT_1.5](docs/TEST_REPORT_1.5.md) / [PERFORMANCE](docs/PERFORMANCE.md) / [LIMITATIONS](docs/LIMITATIONS.md)。
+> - **2.0 の汎用エンジン拡張**では、物理拘束、キャラクター/ナビゲーション、環境描画、CPUスキニング、投影デカール、更新可能な3D文字、Save/Load を追加・拡張しました。未実装範囲と既知の制限は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)、変更内容は [CHANGELOG.md](CHANGELOG.md) を参照してください。
+> - **1.4 の Open World Streaming**（`StreamingWorld`）は 1.3 の上に追加した層です。地形チャンクの自動読み込み/解放・LOD・カリング・高さ場物理・Entity 休眠/復元・メモリ段階解放・計測を備えます。後続版でWorker生成、LOD改善、Fog、Floating Originを追加しました。一般のオクルージョンカリングと実 GPU・Firefox・Safari・スマートフォンでの性能検証は未対応/未検証です。詳細は [docs/STREAMING_API.md](docs/STREAMING_API.md) と [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。
 > - **ライセンスは未設定**です（`package.json` は `UNLICENSED`）。公開する場合は所有者が選んで `LICENSE` を追加してください。
 
 ## 30 秒で動かす
@@ -29,6 +36,49 @@
 node tools/serve.mjs 8080      # → http://localhost:8080/
 ```
 
+## 1.3: ゲームを動かす（最小例）
+
+```html
+<canvas id="c" style="width:100%;height:70vh"></canvas>
+<script src="massive-engine.js"></script>
+<script>
+  const game = new MassiveEngine.Game({ canvas: document.getElementById('c'), fixedTimeStep: 1 / 60 });
+  game.input.bind('jump', ['Space']);
+  game.input.bindAxis('moveX', { negative: ['KeyA'], positive: ['KeyD'] });
+  game.scenes.register('main', { onEnter(ctx) { /* ctx.character(...) など */ } });
+  game.scenes.load('main').then(() => game.start());
+</script>
+```
+
+使い方は [docs/GAME_RUNTIME.md](docs/GAME_RUNTIME.md)、API は [docs/GAME_API.md](docs/GAME_API.md)。サンプル: `examples/game-sample.html`（タイトル→ステージ→クリア）、`game-input-demo.html`、`game-entity-demo.html`、`game-scene-demo.html`。
+
+## 1.4: オープンワールドを動かす（最小例）
+
+```js
+const game = new MassiveEngine.Game({ canvas });
+const world = game.createStreamingWorld({ chunkSize: 64, loadRadius: 4, unloadRadius: 6, maxLoadedChunks: 128 });
+// game.world.createStreamingWorld({...}) でも同じ（別名）
+game.onUpdate(() => { world.setCenter(player.position); world.update(); });
+world.getChunkAt(x, z);       // Chunk | null
+world.getHeightAt(x, z);      // 描画・物理と同一の地形高さ
+```
+
+遊べるデモ: `examples/open-world-demo.html`（WASD 移動・Shift 走り・Space ジャンプ・マウスで視点・**F3 で開発者デバッグパネル**）。URL パラメータ `?seed=任意` `?radius=4` `?auto=1`（自動歩行）。API は [docs/STREAMING_API.md](docs/STREAMING_API.md)。
+
+## 1.5: Worker 地形生成と Floating Origin（最小例）
+
+```js
+const game = new MassiveEngine.Game({ canvas, origin: { threshold: 1024, snap: 512 } });   // Floating Origin（広大なワールドのみ）
+const world = game.createStreamingWorld({
+  chunkSize: 64, loadRadius: 5, terrain: { seed: 'my-world' },
+  workers: 'auto',        // ブラウザでは Web Worker で並列生成（使えなければ自動で同期）。Node は workers: 3 のように明示
+});
+// 毎フレーム: プレイヤー移動 → game.origin.update(x, y, z) → world.setCenter([x, y, z]) → world.update()
+const absolute = game.origin.toWorld(x, y, z);   // セーブは絶対座標で
+sun.shadow.cascades = 3;                          // カスケードシャドウ（既定 1 = 従来の単一マップ）
+```
+デモ: `examples/worker-terrain-demo.html`（Worker ON/OFF 比較）・`floating-origin-demo.html`（2,000 km 先で ON/OFF 比較）・`lod-compare-demo.html`・`large-world-demo.html`（Worker + Origin + CSM の探索）。比較ベンチ: `bench/worker-compare.html`。
+
 ## 同梱物
 
 | パス | 内容 |
@@ -48,8 +98,18 @@ node tools/serve.mjs 8080      # → http://localhost:8080/
 | `bench/index.html` | ブラウザ用ベンチマーク／候補ペア正当性チェック（エンジン本体と独立） |
 | `bench/physics-bench.mjs` | Node 用の物理ベンチマーク |
 | `bench/collision-bench.mjs` / `load-tests.mjs` / `render-bench.mjs` | 1.1: 衝突ベンチ／負荷テスト C・F・G／描画ベンチ |
-| `tests/unit/` | 単体テスト（134 件） |
-| `tests/browser/run.mjs` | 実ブラウザテスト（34 件） |
+| `src/game/` | 1.3: ゲームループ・ECS・入力・シーン・ゲームオブジェクト・`Game` |
+| `examples/game-*.html` | 1.3: ゲームサンプル／入力／Entity／シーン切替デモ |
+| `bench/game-bench.mjs` | 1.3: Game Runtime ベンチ（Node・描画なし） |
+| `src/world/` | 1.4: ストリーミング（地形生成・ローダ・LOD・カリング・メモリ・物理・Entity・計測） |
+| `src/collision/heightfield.js` | 1.4: 高さ場コライダ（静的専用の新しい剛体形状） |
+| `examples/open-world-demo.html` | 1.4: 遊べるオープンワールドデモ（デバッグパネル別枠） |
+| `bench/streaming-bench.mjs` | 1.4: ストリーミングベンチ（Node・描画なし） |
+| `src/world/worker-pool.js` ほか | 1.5: Worker プール・地形ジョブ・Floating Origin・プール・負荷監視 |
+| `examples/worker-terrain-demo.html` ほか 3 つ | 1.5: Worker 地形／Floating Origin／LOD 比較／大規模探索デモ |
+| `bench/v15-streaming-bench.mjs` / `bench/worker-compare.html` | 1.5: 1.4.0・1.5 同期・1.5 Worker の比較ベンチ（Node / ブラウザ） |
+| `tests/unit/` | 単体テスト（355 件。1.5 新規 41 件） |
+| `tests/browser/run.mjs` / `run15.mjs` | 実ブラウザテスト（既存 49 件 + 1.5 新規 13 件） |
 | `docs/` | API・機能一覧・制限・テスト・公開手順・移行・BLOCKCRAFT 統合 |
 
 ## ビルドとテスト
@@ -57,16 +117,28 @@ node tools/serve.mjs 8080      # → http://localhost:8080/
 ```
 npm install            # esbuild（ビルド専用の開発依存）。テスト実行には playwright も必要
 npm run build          # dist/ とルートのコピーを再生成
-npm test               # 単体テスト 134 件（ブラウザ不要）
-npm run test:browser   # Chromium で 34 件（playwright が必要）
+npm test               # 単体テスト 355 件（ブラウザ不要）
+npm run test:browser   # Chromium で 49 件（playwright が必要）
+npm run test:browser15 # 1.5 の実ブラウザテスト 13 件
 npm run bench:physics  # Node で物理ベンチ
 npm run bench:collision  # 衝突ベンチ（1k〜10 万）
 npm run bench:load       # 負荷テスト C/F/G
 npm run bench:render     # 描画ベンチ（SwiftShader）
+npm run bench:game       # 1.3 Game Runtime ベンチ
+npm run bench:streaming  # 1.4 ストリーミングベンチ（Node・描画なし）
+npm run bench:v15        # 1.5: 1.4.0 / 1.5 同期 / 1.5 Worker の比較（Node・描画なし）
 ```
 
 ## ドキュメント
 
+- [1.5 API 仕様（追加・変更分）](docs/API_1.5.md)
+- [Worker 地形生成（1.5）](docs/WORKER_TERRAIN.md)
+- [Floating Origin（1.5）](docs/FLOATING_ORIGIN.md)
+- [1.5 テスト結果レポート](docs/TEST_REPORT_1.5.md)
+- [1.4 → 1.5 移行ガイド](docs/MIGRATION.md)
+- [Open World Streaming API リファレンス（1.4）](docs/STREAMING_API.md)
+- [Game Runtime 使い方（1.3）](docs/GAME_RUNTIME.md)
+- [Game Runtime API リファレンス（1.3）](docs/GAME_API.md)
 - [剛体物理 RigidBodyWorld（1.2）](docs/RIGID_BODY.md)
 - [API リファレンス（1.1/1.2 追加 API 含む）](docs/API.md)
 - [性能の実測結果](docs/PERFORMANCE.md)

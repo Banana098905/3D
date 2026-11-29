@@ -122,6 +122,18 @@ await T('物理(メインスレッド): 落下・衝突・インスタンス同�
   w.bindInstanced(im, ids[0], n); e.camera.setPosition(0, 6, 18); e.camera.lookAt(0, 4, 0); await H.sleep(2500); const s = e.getStats(); let minY = 1e9, maxY = -1e9, nan = 0; for (let i = 0; i < n; i++) { const y = im.matrices[i * 16 + 13]; if (!isFinite(y)) nan++; minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
   H.assert(nan === 0, 'NaN'); H.assert(minY >= 0.2, '床を貫通 minY=' + minY); H.assert(maxY < 20, '範囲外'); H.assert(s.bodies === n && s.candidatePairs > 0, '物理stats不正'); e.stop(); H.assert(H.nonBg(e.capture()) > 200, '描画なし'); e.dispose(); return { bodies: s.bodies, stepMs: +s.stepMs.toFixed(3), pairs: s.candidatePairs, minY: +minY.toFixed(3) };
 }));
+await T('剛体ヒンジ: 支点維持・角度制限・モーターとトルク上限', p => ev(p, async () => {
+  const { ME } = H, w = new ME.RigidBodyWorld({ gravity: [0, -9.8, 0], enableSleeping: false });
+  const base = w.addBody({ type: 'static', shape: 'sphere', radius: 0.1, position: [0, 5, 0] });
+  const tree = w.addBody({ shape: 'box', halfExtents: [0.25, 2, 0.25], position: [0, 7, 0] });
+  const joint = w.addConstraint(new ME.HingeConstraint({ a: base, b: tree, anchorB: [0, -2, 0], axisA: [0, 0, 1], axisB: [0, 0, 1], lowerLimit: -0.3, upperLimit: 0.3, motorEnabled: true, motorSpeed: 4, maxMotorTorque: 3 }));
+  for (let i = 0; i < 240; i++) w.step(1 / 60);
+  const p = w.getPosition(tree), q = w.getOrientation(tree), ax = 1 - 2 * (q[1] * q[1] + q[2] * q[2]), ay = 2 * (q[0] * q[1] + q[2] * q[3]);
+  H.assert(joint.angle > 0.15 && joint.angle < 0.38, 'limit/motor angle=' + joint.angle);
+  H.assert(Math.hypot(p[0], p[1] - 5) < 0.12, '支点がずれた: ' + p);
+  H.assert(Math.abs(w.getAngularVelocity(tree)[2]) < 4.1, 'motor speed/torque が不正');
+  return { angle: joint.angle, pivotError: Math.hypot(p[0], p[1] - 5), angularVelocity: w.getAngularVelocity(tree)[2] };
+}));
 await T('物理(Web Worker): 起動・更新・dispose', p => ev(p, async () => {
   const { ME } = H, c = H.mk(), e = ME.create({ canvas: c, controls: false }); e.addDefaultLights(); const w = e.enablePhysics({ gravity: [0, -9.8, 0], bounds: { min: [-10, 0, -10], max: [10, 20, 10] } }, { worker: true });
   H.assert(e.getStats().physicsOnWorker !== undefined && w.isWorker, 'Worker で起動しなかった'); const n = 200, im = new ME.InstancedMesh(ME.Geometry.sphere(0.25, 8, 6), new ME.Material({ color: 0x44aaff }), {}); im.setCount(n); e.add(im);
@@ -217,8 +229,90 @@ await T('静的バッチング: 結合ジオメトリは1ドローコールで�
   H.assert(dcA === 25 && dcB === 1, 'ドローコール: ' + dcA + ' → ' + dcB); H.assert(d < 30, '見た目が違う: ' + d + 'px'); e.dispose(); return { before: dcA, after: dcB, diffPx: d };
 }));
 
+// ---------- 1.3 Game Runtime Core（実ブラウザ） ----------
+await T('Game: 実ブラウザで起動・描画・停止/再開・一時停止中も描画が続く', p => ev(p, async () => {
+  const { ME } = H, c = H.mk(320, 240), g = new ME.Game({ canvas: c, engineOptions: { background: 0x102030 } }); let upd = 0, fix = 0, ren = 0; g.onUpdate(() => upd++); g.onFixedUpdate(() => fix++); g.onRender(() => ren++);
+  g.engine.addDefaultLights?.(); g.rigid.addBody({ type: 'static', shape: 'box', halfExtents: [10, 0.5, 10], position: [0, -0.5, 0] });
+  const m = new ME.Mesh(ME.Geometry.box(1, 1, 1), new ME.Material({ color: 0xff8040 })); const e = g.objects.prop({ node: m, position: [0, 4, 0], body: { shape: 'box', halfExtents: [0.5, 0.5, 0.5] } });
+  g.camera.setPosition(4, 3, 6); g.camera.lookAt(0, 0.5, 0); g.start(); await H.sleep(1500);
+  H.assert(upd > 20 && fix > 20 && ren === upd, 'ループが回らない upd=' + upd + ' fix=' + fix); const y = g.objects.getPosition(e)[1]; H.assert(y < 1, '物理で落ちていない y=' + y);
+  const px = g.engine.capture(), n = H.nonBg(px); H.assert(n > 500, '描画が空: ' + n); H.assert(g.engine.gl.getError() === 0, 'GLエラー');
+  g.pause(); const f0 = fix, u0 = upd, r0 = ren, t0 = g.rigid.stepCount; await H.sleep(600); H.assert(fix === f0 && upd === u0 && g.rigid.stepCount === t0, '一時停止中に更新が進んだ'); H.assert(ren > r0 + 5, '一時停止中に描画が止まった');
+  g.resume(); await H.sleep(400); H.assert(upd > u0 + 5, '再開しない'); g.stop(); const u1 = upd; await H.sleep(300); H.assert(upd === u1, '停止後も進む'); g.start(); await H.sleep(300); H.assert(upd > u1, 'start で再開しない');
+  const st = g.getStats(); g.dispose(); H.assert(g.disposed, 'dispose'); return { upd, fix, nonBg: n, y: +y.toFixed(2), fps: +st.fps.toFixed(1), cpuMs: +st.cpuMs.toFixed(2) };
+}), { timeout: 60000 });
+await T('Game: 非表示タブ相当（handleVisibility）で停止し、復帰で再開・時間が飛ばない', p => ev(p, async () => {
+  const { ME } = H, g = new ME.Game({ canvas: H.mk(200, 150) }); let u = 0; g.onUpdate(() => u++); g.start(); await H.sleep(400); const a = u; g.loop.handleVisibility(true); H.assert(!g.isRunning, '停止しない'); await H.sleep(500); H.assert(u === a, '非表示中に進んだ');
+  const t0 = g.time; g.loop.handleVisibility(false); await H.sleep(300); H.assert(g.isRunning && u > a, '再開しない'); H.assert(g.time - t0 < 0.5, '時間が飛んだ: ' + (g.time - t0)); g.dispose(); return { frames: u };
+}), { timeout: 30000 });
+await T('Game: シーンを 12 回切り替えても GPU ジオメトリ/バイト・剛体・Node が増えない', p => ev(p, async () => {
+  const { ME } = H, g = new ME.Game({ canvas: H.mk(240, 180) }); g.engine.addDefaultLights?.(); g.camera.setPosition(0, 8, 14); g.camera.lookAt(0, 2, 0);
+  const geoBox = ME.Geometry.box(1, 1, 1), geoBall = ME.Geometry.sphere(0.5, 12, 8);
+  const mk = col => ({ onEnter(ctx) { ctx.addBody({ type: 'static', shape: 'box', halfExtents: [10, 0.5, 10], position: [0, -0.5, 0] }); ctx.addNode(new ME.Mesh(ME.Geometry.box(20, 1, 20), new ME.Material({ color: col })));
+    for (let i = 0; i < 40; i++) ctx.spawn({ node: new ME.Mesh(i % 2 ? geoBall : geoBox, new ME.Material({ color: col + i })), position: [(i % 7) - 3, 2 + i * 0.4, (i % 5) - 2], body: i % 2 ? { shape: 'sphere' } : { shape: 'box', halfExtents: [0.5, 0.5, 0.5] } });
+    ctx.addNode(new ME.Mesh(ME.Geometry.sphere(1, 16, 10), new ME.Material({ color: col }))); } });
+  g.scenes.register('a', mk(0x336699)); g.scenes.register('b', mk(0x996633)); g.start(); await g.scenes.load('a'); await H.sleep(300); const base = g.getResourceStats(), baseBytes = g.engine.renderer.stats.gpuBytes;
+  H.assert(base.gpuGeometries >= 3, 'GPU ジオメトリが作られていない: ' + base.gpuGeometries);
+  for (let k = 0; k < 12; k++) { await g.scenes.load(k % 2 ? 'a' : 'b'); await H.sleep(120); }
+  await g.scenes.load('a'); await H.sleep(300); const r = g.getResourceStats(), bytes = g.engine.renderer.stats.gpuBytes;
+  H.assert(r.rigidBodies === base.rigidBodies && r.entities === base.entities && r.sceneGraphNodes === base.sceneGraphNodes, '残存: ' + JSON.stringify(r) + ' vs ' + JSON.stringify(base));
+  H.assert(r.gpuGeometries === base.gpuGeometries && r.gpuTextures === base.gpuTextures, 'GPU オブジェクト数が増減: ' + r.gpuGeometries + ' vs ' + base.gpuGeometries); H.assert(Math.abs(bytes - baseBytes) < 4096, 'GPU バイトが変動: ' + bytes + ' vs ' + baseBytes);
+  await g.scenes.unload(); await H.sleep(200); const e = g.getResourceStats(); H.assert(e.rigidBodies === 0 && e.entities === 0 && e.gpuGeometries <= 1, '全解放後に残存: ' + JSON.stringify(e)); H.assert(g.engine.gl.getError() === 0, 'GLエラー'); g.dispose();
+  return { geometries: base.gpuGeometries, gpuBytes: bytes, afterUnload: e.gpuGeometries };
+}), { timeout: 90000 });
+await T('Game: Engine の Web Worker 物理が Game のループ下で動き、一時停止で止まる', p => ev(p, async () => {
+  const { ME } = H, g = new ME.Game({ canvas: H.mk(240, 180), physics: false }), e = g.engine; const w = e.enablePhysics({ gravity: [0, -9.8, 0], bounds: { min: [-10, 0, -10], max: [10, 20, 10] } }, { worker: true }); H.assert(w.isWorker, 'Worker 起動せず');
+  const n = 100, im = new ME.InstancedMesh(ME.Geometry.sphere(0.25, 8, 6), new ME.Material({ color: 0x44aaff }), {}); im.setCount(n); e.add(im);
+  const pos = new Float32Array(n * 3), ext = new Float32Array(n * 3).fill(0.25); for (let i = 0; i < n; i++) { pos[i * 3] = (i % 10) * 0.6 - 3; pos[i * 3 + 1] = 6 + Math.floor(i / 10) * 0.6; }
+  const ids = await w.addBodies({ pos, vel: new Float32Array(n * 3), ext, shape: new Uint8Array(n), invMass: new Float32Array(n).fill(1), rest: new Float32Array(n).fill(0.2), fric: new Float32Array(n) }, n); w.bindInstanced(im, ids[0], n); g.camera.setPosition(0, 6, 18); g.camera.lookAt(0, 4, 0);
+  g.start(); await H.sleep(600); const y1 = im.matrices[13]; await H.sleep(600); const y2 = im.matrices[13]; H.assert(y2 < y1 - 0.01, 'Worker 物理が進まない ' + y1 + ' → ' + y2);
+  g.pause(); await H.sleep(300); const p1 = im.matrices[13]; await H.sleep(600); const p2 = im.matrices[13]; H.assert(Math.abs(p2 - p1) < 1e-6, '一時停止中に Worker 物理が進んだ'); g.resume(); await H.sleep(500); H.assert(isFinite(im.matrices[13]), 'NaN');
+  g.dispose(); return { y1: +y1.toFixed(2), y2: +y2.toFixed(2) };
+}), { timeout: 60000 });
+await T('Game: キーボード/マウスの実イベントで pressed/down/released と視点移動量が取れる', p => ev(p, async () => {
+  const { ME } = H, c = H.mk(200, 150); c.tabIndex = 0; const g = new ME.Game({ canvas: c, physics: false }); g.input.bind('jump', ['Space']); const seen = []; g.onUpdate(() => { const a = g.input.pressed('jump'), d = g.input.down('jump'), r = g.input.released('jump'); if (a || r) seen.push(a ? 'P' : 'R'); if (d && !a) seen.push('d'); }); g.start(); await H.sleep(200);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); await H.sleep(150); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); await H.sleep(100);
+  const s = seen.join(''); H.assert(/^P(d)*R$/.test(s), '押下→保持→解放の並びが不正: ' + s); g.dispose(); return s;
+}), { timeout: 30000 });
+await T('Game: 大量 Entity（10万）の ECS 更新 + 剛体 300 個を同時に回す', p => ev(p, async () => {
+  const { ME } = H, g = new ME.Game({ canvas: H.mk(200, 150) }), w = g.world, N = 100000; const P = w.defineComponent('P', { x: 0, v: 1 }); w.reserve(N + 100); for (let i = 0; i < N; i++) w.create({ components: { P: null } });
+  w.addSystem({ name: 'mv', phase: 'update', query: [P], update(dt, q) { const x = P.x, v = P.v; for (let k = 0; k < q.count; k++) { const i = q.dense[k]; x[i] += v[i] * dt; } } });
+  g.rigid.addBody({ type: 'static', shape: 'box', halfExtents: [20, 0.5, 20], position: [0, -0.5, 0] }); for (let i = 0; i < 300; i++) g.rigid.addBody({ shape: 'sphere', radius: 0.3, position: [(i % 10) - 5, 1 + Math.floor(i / 10) * 0.7, (i % 3)] });
+  g.start(); await H.sleep(2500); const s = g.getStats(); H.assert(s.frames > 15, 'フレームが進まない'); H.assert(s.updateMs < 40, 'update が重すぎ: ' + s.updateMs); g.dispose(); return { frames: s.frames, updateMs: +s.updateMs.toFixed(2), cpuMs: +s.cpuMs.toFixed(2), fixedMs: +s.fixedMs.toFixed(2) };
+}), { timeout: 60000 });
+
+// ---------- 1.4 Open World Streaming ----------
+await T('Streaming: 実描画で地形が表示され、GL エラーなし。チャンクの読み込み・解放で GPU 資源が増え続けない', p => ev(p, async () => {
+  const { ME } = H, c = H.mk(480, 300), g = new ME.Game({ canvas: c, engineOptions: { background: '#8fc3ee', shadows: false } }), w = g.world.createStreamingWorld({ loadRadius: 3, unloadRadius: 5, physicsRadius: 1 });
+  g.camera.far = 600; w.setCenter([0, 0, 0]); w.flush(); const y = w.getHeightAt(0, 0); g.camera.setPosition(0, y + 12, 20); g.camera.lookAt(0, y, -40); g.engine.stop(); g.engine.renderOnce(); const px = g.engine.capture(), n = H.nonBg(px), err = g.engine.gl.getError(), s0 = g.engine.renderer.stats;
+  H.assert(n > 20000, '地形が描画されていない: ' + n); H.assert(err === 0, 'GL エラー ' + err); H.assert(s0.geometries > 5 && s0.gpuBytes > 0, 'GPU 資源なし'); const geo0 = s0.geometries;
+  for (let k = 1; k <= 30; k++) { w.setCenter([k * 64 * 2, 0, 0]); w.flush(); g.camera.setPosition(k * 128, w.getHeightAt(k * 128, 0) + 12, 20); g.camera.lookAt(k * 128, 0, -40); g.engine.renderOnce(); }
+  const s1 = g.engine.renderer.stats; H.assert(g.engine.gl.getError() === 0, 'GL エラー(移動後)'); H.assert(s1.geometries < geo0 * 2.2, 'ジオメトリが増え続けている: ' + geo0 + ' → ' + s1.geometries); H.assert(w.getStats().counters.chunksUnloaded > 100, '解放されていない');
+  const r = { nonBg: n, geo0, geo1: s1.geometries, gpuMB: +(s1.gpuBytes / 1048576).toFixed(1), unloaded: w.getStats().counters.chunksUnloaded }; g.dispose(); return r;
+}), { timeout: 90000 });
+await T('Streaming: 描画器の統計（カリング・LOD・DrawCall）と StreamingWorld の統計が整合する', p => ev(p, async () => {
+  const { ME } = H, c = H.mk(400, 260), g = new ME.Game({ canvas: c, engineOptions: { shadows: false } }), w = g.world.createStreamingWorld({ loadRadius: 5, unloadRadius: 7, physicsRadius: 1 }); g.camera.far = 500;
+  w.setCenter([32, 0, 32]); w.flush(); const y = w.getHeightAt(32, 32); g.camera.setPosition(32, y + 10, 32); g.camera.lookAt(32, y, -200); g.engine.stop(); w.updateVisibility(); g.engine.renderOnce(); g.engine.renderOnce(); const s = w.getStats(), r = s.render;
+  H.assert(s.chunks.culled > 0 && s.chunks.visible > 0, 'カリングが働いていない'); H.assert(r.drawCalls >= s.chunks.visible * 0.5, 'DrawCall が少なすぎる: ' + r.drawCalls); H.assert(s.lod.counts[0] > 0 && s.lod.counts[3] > 0, 'LOD 段階が揃っていない: ' + s.lod.counts); H.assert(r.triangles > 1000, '三角形なし');
+  const full = r.triangles; for (const ch of w.loadedChunks) ch.root.visible = true; g.engine.renderOnce(); const all = g.engine.renderer.stats.triangles; H.assert(all > full, 'カリング無しの方が三角形が多いはず: ' + full + ' vs ' + all);
+  const out = { culled: s.chunks.culled, visible: s.chunks.visible, lod: s.lod.counts, drawCalls: r.drawCalls, triCulled: full, triAll: all }; g.dispose(); return out;
+}), { timeout: 90000 });
+await T('Streaming: 高さ場の物理（球・箱・カプセルが実地形の上に静止し、Entity が休眠→復元される）', p => ev(p, async () => {
+  const { ME } = H, g = new ME.Game({ canvas: H.mk(200, 150) }), w = g.world.createStreamingWorld({ loadRadius: 3, unloadRadius: 5, physicsRadius: 2 }); w.setCenter([0, 0, 0]); w.flush();
+  const rb = g.rigid, y = (x, z) => w.getHeightAt(x, z), s = rb.addBody({ shape: 'sphere', radius: 0.5, position: [5, y(5, 5) + 5, 5] }); for (let i = 0; i < 400; i++) rb.step(1 / 60); const ps = rb.getPosition(s); H.assert(Math.abs(ps[1] - 0.5 - y(ps[0], ps[2])) < 0.2 || Math.hypot(...rb.getLinearVelocity(s)) > 0.01, '球が地形に乗っていない');
+  const h = g.objects.prop({ position: [10, y(10, 10) + 1.5, 10], body: { shape: 'box', halfExtents: [0.5, 0.5, 0.5], mass: 5 } }); w.entities.track(h); w.setCenter([64 * 50, 0, 0]); w.flush(); w.entities.update(1 / 60); H.assert(w.entities.getState(h) === 'dormant', '休眠しない');
+  w.setCenter([0, 0, 0]); w.flush(); w.entities.update(1 / 60); H.assert(w.entities.getState(h) === 'active' && g.objects.body(h) > 0, '復元されない'); g.dispose(); return { sphereY: +ps[1].toFixed(2), ground: +y(ps[0], ps[2]).toFixed(2) };
+}), { timeout: 60000 });
+await T('デモ: オープンワールドが起動し、自動前進でチャンクが読み込まれ・解放され、エラーが出ない', async () => {
+  await fresh('/examples/open-world-demo.html?auto=1&radius=3'); const p = page; await p.setViewportSize({ width: 420, height: 260 }); await p.waitForFunction(() => window.__demo, null, { timeout: 30000 }); await p.waitForTimeout(3000);
+  const r = await p.evaluate(() => window.__demo.benchmark(14)); if (pageErrors.length) throw new Error('ページエラー: ' + pageErrors.join(' | '));
+  const st = await p.evaluate(() => { const d = window.__demo; return { state: d.world.entities.getState(d.hero), chunks: d.world.getStats().chunks.loaded }; });
+  if (st.state !== 'active') throw new Error('プレイヤーが active でない: ' + st.state); if (!(r.chunksLoaded >= 2)) throw new Error('チャンクが読み込まれていない: ' + r.chunksLoaded); if (r.maxConcurrentLoading > 4) throw new Error('同時読み込みが上限超過: ' + r.maxConcurrentLoading);
+  return { fps: +r.fpsMean.toFixed(1), p95: +r.frameMsP95.toFixed(1), maxMs: +r.frameMsMax.toFixed(1), loaded: r.chunksLoaded, unloaded: r.chunksUnloaded, chunks: st.chunks };
+}, { timeout: 90000 });
+
 // ---------- 全ページのスモーク（実行時エラーゼロ） ----------
-for (const url of ['/index.html', '/examples/basic-scene.html', '/examples/physics-demo.html', '/examples/resource-demo.html', '/examples/voxel-demo.html', '/examples/embed-example.html', '/examples/module-example.html', '/bench/index.html?quick=1']) {
+for (const url of ['/index.html', '/examples/basic-scene.html', '/examples/physics-demo.html', '/examples/resource-demo.html', '/examples/voxel-demo.html', '/examples/embed-example.html', '/examples/module-example.html', '/examples/game-sample.html', '/examples/open-world-demo.html', '/examples/game-input-demo.html', '/examples/game-entity-demo.html', '/examples/game-scene-demo.html', '/bench/index.html?quick=1']) {
   if (only && !url.includes(only) && !'ページ'.includes(only)) continue; const t0 = Date.now(); let r;
   try { await fresh(url); await page.waitForTimeout(2500); const canvasOk = await page.evaluate(() => { const cs = [...document.querySelectorAll('canvas')]; return cs.length > 0 && cs.every(c => c.width > 0 && c.height > 0); });
     if (pageErrors.length) throw new Error(pageErrors.join(' | ')); if (!canvasOk) throw new Error('canvas が不正'); r = { name: 'ページ起動 ' + url, ok: true, ms: Date.now() - t0, detail: '' };

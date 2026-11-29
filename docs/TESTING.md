@@ -120,3 +120,48 @@ Firefox / Safari / 実 GPU / モバイル、実音声出力、実タッチ・実
 ## 1.2（剛体）
 `npm test` で単体 194 件（既存 134 + `tests/unit/rigid.test.js` 60）。ブラウザテストは 1.2 では追加しておらず、剛体の描画連携（Node 同期）は単体テストの Node モックのみで確認しています（実ブラウザでの目視確認は未実施）。
 ベンチ: `node --expose-gc bench/rigid-bench.mjs --json bench/results/rigid-v1.2-node.json`、`node bench/rigid-broadphase-threshold.mjs`。
+
+## 1.3（Game Runtime Core）
+最終実行（1.3.0、同じ Linux コンテナ / Chromium + SwiftShader）: **単体 266/266 PASS**（既存 194 + `tests/unit/game-runtime.test.js` 72）、**ブラウザ 44/44 PASS**（既存 34 + Game 6 + デモ 4 ページ起動）。
+既存テストの変更は `rigid.test.js` のバージョン文字列の期待値（'1.2.0' → '1.3.0'）の 1 か所のみ。それ以外の既存 193 件は無変更で通過。
+
+仕様の 12 項目と対応テスト（`game-runtime.test.js`、偽のクロック/scheduler を使う決定的テスト）:
+| # | 項目 | 確認方法 |
+|---|---|---|
+| 1 | start / stop / resume | start→stop→start、pause→resume、停止中に実時間を渡しても進まない |
+| 2 | Update / FixedUpdate | 呼び出し順、dt、固定刻みの回数（30Hz/60Hz/144Hz 描画） |
+| 3 | 入力 press/hold/release | pressed/down/released、FixedUpdate ラッチ、マップ切替、ゲームパッド（偽） |
+| 4 | Entity 生成/破棄 | 世代ハンドル、再利用、親子、保留破棄、プール |
+| 5 | Component 追加/削除 | クエリ増分更新、無効化、システム実行中の変更 |
+| 6 | シーン切替 | 非同期読み込み、取消、状態引き継ぎ、例外時の復旧 |
+| 7 | 物理連携 | 落下・着地、トリガー Enter/Exit、衝突イベント、破棄で剛体除去 |
+| 8 | 一時停止中の物理停止 | pause 中に位置が変わらない |
+| 9 | 再開後の正常動作 | 再開直後に時間が飛ばない（暴走しない） |
+| 10 | リソース解放 | 切替後に剛体・Node・システム・GPU ジオメトリが残らない（単体 + 実ブラウザ 12/20 回切替） |
+| 11 | 大量 Entity 性能 | 10 万体で 1 フレーム約 0.6 ms、300 フレームのヒープ増加は数 KB（Node）／実ブラウザで 10 万体 + 剛体 300 |
+| 12 | 既存テスト維持 | 上記のとおり |
+
+実ブラウザ（追加 6 件）: 実 rAF でのループ/描画/一時停止/停止、タブ非表示、シーン 12 回切替で GPU 増加なし、Engine の Web Worker 物理を Game ループ下で一時停止、実キーボードイベント、10 万体 ECS + 剛体 300。
+**未確認**: Firefox / Safari / 実 GPU / スマートフォン、実ゲームパッド、実タッチ、実ポインターロック（Chromium ヘッドレスでは検証不能）。
+
+## 1.4 追加分のテスト結果
+実行日: 2026-11-03（Node v22 / Chromium + SwiftShader）
+
+| 種別 | 結果 |
+|---|---|
+| 単体 `npm test` | **314 / 314 PASS**（既存 266 + 新規 48） |
+| 実ブラウザ `npm run test:browser` | **49 / 49 PASS**（既存の機能テスト + 新規 4 + ページ起動 13。`tests/browser/report.json`） |
+| ベンチ `npm run bench:streaming` | 実行済み。`bench/results/streaming-v1.4-node.json` |
+
+新規単体テスト 48 件（`tests/unit/streaming.test.js`）の対象: API・読み込み/解放・ヒステリシス・上限数・非同期予算・同時数制限・優先度・途中キャンセル・高速移動・キャッシュ・シード再現性・チャンク境界一致・メッシュの向き・LOD 切替・カリング・オクルージョン・高さ場物理（球/箱/カプセル/レイ）・Entity の休眠/復元/チャンク間移動・計測・メモリ段階解放・長距離移動でのメモリ非増加。
+仕様書の項目との対応: 読み込み/解放、境界の一貫性、高速移動、キャンセル、同時数制限、メモリ解放、LOD 切替、物理オブジェクトのチャンク跨ぎ、長距離でのメモリ増加なし、既存 Game Runtime テスト、既存の描画・物理テスト（既存分は無変更で通過）。
+
+新規実ブラウザテスト: 実描画での地形表示と GPU 資源の非増加／描画統計と StreamingWorld 統計の整合／高さ場物理と Entity 休眠/復元／デモの自動歩行（FPS 60・P95 20.4 ms・最大 29.9 ms、420×260）。
+**注意**: 実 GPU・他ブラウザ・スマートフォンでは未実施。
+
+## 1.5 追加分のテスト
+詳細な結果・12 項目の実施状況・見つかったバグ・未実施項目は [TEST_REPORT_1.5.md](TEST_REPORT_1.5.md)。
+- 単体（Node）: `npm test` → 355 件（既存 314 + 新規 41: `v15-workers` 16 / `v15-origin` 8 / `v15-lod` 8 / `v15-streaming` 9）。
+- 実ブラウザ: `npm run test:browser`（既存 49 件）、`npm run test:browser15`（1.5 新規。実 Web Worker 生成の一致・クラッシュ復旧・CSM 描画・ジオモーフ/フェード描画・遠方精度・原点再配置の画像一致・長時間の GPU 資源・モバイルエミュレーション・新デモページ起動 5 件。計 13 件）。
+- ベンチ: `npm run bench:v15`、ブラウザは `bench/worker-compare.html`。**ブラウザは SwiftShader（ソフトウェア描画）で、実 GPU の値ではない**。
+- 未実施: Firefox / Safari / 実 GPU / スマートフォン実機 / 数時間の連続稼働。

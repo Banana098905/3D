@@ -1,5 +1,69 @@
 # 変更履歴
 
+## 2.0.0 — 汎用エンジン拡張（ソース版）
+- 追加: 実験的な `HingeConstraint`（ローカルアンカー/軸、角度制限、トルク制限モーター）。メインモジュールからも公開。
+- 追加: `PostProcessPipeline` と WebGL2 の画面合成パス。Posterization / ordered dithering / outline / pixelation の切替、調整可能な解像度スケールを提供。
+- 追加: `StreamingWorld.editTerrain()` の raise/lower/flatten ブラシ、編集中の表示・高さ場コライダー更新、編集ジャーナルの保存/復元。
+- 追加: `NavigationGrid` のA*経路探索、capsuleベース `CharacterController`、`FixedConstraint` / `SpringConstraint`、階層Bone/Skeleton/SkeletalAnimator API。
+- 追加: `WaterSystem`、`SkySystem`、Fog shader、`DayNightCycle`、`createDecal()` / `createText3D()`、Game save containerと環境/地形ジャーナル保存。
+- 改善: `SkySystem` がカメラ追従する頂点カラーのグラデーションドームを描画し、通常メッシュ用Fogから除外。Day/Nightサイクルの太陽位相を補正。
+- 改善: Save/Load が時計状態、名前付きGameObjectの有効状態・タグ・Transform、既存剛体の速度/睡眠状態まで記録・復元。既存剛体の照合と再生成制限は文書化。
+- 修正: CharacterControllerの接地レイが自身の剛体を無視。NavigationGridが不正なセル座標とA*ヒューリスティックを壊す低コスト値を拒否。
+- 追加: 実験的な `SliderConstraint`（軸移動・移動範囲・力制限速度モーター）と `ConeConstraint`（アンカーと円錐角度制限）を公開APIへ追加。
+- 追加: 実験的な `GenericConstraint` で、アンカー座標系の線形上下限と相対Euler角の上下限を3軸ずつ設定可能。
+- 改善: `FogSystem.heightFalloff` / `baseHeight` がシェーダへ反映され、地面付近で濃くなる高さフォグを設定可能。SkySystemの `stars` オプションで夜間の星を描画。
+- 改善: WaterSystemの分割面を2方向の波で変形し、`heightAt()` / `setHeight()` / `serialize()` / `restore()` を追加。NavigationGridへ円形障害物、経路平滑化、検証付き保存/復元を追加。
+- 改善: CharacterControllerへジャンプバッファとcoyote timeを追加。`createDecal()`が任意の静的Meshから投影パッチを切り出し、`createText3D()`は複数行表示と`setText()`更新に対応。
+- 改善: `CharacterController({stepHeight})`に低い障害物のレイ判定補助を追加。上方の空き、着地点の傾斜と段差高を調べてから移動します（複雑な段差は対象外）。
+- 追加: `Skeleton.bindMesh(mesh,{indices,weights})` に4ウェイトCPUスキニングを追加。`SkeletalAnimator.update(dt)`でCPU頂点/法線を更新し、bindingを解除可能。
+- 改善: `SkeletalAnimator.play(name,{fade})` にボーンポーズのクリップ間フェードを追加。
+- 追加: `SkeletalAnimator` の `clip.events` と `onEvent` コールバックでタイムラインイベントを通知。
+- 修正: Day/Night のライト方向を正規化し、昼夜の即時設定が更新間隔設定時も直ちに反映されるよう変更。
+- 改善: Save/Load が0のゲーム速度を維持し、既存エンティティのレイヤーとタグ集合を正確に復元。
+- 改善: `SkySystem.serialize()` / `restore()` で色、時刻、星の構成も保存/復元可能に。
+- 追加: `examples/hinge-tree-demo.html`、`examples/postprocess-demo.html`、`examples/terrain-edit-demo.html`、`examples/environment-demo.html`。
+
+## 1.5.0 — Open World Performance & Stability
+1.4.0 の上に追加した層です（書き直しなし。1.4.0 の公開 API とテストは維持）。**変更の理由**を併記します。
+- 追加: **Terrain Generation Worker System**（`TerrainWorkerPool` / `runTerrainJob` / `StreamingWorld({workers})`）。理由: 高速移動時にメインスレッドで地形を作ると P95 が数 ms 悪化するため。Transferable ArrayBuffer、優先度・キャンセル、クラッシュ復旧・タイムアウト・自動フォールバック、同期生成とビット単位で同一（シード再現性）。生成 / メッシュ構築 / GPU 登録を分離。→ [docs/WORKER_TERRAIN.md](docs/WORKER_TERRAIN.md)
+- 追加: **Floating Origin**（`FloatingOrigin`、`RigidBodyWorld.shiftOrigin`、`Game({origin})`）。理由: 数千 km 先では Float32 の刻みが 0.1〜0.5 m になり描画・物理が揺れるため。チャンク・ECS・剛体・ノード・カメラを同期、絶対座標は Float64 のまま。→ [docs/FLOATING_ORIGIN.md](docs/FLOATING_ORIGIN.md)
+- 追加: **LOD 改善**: 頂点ジオモーフィング、隣接 LOD 差 ≤ 1、速度連動 LOD、最短保持フレーム、`LODGroup` のディザ・クロスフェード。LOD は描画のみに影響しコリジョンは常に最高精細。理由: 切替時のポップと境界の継ぎ目・ちらつきの抑制。
+- 追加: **ストリーミング安定化**: 進行方向の先読み、速度適応、生成失敗の指数バックオフ、解放と再要求の競合対策、GPU 事前アップロード、`flush()` / `whenIdle()`。理由: 高速移動での読み込み遅れと引っかかりの低減。**同期モードでは先読みでメインスレッド時間が増える**（[docs/PERFORMANCE.md](docs/PERFORMANCE.md)。`lookAhead: 0` で 1.4.0 相当）。
+- 追加: **Cascaded Shadow Maps**（`light.shadow.cascades` 2〜4、`distance`、`cascadeSplits`。配列深度テクスチャ。非対応時は単一マップへ自動フォールバック）。
+- 追加: `StreamingWorld({castShadow})`（既定 false。地形・木・岩が影を落とす。CSM を地形で使うため）。
+- 追加: メモリ/負荷: `ArrayPool` / `ObjectPool` / `MainThreadMonitor`、Worker・原点・先読みを含む `getStats()` / `getWorkerStats()`。
+- 追加: デモ（Worker 地形 / Floating Origin / LOD 比較 / 大規模探索）、`bench/v15-streaming-bench.mjs`、`bench/worker-compare.html`、`tests/browser/run15.mjs`、単体テスト 41 件・実ブラウザテスト 13 件、ドキュメント（WORKER_TERRAIN / FLOATING_ORIGIN / API_1.5 / TEST_REPORT_1.5 / MIGRATION の 1.5 節 / LIMITATIONS の 1.5 節）。
+- 修正（テスト中に発見）: CSM→単一影への切替時の GL 例外、影なしフレームでの古い CSM 状態、Worker 無効化がタスクなしのとき通知されない、`Engine.getStats()` に `shadowCascades` が無い。詳細は [docs/TEST_REPORT_1.5.md](docs/TEST_REPORT_1.5.md)。
+- 変更: `VERSION` を `1.5.0` に（これに伴い 1.4.0 のテスト 1 行の期待値を更新）。
+- 未検証: 実 GPU・Firefox・Safari・スマートフォン実機・数時間の連続稼働。Worker のブラウザでの性能優位は未実証（Node では実測）。→ [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
+
+## 1.4.0 — Open World Streaming
+- 追加: `StreamingWorld`（`src/world/`）。`game.createStreamingWorld(opts)`（別名 `game.world.createStreamingWorld`）、`setCenter` / `update` / `getChunkAt` ほか
+  - チャンクグリッド、半径による自動読み込み/解放（ヒステリシス）、上限数、優先度（足元・進行方向）、時間予算付きの非同期（協調的）読み込み、同時数制限、途中キャンセル、LRU キャッシュ
+  - 地形生成は独立モジュール（`TerrainGenerator`。シード再現性、高さ・法線・色・マテリアル ID、木と岩の散布）。チャンク境界は高さ・法線・色とも完全一致、LOD 差はスカートで隠蔽
+  - LOD 4 段（ヒステリシス・最短保持・先作り差し替え）、個別メッシュ用 `LODManager`、木は 3 段の InstancedMesh
+  - フラスタムカリング（描画のみ。ロジックは止めない）、実験的な地形オクルージョン（既定 OFF）
+  - メモリ予算の 4 段階解放、物理のチャンク単位登録/解除、Entity の active/frozen/dormant（削除しない・状態保持・復元）、距離別の更新頻度
+  - 計測 `getStats()`（生成/読み込み/解放時間、アクティブ数、LOD 別数、描画数、FPS/P95、メモリ。測れない値は `null`）
+- 追加: 高さ場コライダ `shape:'heightfield'`（静的専用。球・カプセル・箱・レイ。描画メッシュと同一の三角形分割）
+- 追加: `examples/open-world-demo.html`（三人称視点・開発者デバッグパネル別枠・5 km テレポート・20 秒ベンチ）、`bench/streaming-bench.mjs`、`docs/STREAMING_API.md`
+- 既存コードの変更: `src/game/game.js`（`createStreamingWorld` と統計・破棄）、`src/rigid/world.js` / `manifold.js` / `collision/shapes.js` / `narrowphase.js`（高さ場の追加。既存形状の挙動は変更なし）、`src/index.js`（エクスポート）、VERSION を '1.4.0' へ
+- **不具合修正**: `InstancedMesh` のコンストラクタで `_gpu` を LOD 初期化より後に作っていたため、LOD 付き InstancedMesh の生成で例外になる問題を修正（`src/node.js`）
+- 既存テストの変更は**バージョン文字列の期待値 1 か所のみ**（1.3.0 → 1.4.0）
+- テスト: 単体 266 → 314（48 件追加）、実ブラウザ 44 → 49（デモのページ起動を含む）
+- 未実装・未検証は docs/LIMITATIONS.md の「1.4 追加分」
+
+## 1.3.0 — Game Runtime Core
+- 追加: `Game`（`src/game/`）。ゲームループ（Update/FixedUpdate/LateUpdate/Render、固定刻み、FPS 上限、一時停止/再開、ゲーム速度、タブ非表示、暴走防止、描画 FPS と物理の分離）
+- 追加: ECS（ハンドル世代、SoA 型付き配列、増分クエリ、システム、有効/無効、親子、タグ/レイヤー、プレハブ、オブジェクトプール、構造変更の保留）
+- 追加: `GameInput`（アクション/軸/アクションマップ、pressed/down/released、FixedUpdate 用ラッチ、視点、ポインター/タッチ/ゲームパッド、ポインターロック、FPS/TPS プリセット）
+- 追加: `SceneManager`（非同期読み込み、切替、取消、解放保証、状態引き継ぎ `GameState`）
+- 追加: `GameObjects`（character/npc/item/trigger/effect/prop、剛体連携、接触イベントの遅延配信、レイキャスト、範囲検索、インタラクション）
+- 追加: サンプル 4 本、`bench/game-bench.mjs`、`docs/GAME_RUNTIME.md`、`docs/GAME_API.md`
+- 既存コードの変更: `Engine#stepFrame(dt)` と `RigidBodyWorld#prepareKinematicNodes()` の追加、VERSION を '1.3.0' へ。既存テストの変更は**バージョン文字列の期待値 1 か所のみ**（それ以外の既存 194 件は無変更で通過）
+- テスト: 単体 194 → 266（72 件追加）、実ブラウザ 34 → 44
+- 既知の制限は docs/LIMITATIONS.md の「1.3 追加分」
+
 ## 1.2.0
 - 追加: `RigidBodyWorld`（3D 剛体）。static/dynamic/kinematic/sensor/軽量(lockRotation)、クォータニオン・角速度・トルク・慣性（球/箱/カプセル）、多点接触マニフォールド（特徴ID・累積インパルス・ウォームスタート）、逐次インパルス+スプリットインパルス、静/動摩擦、反発しきい値、島単位スリープ、芯球 CCD（部分実装）、固定刻み（時間予算・破棄時間）、Node 同期+Slerp 補間、デバッグ描画（既定 OFF）、統計
 - 追加: 拘束の基盤（`addConstraint`）と実験的な `DistanceConstraint` / `BallSocketConstraint`（**Hinge/Fixed は未実装**）
@@ -24,3 +88,4 @@
 
 ## 1.0.0
 初版（試作版 2.0 からの汎用化）。
+

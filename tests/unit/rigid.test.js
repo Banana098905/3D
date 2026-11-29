@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RigidBodyWorld } from '../../src/rigid/world.js';
 import { generateManifold, ContactOut } from '../../src/rigid/manifold.js';
 import { computeLocalInertia } from '../../src/rigid/inertia.js';
-import { DistanceConstraint, BallSocketConstraint } from '../../src/rigid/constraints.js';
+import { DistanceConstraint, BallSocketConstraint, HingeConstraint } from '../../src/rigid/constraints.js';
 import { quatToAxes } from '../../src/collision/shapes.js';
 import { Node } from '../../src/node.js';
 
@@ -385,9 +385,22 @@ test('拘束(実験的): 距離拘束の振り子が長さを保つ / ボール�
   w2.addConstraint(new BallSocketConstraint({ a: s, b: box, anchorA: [0, 0, 0], anchorB: [-1, 0, 0] })); let e2 = 0; for (let i = 0; i < 300; i++) { w2.step(DT); const p = w2.getPosition(box), q = w2.getOrientation(box); const ax = 1 - 2 * (q[1] * q[1] + q[2] * q[2]), ay = 2 * (q[0] * q[1] + q[2] * q[3]), az = 2 * (q[0] * q[2] - q[1] * q[3]); e2 = Math.max(e2, Math.hypot(p[0] - ax, p[1] - 10 - ay, p[2] - az)); }
   assert.ok(e2 < 0.1, 'アンカー誤差 ' + e2); assert.ok(w2.getPosition(box)[1] < 10.5 && w2.getPosition(box)[1] > 8.5);
 });
+test('HingeConstraint: モーターで回転し、角度制限を越えず支点を保つ', () => {
+  const w = mk({ enableSleeping: false, gravity: [0, 0, 0] });
+  const anchor = w.addBody({ type: 'static', shape: 'sphere', radius: 0.1, position: [0, 0, 0] });
+  const arm = w.addBody({ shape: 'box', halfExtents: [1, 0.15, 0.15], position: [1, 0, 0] });
+  const hinge = new HingeConstraint({ a: anchor, b: arm, anchorA: [0, 0, 0], anchorB: [-1, 0, 0], axisA: [0, 0, 1], axisB: [0, 0, 1], lowerLimit: -0.35, upperLimit: 0.35, motorEnabled: true, motorSpeed: 4, maxMotorTorque: 30 });
+  w.addConstraint(hinge);
+  for (let i = 0; i < 240; i++) w.step(DT);
+  assert.ok(hinge.angle > 0.25 && hinge.angle < 0.42, 'hinge angle ' + hinge.angle);
+  const p = w.getPosition(arm), q = w.getOrientation(arm);
+  const anchorX = p[0] + (1 - 2 * (q[1] * q[1] + q[2] * q[2])) * -1 - (2 * (q[0] * q[1] + q[2] * q[3])) * 0;
+  const anchorY = p[1] - 2 * (q[0] * q[1] + q[2] * q[3]);
+  assert.ok(Math.hypot(anchorX, anchorY) < 0.08, `anchor drift ${anchorX}, ${anchorY}`);
+});
 
 /* ============================================================ エンジン統合 */
 test('Engine 統合: enableRigidBodyPhysics は既存 enablePhysics と共存できる', async () => {
-  const { RigidBodyWorld: R, PhysicsWorld, version } = await import('../../src/index.js'); assert.equal(version, '1.2.0'); assert.equal(typeof R, 'function');
+  const { RigidBodyWorld: R, PhysicsWorld, version } = await import('../../src/index.js'); assert.equal(version, '2.0.0'); assert.equal(typeof R, 'function');
   const old = new PhysicsWorld({ bounds: { min: [-5, -5, -5], max: [5, 5, 5] } }); old.addBody({ radius: 0.5 }); old.advance(0.1);
 });

@@ -11,9 +11,11 @@
  * 対応する組み合わせ（種別順 球 < 箱(OBB/AABB) < カプセル < 平面）:
  *   球×球 / 球×箱 / 球×カプセル / 球×平面 / 箱×箱(SAT+クリッピング: 面接触は最大4点, 辺×辺は1点) / 箱×平面(最大4点)
  *   箱×カプセル(最近点 + 端点の最大2点: 近似マニフォールド) / カプセル×カプセル(平行なら2点) / カプセル×平面(最大2点)
+ *   1.4: 球/箱/カプセル × 高さ場（collision/heightfield.js）。
  *   平面×平面は静的どうしなので常に「接触なし」。
  */
 import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE } from '../collision/shapes.js';
+import { sphereHeightfield, capsuleHeightfield, boxHeightfield } from '../collision/heightfield.js';
 
 export const MAX_MANIFOLD_POINTS = 4;
 const CAP = 16, EPS = 1e-9;
@@ -341,12 +343,16 @@ function capsulePlane(S, a, b, o, m) { // a=カプセル, b=平面
 const TY = [SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE]; void TY;
 const NONE = null;
 /** [typeA][typeB] (typeA <= typeB)。AABB(1) と OBB(2) は同じ箱として扱う（rotm が単位なら AABB）。 */
+const hfSphere = (S, a, b, o, m) => sphereHeightfield(S, a, b, o, m, add, setN);
+const hfBox = (S, a, b, o, m) => boxHeightfield(S, a, b, o, m, add, setN);
+const hfCapsule = (S, a, b, o, m) => capsuleHeightfield(S, a, b, o, m, add, setN);
 const TABLE = [
-  /* 球     */ [sphereSphere, sphereBox, sphereBox, sphereCapsule, spherePlane],
-  /* AABB   */ [NONE, boxBox, boxBox, boxCapsule, boxPlane],
-  /* OBB    */ [NONE, NONE, boxBox, boxCapsule, boxPlane],
-  /* カプセル */ [NONE, NONE, NONE, capsuleCapsule, capsulePlane],
-  /* 平面   */ [NONE, NONE, NONE, NONE, NONE]
+  /* 球     */ [sphereSphere, sphereBox, sphereBox, sphereCapsule, spherePlane, hfSphere],
+  /* AABB   */ [NONE, boxBox, boxBox, boxCapsule, boxPlane, hfBox],
+  /* OBB    */ [NONE, NONE, boxBox, boxCapsule, boxPlane, hfBox],
+  /* カプセル */ [NONE, NONE, NONE, capsuleCapsule, capsulePlane, hfCapsule],
+  /* 平面   */ [NONE, NONE, NONE, NONE, NONE, NONE],
+  /* 高さ場 */ [NONE, NONE, NONE, NONE, NONE, NONE]   // 1.4: 球/箱/カプセル × 高さ場（高さ場は静的なので高さ場どうしは常に接触なし）
 ];
 /** この形状の組み合わせに対応した接触生成があるか（平面×平面は「静的どうし」なので false）。 */
 export function isPairSupported(ta, tb) { const lo = ta <= tb ? ta : tb, hi = ta <= tb ? tb : ta; return !!TABLE[lo][hi]; }

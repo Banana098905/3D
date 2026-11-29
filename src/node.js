@@ -151,6 +151,7 @@ export class InstancedMesh extends Node {
     this.castShadow = !!o.castShadow; this.receiveShadow = !!o.receiveShadow; this.frustumCulled = o.frustumCulled !== false;
     this.spin = !!o.spin; this.spinSpeed = o.spinSpeed === undefined ? 1 : o.spinSpeed;
     this.maxDistance = o.maxDistance || Infinity; this.preciseRaycast = o.preciseRaycast !== false;
+    this._gpu = new Map(); // 1.4: addLOD(_gpuReset) がコンストラクタ内で呼ばれるので、先に初期化する
     this.lods = [{ geometry, distance: 0 }];
     for (const l of (o.lods || [])) this.addLOD(l.geometry, l.distance);
     this.capacity = 0; this.count = 0; this.matrices = new Float32Array(0); this.colors = new Float32Array(0);
@@ -250,7 +251,7 @@ export class DirectionalLight extends Light {
     super(color, intensity); this.type = 'DirectionalLight';
     this.direction = Float64Array.from(o.direction || [-0.45, -0.85, -0.55]);
     this.castShadow = !!o.castShadow;
-    this.shadow = Object.assign({ mapSize: 2048, extent: 30, bias: 0.0006, normalBias: 0.03, target: null }, o.shadow);
+    this.shadow = Object.assign({ mapSize: 2048, extent: 30, bias: 0.0006, normalBias: 0.03, target: null, cascades: 1, distance: 0, cascadeSplits: null }, o.shadow); // 1.5: cascades(2〜4)で Cascaded Shadow Maps。distance=影を描く最大距離（既定 extent*1.5）、cascadeSplits=各カスケードの遠端距離（既定は二乗配分）
   }
 }
 export class PointLight extends Light {

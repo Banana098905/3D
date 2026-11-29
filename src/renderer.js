@@ -16,7 +16,7 @@ export class WebGL2Renderer {
     this.gl = gl; this.disposed = false; this.lost = false;
     this._resources = new Set(); this.frustum = new Frustum(); this._lists = { lights: [], meshes: [], instanced: [] };
     this._opaque = []; this._transp = []; this._frame = 0; this._pass = 0;
-    this.stats = { drawCalls: 0, triangles: 0, instances: 0, visibleObjects: 0, culledObjects: 0, visibleChunks: 0, culledChunks: 0, shadowDrawCalls: 0, uploadMs: 0, uploadBytes: 0, vertices: 0, textureBytes: 0, visibilityCulled: 0, programs: 0, geometries: 0, textures: 0, gpuBytes: 0, shadows: false, gpuMs: null, gpuTimer: false };
+    this.stats = { drawCalls: 0, triangles: 0, instances: 0, visibleObjects: 0, culledObjects: 0, visibleChunks: 0, culledChunks: 0, shadowDrawCalls: 0, uploadMs: 0, uploadBytes: 0, vertices: 0, textureBytes: 0, visibilityCulled: 0, programs: 0, geometries: 0, textures: 0, gpuBytes: 0, shadows: false, shadowCascades: 0, gpuMs: null, gpuTimer: false };
     this._init();
   }
   _init() {
@@ -26,12 +26,13 @@ export class WebGL2Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.vertexAttrib3f(1, 0, 1, 0); gl.vertexAttrib2f(2, 0, 0); gl.vertexAttrib3f(3, 1, 1, 1);
-    this._white = null; this._shadow = null; this._shadowFailed = false; if (this.visibilityFilter === undefined) this.visibilityFilter = null;
+    this._csmN = 0; this._white = null; this._shadow = null; this._shadowFailed = false; if (this.visibilityFilter === undefined) this.visibilityFilter = null;
     this._aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this._timer = ext ? { ext, pending: [], active: null } : null; this.stats.gpuTimer = !!ext; this.stats.gpuMs = null;
     this._dirL = new Float32Array(MAX_DIR * 3); this._dirC = new Float32Array(MAX_DIR * 3); this._ptP = new Float32Array(MAX_POINT * 3); this._ptC = new Float32Array(MAX_POINT * 4);
     this._ambient = new Float32Array(3); this._nDir = 0; this._nPt = 0;
+    this._postTarget = null; this._postProgram = null; this._postVao = null;
   }
   /** コンテキスト消失時: すべてのGPUハンドルを無効化（CPU側データは保持）。 */
   handleContextLost() {
@@ -64,6 +65,33 @@ export class WebGL2Renderer {
   _use(p) { if (this._st.prog !== p) { this.gl.useProgram(p.program); this._st.prog = p; } }
   _bindVAO(v) { if (this._st.vao !== v) { this.gl.bindVertexArray(v); this._st.vao = v; } }
 
+  _ensurePostTarget(w, h) {
+    const gl = this.gl; let t = this._postTarget;
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); }
+    t = { w, h, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
+    gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+    if (!ok) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); this._postTarget = null; throw new MassiveEngineError('Post-process framebuffer is incomplete.', 'E_POSTPROCESS_FBO'); }
+    this._postTarget = t; return t;
+  }
+  _postPass(pipeline, w, h) {
+    const gl = this.gl, t = this._postTarget;
+    const vs = `#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}`;
+    const custom=[...pipeline.customShaders].filter(([,s])=>s.enabled), decl=[], body=[], bindings=[];
+    for(const [name,s] of custom){if(!/^[A-Za-z_]\w*$/.test(name))throw new MassiveEngineError('Invalid custom shader name: '+name,'E_SHADER');body.push(`{ vec4 color=c; ${s.fragmentBody}\n c=color; }`);for(const [u,v] of Object.entries(s.uniforms)){if(!/^[A-Za-z_]\w*$/.test(u))throw new MassiveEngineError('Invalid uniform name: '+u,'E_SHADER');const len=Array.isArray(v)||ArrayBuffer.isView(v)?v.length:0,type=len>=2&&len<=4?'vec'+len:'float';decl.push(`uniform ${type} u_${name}_${u};`);bindings.push([`u_${name}_${u}`,v,type]);}}
+    let fs = `#version 300 es\nprecision highp float;uniform sampler2D uSource;uniform vec2 uResolution;uniform vec2 uOutputResolution;uniform int uPosterize;uniform float uLevels;uniform int uDither;uniform float uDitherStrength;uniform int uPixelate;uniform float uPixelSize;uniform int uOutline;uniform float uEdge;uniform vec3 uOutlineColor;out vec4 outColor;float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}void main(){vec2 uv=gl_FragCoord.xy/uOutputResolution;if(uPixelate==1){vec2 px=max(vec2(1.0),uResolution/uPixelSize);uv=(floor(uv*px)+.5)/px;}vec4 c=texture(uSource,uv);if(uPosterize==1)c.rgb=floor(c.rgb*uLevels+.5)/uLevels;if(uDither==1){float b[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);ivec2 q=ivec2(gl_FragCoord.xy)&ivec2(3);float d=(b[q.y*4+q.x]/16.-.5)*uDitherStrength;c.rgb+=d;}if(uOutline==1){vec2 t=1.0/uResolution;float e=abs(lum(texture(uSource,uv+vec2(t.x,0.)).rgb)-lum(texture(uSource,uv-vec2(t.x,0.)).rgb))+abs(lum(texture(uSource,uv+vec2(0.,t.y)).rgb)-lum(texture(uSource,uv-vec2(0.,t.y)).rgb));if(e>uEdge)c.rgb=uOutlineColor;}${body.join('\n')}outColor=vec4(clamp(c.rgb,0.,1.),c.a);}`;
+    fs=fs.replace('out vec4 outColor;',`${decl.join('\n')}\nout vec4 outColor;`);
+    if (!this._postProgram||this._postRevision!==pipeline.revision) {if(this._postProgram)gl.deleteProgram(this._postProgram);const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new MassiveEngineError(gl.getShaderInfoLog(s)||'post shader compile failed','E_SHADER');return s;};const a=compile(gl.VERTEX_SHADER,vs),b=compile(gl.FRAGMENT_SHADER,fs),p=gl.createProgram();gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);gl.deleteShader(a);gl.deleteShader(b);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new MassiveEngineError(gl.getProgramInfoLog(p)||'post shader link failed','E_SHADER');this._postProgram=p;this._postRevision=pipeline.revision;this._postVao=this._postVao||gl.createVertexArray(); }
+    const get=n=>gl.getUniformLocation(this._postProgram,n), effect=n=>pipeline.effects.get(n)||{};
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.useProgram(this._postProgram);gl.bindVertexArray(this._postVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);
+    gl.uniform1i(get('uSource'),0);gl.uniform2f(get('uResolution'),w,h);gl.uniform2f(get('uOutputResolution'),this.canvas.width,this.canvas.height);
+    const po=effect('posterize'),di=effect('dithering'),pi=effect('pixelation'),ou=effect('outline');
+    gl.uniform1i(get('uPosterize'),po.enabled?1:0);gl.uniform1f(get('uLevels'),po.levels||6);gl.uniform1i(get('uDither'),di.enabled?1:0);gl.uniform1f(get('uDitherStrength'),di.strength||0);gl.uniform1i(get('uPixelate'),pi.enabled?1:0);gl.uniform1f(get('uPixelSize'),pi.pixelSize||1);gl.uniform1i(get('uOutline'),ou.enabled?1:0);gl.uniform1f(get('uEdge'),ou.threshold||.12);gl.uniform3fv(get('uOutlineColor'),ou.color||[0,0,0]);for(const [n,v,type] of bindings){const loc=get(n);if(type==='float')gl.uniform1f(loc,v);else gl['uniform'+type.slice(-1)+'fv'](loc,v);}gl.drawArrays(gl.TRIANGLES,0,3);gl.bindVertexArray(null);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);this._st.prog=null;this._st.vao=null;this._st.depthTest=true;this._st.depthWrite=true;this._st.tex0=null;this.stats.drawCalls++;this.stats.triangles++;
+  }
+
   /* ---------- ジオメトリ ---------- */
   _buf(target, data, usage = this.gl.STATIC_DRAW) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, usage); return b; }
   _geo(geo) {
@@ -74,12 +102,14 @@ export class WebGL2Renderer {
     g = { version: geo.version, bytes: geo.byteSize, mode: geo.mode === 'lines' ? gl.LINES : gl.TRIANGLES, bufs: [], index: null, indexType: 0, count: geo.indexCount };
     const vao = g.vao = gl.createVertexArray(); gl.bindVertexArray(vao); this._st.vao = vao;
     const attr = (loc, data, size) => { if (!data) return; const b = this._buf(gl.ARRAY_BUFFER, data); g.bufs.push(b); g.attribBufs = g.attribBufs || {}; g.attribBufs[loc] = [b, size]; gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-    attr(0, geo.positions, 3); attr(1, geo.normals, 3); attr(2, geo.uvs, 2); attr(3, geo.colors, 3);
+    attr(0, geo.positions, 3); attr(1, geo.normals, 3); attr(2, geo.uvs, 2); attr(3, geo.colors, 3); if (geo.morph) attr(9, geo.morph, 1);
     if (geo.indices) { g.index = this._buf(gl.ELEMENT_ARRAY_BUFFER, geo.indices); g.indexType = geo.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; }
     gl.bindVertexArray(null); this._st.vao = null;
     this._bytes.geo += g.bytes; geo._gpu.set(this, g); this._resources.add(geo); this.stats.geometries = this._countRes('geo');
     return g;
   }
+  /** 1.5: 描画の前にジオメトリを GPU へ登録（アップロード）しておく。大量のチャンクが同じフレームで初めて描画されたときの一瞬の停止を避けるために使う。 */
+  uploadGeometry(geo) { if (this.disposed || this.lost || this.gl.isContextLost()) return false; this._geo(geo); return true; }
   _releaseGeo(g) { const gl = this.gl; if (!gl.isContextLost()) { for (const b of g.bufs) gl.deleteBuffer(b); if (g.index) gl.deleteBuffer(g.index); gl.deleteVertexArray(g.vao); } this._bytes.geo -= g.bytes; }
   _freeGeometry(geo) { const g = geo._gpu.get(this); if (g) { this._releaseGeo(g); geo._gpu.delete(this); this._resources.delete(geo); if (this._st.vao === g.vao) this._st.vao = null; this.stats.geometries = this._countRes('geo'); } }
   _countRes(kind) { let n = 0; for (const r of this._resources) { if (kind === 'geo' && r.positions) n++; else if (kind === 'tex' && r.wrapS) n++; } return n; }
@@ -166,7 +196,7 @@ export class WebGL2Renderer {
   /* ---------- シャドウマップ ---------- */
   _ensureShadow(size) {
     const gl = this.gl;
-    if (this._shadow && this._shadow.size === size) return this._shadow;
+    if (this._shadow && this._shadow.size === size && !this._shadow.array) return this._shadow;
     this._freeShadow();
     const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -182,8 +212,57 @@ export class WebGL2Renderer {
     this._bytes.shadow = size * size * 4;
     return (this._shadow = { tex, fbo, size });
   }
+  /** 1.5: Cascaded Shadow Maps 用の深度テクスチャ配列（layers 枚）。作れない／フレームバッファ不完全なら null（呼び出し側は単一シャドウマップへ戻る）。 */
+  _ensureShadowArray(size, layers) {
+    const gl = this.gl; if (this._shadow && this._shadow.size === size && this._shadow.layers === layers) return this._shadow;
+    this._freeShadow();
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT24, size, size, layers, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, tex, 0, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok || gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(tex); gl.deleteFramebuffer(fbo); this._csmFailed = true; return null; }
+    this._bytes.shadow = size * size * 4 * layers; return (this._shadow = { tex, fbo, size, layers, array: true });
+  }
   _freeShadow() { const s = this._shadow; if (!s) return; if (!this.gl.isContextLost()) { this.gl.deleteTexture(s.tex); this.gl.deleteFramebuffer(s.fbo); } this._shadow = null; this._bytes.shadow = 0; this._st.tex1 = null; }
   get shadowSupported() { return !this._shadowFailed; }
+
+  /** 1.5: Cascaded Shadow Maps。視錐台をカメラからの距離で nC 枚に分け、それぞれを 1 枚の深度テクスチャ配列の層へ描く。近いほど高解像度。 */
+  _renderCascades(S, caster, camera, lists, base, size, nC) {
+    const gl = this.gl, sh = caster.shadow, cam = base.cam, d = caster.direction, dl = Math.hypot(d[0], d[1], d[2]) || 1, L = [d[0] / dl, d[1] / dl, d[2] / dl];
+    let fx = -camera._world[8], fy = -camera._world[9], fz = -camera._world[10]; const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    const aspect = this.canvas.width / Math.max(1, this.canvas.height), diag = Math.hypot(1, aspect) * Math.tan(camera.fov * Math.PI / 360), D = sh.distance > 0 ? sh.distance : sh.extent * 1.5;
+    const splits = [], mats = new Float32Array(64), sp = new Float32Array(4), sc = new Float32Array(4);
+    for (let i = 0; i < nC; i++) splits.push(sh.cascadeSplits && sh.cascadeSplits[i] > 0 ? sh.cascadeSplits[i] : D * Math.pow((i + 1) / nC, 2));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo); gl.viewport(0, 0, size, size); gl.colorMask(false, false, false, false);
+    gl.depthMask(true); this._st.depthWrite = true; gl.enable(gl.DEPTH_TEST); this._st.depthTest = true; gl.disable(gl.BLEND); this._st.blend = false; gl.enable(gl.CULL_FACE); this._st.cull = true;
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
+    let r0 = 1;
+    for (let i = 0; i < nC; i++) {
+      const n = i ? splits[i - 1] : camera.near, f = splits[i], mid = (n + f) / 2, r = Math.max(1, Math.ceil(Math.hypot((f - n) / 2, f * diag))); if (i === 0) r0 = r;
+      const c = [cam[0] + fx * mid, cam[1] + fy * mid, cam[2] + fz * mid];
+      mat4.lookAt(_lv, [c[0] - L[0] * r * 2, c[1] - L[1] * r * 2, c[2] - L[2] * r * 2], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
+      mat4.ortho(_lp, -r, r, -r, r, 0.01, r * 4.5); mat4.multiply(_lvp, _lp, _lv);
+      const cw = vec3.transformMat4(new Float64Array(3), c, _lvp), tx = cw[0] * 0.5 * size, ty = cw[1] * 0.5 * size; // テクセルスナップ（揺れ防止）
+      _lvp[12] += (Math.round(tx) - tx) / (0.5 * size); _lvp[13] += (Math.round(ty) - ty) / (0.5 * size);
+      mat4.multiply(_sm, _bias, _lvp); mats.set(_sm, i * 16); sp[i] = f; sc[i] = r / r0;
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, S.tex, 0, i); gl.clear(gl.DEPTH_BUFFER_BIT); this._pass++;
+      const sphere = [c[0], c[1], c[2], r * 1.75], sctx = Object.assign({}, base, { vpF: Float32Array.from(_lvp) });
+      for (const m of lists.meshes) {
+        if (!m.castShadow || m.material.transparent || m.material.alphaTest > 0 || m.geometry.mode !== 'triangles') continue;
+        m.updateWorldBounds(); const cx = (m.wmin[0] + m.wmax[0]) / 2, cy = (m.wmin[1] + m.wmax[1]) / 2, cz = (m.wmin[2] + m.wmax[2]) / 2, rr = Math.hypot(m.wmax[0] - m.wmin[0], m.wmax[1] - m.wmin[1], m.wmax[2] - m.wmin[2]) / 2;
+        if (Math.hypot(cx - sphere[0], cy - sphere[1], cz - sphere[2]) > rr + sphere[3]) continue;
+        this._drawMesh(m, sctx, true);
+      }
+      for (const m of lists.instanced) { if (m.castShadow && !m.material.transparent && m.geometry.mode === 'triangles') this._drawInstanced(m, sctx, true, sphere); }
+    }
+    for (let i = nC; i < 4; i++) sp[i] = splits[nC - 1];
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    Object.assign(base, { shadowOn: true, cascadeMatF: mats, cascadeSplits: sp, cascadeScale: sc, cascades: nC, shadowSize: size, shadowBias: sh.bias, normalBias: sh.normalBias });
+  }
 
   /* ---------- GPUタイマ ---------- */
   _timerBegin() {
@@ -209,18 +288,22 @@ export class WebGL2Renderer {
     if (st.cull !== cu) { cu ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); st.cull = cu; }
   }
   _flagsFor(mesh, geo, mat, instanced, shadowRecv) {
-    return { INSTANCED: instanced, MAP: !!(mat.map), VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === 'lines', ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit) };
+    return { INSTANCED: instanced, MAP: !!(mat.map), VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === 'lines', ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== undefined && mesh.fade !== null && !mat.transparent, FOG: !!(this._fog && !mesh.skipFog) };
   }
   _setFrame(p, ctx) {
     if (p.pass === this._pass) return; p.pass = this._pass; const gl = this.gl, L = (n) => this._loc(p, n);
     gl.uniformMatrix4fv(L('u_viewProj'), false, ctx.vpF); gl.uniform1f(L('u_time'), ctx.time);
     if (p.flags.DEPTH_ONLY) return;
     gl.uniform3fv(L('u_ambient'), this._ambient); gl.uniform3f(L('u_cam'), ctx.cam[0], ctx.cam[1], ctx.cam[2]);
+    if(p.flags.FOG){gl.uniform3fv(L('u_fogColor'),this._fog.color);gl.uniform2f(L('u_fogRange'),this._fog.near,this._fog.far);gl.uniform1f(L('u_fogDensity'),this._fog.density);gl.uniform1f(L('u_fogHeightFalloff'),this._fog.heightFalloff||0);gl.uniform1f(L('u_fogBaseHeight'),this._fog.baseHeight||0);}
     gl.uniform1i(L('u_numDir'), this._nDir); gl.uniform3fv(L('u_dirDir'), this._dirL); gl.uniform3fv(L('u_dirColor'), this._dirC);
     gl.uniform1i(L('u_numPoint'), this._nPt); gl.uniform3fv(L('u_pointPos'), this._ptP); gl.uniform4fv(L('u_pointColor'), this._ptC);
     if (p.flags.SHADOW_RECV) {
-      gl.uniformMatrix4fv(L('u_shadowMat'), false, ctx.shadowMatF); gl.uniform1f(L('u_normalBias'), ctx.normalBias); gl.uniform1f(L('u_shadowTexel'), 1 / ctx.shadowSize); gl.uniform1f(L('u_shadowBias'), ctx.shadowBias);
-      gl.uniform1i(L('u_shadowMap'), 1); this._bindTex(1, this._shadow.tex);
+      gl.uniform1f(L('u_normalBias'), ctx.normalBias); gl.uniform1f(L('u_shadowTexel'), 1 / ctx.shadowSize); gl.uniform1f(L('u_shadowBias'), ctx.shadowBias);
+      if (p.flags.CSM) {
+        gl.uniformMatrix4fv(L('u_shadowMats'), false, ctx.cascadeMatF); gl.uniform4fv(L('u_cascadeSplits'), ctx.cascadeSplits); gl.uniform4fv(L('u_cascadeScale'), ctx.cascadeScale); gl.uniform1i(L('u_numCascades'), ctx.cascades);
+        gl.uniform1i(L('u_shadowMap'), 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._shadow.tex); this._st.tex1 = null;
+      } else { gl.uniformMatrix4fv(L('u_shadowMat'), false, ctx.shadowMatF); gl.uniform1i(L('u_shadowMap'), 1); this._bindTex(1, this._shadow.tex); }
     }
   }
   _setMaterial(p, mat, depth) {
@@ -232,10 +315,12 @@ export class WebGL2Renderer {
   }
   _drawMesh(mesh, ctx, depth) {
     const gl = this.gl, geo = mesh.geometry, mat = mesh.material, g = this._geo(geo);
-    const flags = depth ? { DEPTH_ONLY: true } : this._flagsFor(mesh, geo, mat, false, ctx.shadowOn);
+    const flags = depth ? { DEPTH_ONLY: true, MORPH: !!(geo.morph && mesh.morphRange) } : this._flagsFor(mesh, geo, mat, false, ctx.shadowOn);
     const p = this._program(flags); this._use(p); this._setFrame(p, ctx);
     const w = mesh._world; for (let i = 0; i < 16; i++) _f32[i] = w[i];
     gl.uniformMatrix4fv(this._loc(p, 'u_model'), false, _f32);
+    if (p.flags.MORPH) { gl.uniform3f(this._loc(p, 'u_morphCam'), ctx.cam[0], ctx.cam[1], ctx.cam[2]); gl.uniform2f(this._loc(p, 'u_morph'), mesh.morphRange[0], mesh.morphRange[1]); }
+    if (p.flags.FADE) { gl.uniform1f(this._loc(p, 'u_fade'), mesh.fade); gl.uniform1f(this._loc(p, 'u_fadeOut'), mesh.fadeOut ? 1 : 0); }
     if (!depth) { mat4.normalMatrix(_n9, w); gl.uniformMatrix3fv(this._loc(p, 'u_normalMat'), false, _n9); }
     this._setMaterial(p, mat, depth);
     this._bindVAO(g.vao);
@@ -280,6 +365,7 @@ export class WebGL2Renderer {
     if (this.disposed) throw new MassiveEngineError('レンダラは破棄済みです。', 'E_DISPOSED');
     if (this.lost || gl.isContextLost()) return false;
     const st = this.stats; st.drawCalls = 0; st.triangles = 0; st.instances = 0; st.visibleObjects = 0; st.culledObjects = 0; st.visibleChunks = 0; st.culledChunks = 0; st.shadowDrawCalls = 0; st.uploadMs = 0; st.uploadBytes = 0; st.vertices = 0; st.visibilityCulled = 0;
+    this._fog=scene.fog&&scene.fog.enabled?scene.fog:null;
     this._frame++;
     scene.updateMatrices();
     const W = this.canvas.width, H = this.canvas.height;
@@ -308,10 +394,13 @@ export class WebGL2Renderer {
 
     const base = { time: ctx.time || 0, cam, lodBias: ctx.lodBias || 1, vpF: new Float32Array(16), shadowOn: false };
     // 影パス
-    const wantShadow = !!(ctx.shadows && caster && !this._shadowFailed);
+    const wantShadow = !!(ctx.shadows && caster && !this._shadowFailed); this._csmN = 0; if (!wantShadow) this.stats.shadowCascades = 0;
     if (wantShadow) {
-      const sh = caster.shadow, size = Math.min(sh.mapSize, ctx.shadowMapSize || sh.mapSize), S = this._ensureShadow(size);
-      if (S) {
+      const sh = caster.shadow, size = Math.min(sh.mapSize, ctx.shadowMapSize || sh.mapSize), nC = (sh.cascades | 0) > 1 && !this._csmFailed ? Math.min(4, sh.cascades | 0) : 1;
+      let S = nC > 1 ? this._ensureShadowArray(size, nC) : null; if (!S) S = this._ensureShadow(size); // CSM が作れない環境は単一シャドウマップへ戻る
+      this._csmN = S && S.array ? nC : 0; this.stats.shadowCascades = this._csmN || (S ? 1 : 0);
+      if (S && S.array) this._renderCascades(S, caster, camera, lists, base, size, nC);
+      if (S && !S.array) {
         const e = sh.extent, c = sh.target || ctx.shadowCenter || [cam[0] - camera._world[8] * e, cam[1] - camera._world[9] * e, cam[2] - camera._world[10] * e];
         const d = caster.direction, dl = Math.hypot(d[0], d[1], d[2]) || 1, L = [d[0] / dl, d[1] / dl, d[2] / dl];
         mat4.lookAt(_lv, [c[0] - L[0] * e * 2, c[1] - L[1] * e * 2, c[2] - L[2] * e * 2], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
@@ -338,7 +427,11 @@ export class WebGL2Renderer {
     st.shadows = base.shadowOn;
 
     // 本パス
-    gl.viewport(0, 0, W, H); this._pass++;
+    const post = ctx.postProcessing && ctx.postProcessing.active ? ctx.postProcessing : null;
+    let postW=W,postH=H;
+    if(post){const scale=post.resolutionScale||1;postW=Math.max(1,Math.round(W*scale));postH=Math.max(1,Math.round(H*scale));this._ensurePostTarget(postW,postH);gl.bindFramebuffer(gl.FRAMEBUFFER,this._postTarget.fbo);gl.viewport(0,0,postW,postH);}
+    else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0, 0, postW, postH); this._pass++;
     base.vpF = Float32Array.from(camera.viewProjection);
     const bg = scene.background; gl.clearColor(bg[0], bg[1], bg[2], 1);
     gl.depthMask(true); this._st.depthWrite = true; gl.enable(gl.DEPTH_TEST); this._st.depthTest = true;
@@ -356,6 +449,7 @@ export class WebGL2Renderer {
     transp.sort((a, b) => ((a.renderOrder || 0) - (b.renderOrder || 0)) || (b._sortKey - a._sortKey));
     for (const o of opaque) { this._renderState(o.material, false); o.type === 'Mesh' ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false); }
     for (const o of transp) { this._renderState(o.material, true); o.type === 'Mesh' ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false); }
+    if(post)this._postPass(post,postW,postH);
     this._bindVAO(null);
     this._timerEnd();
     st.textureBytes = this._bytes.tex; st.gpuBytes = this._bytes.geo + this._bytes.tex + this._bytes.inst + this._bytes.shadow + W * H * 8;
@@ -373,6 +467,7 @@ export class WebGL2Renderer {
     if (!gl.isContextLost()) {
       for (const r of Array.from(this._resources)) { if (r.positions) this._freeGeometry(r); else if (r.wrapS) this._freeTexture(r); else this._freeInstanced(r); }
       this._freeShadow(); if (this._white) gl.deleteTexture(this._white);
+      if(this._postTarget){gl.deleteFramebuffer(this._postTarget.fbo);gl.deleteTexture(this._postTarget.tex);gl.deleteRenderbuffer(this._postTarget.depth);this._postTarget=null;}if(this._postProgram)gl.deleteProgram(this._postProgram);if(this._postVao)gl.deleteVertexArray(this._postVao);
       for (const p of this.programs.values()) gl.deleteProgram(p.program);
       if (this._timer) for (const q of this._timer.pending) gl.deleteQuery(q);
     } else for (const r of this._resources) if (r._gpu) r._gpu.delete(this);

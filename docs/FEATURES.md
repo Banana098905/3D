@@ -19,7 +19,11 @@
 | WebGL コンテキスト喪失／復元 | ✅ | CPU 側データから自動再作成、復元後に自動再開 |
 | アセットの作成・登録・解放 | ✅ | `AssetManager` |
 | WebGPU | ❌ | 未実装。将来のバックエンド分離のためレンダラーを `renderer.js` に隔離している**だけ**です |
-| ポストエフェクト、スケルタルアニメ、glTF 読み込み、スカイボックス | ❌ | |
+| ポストプロセス（Posterization/Dithering/Outline/Pixelation・カスタム画面シェーダー） | ✅ | `PostProcessPipeline` |
+| Environment（水面波・昼夜・グラデーション空/星・距離/高さフォグ） | 🟡 | 水面反射/屈折、雲・大気散乱、体積フォグは未実装 |
+| ボーン階層アニメーション、クリップフェード/イベント、4ウェイトCPUスキニング | 🟡 | GPUスキニング、IK、ルートモーションは未実装 |
+| glTF 読み込み・GPUスキニング・WebGPU | ❌ | 未実装 |
+| メッシュ投影デカール・更新可能な複数行3D文字 | 🟡 | デカールは静的投影パッチ、文字はcanvas平面 |
 
 ## 大規模・性能
 | 機能 | 状態 | 備考 |
@@ -93,7 +97,7 @@ HTML script / ES モジュール ✅、create/start/stop/resume/dispose ✅、�
 ## アニメーション・パーティクル
 | 機能 | 状態 | 備考 |
 |---|---|---|
-| キーフレーム（位置・回転(四元数 slerp)・スケール・任意値）、イージング 15 種、クリップ、状態(クロスフェード)、イベント、ループ/一度/往復 | ✅ | スケルタル（ボーン）アニメは ❌ |
+| キーフレーム（位置・回転(四元数 slerp)・スケール・任意値）、イージング 15 種、クリップ、状態(クロスフェード)、イベント、ループ/一度/往復 | ✅ | 汎用Animator。Bone/Skeleton用の別APIは上記のCPUスキニング欄を参照 |
 | パーティクル（プール、一括更新、swap 削除、発光、決定的乱数） | 🟡 | CPU シミュレーションのみ。GPU 上の更新・テクスチャ付きスプライト・ソートは未実装 |
 
 ## 入力・音声・リソース
@@ -111,13 +115,21 @@ HTML script / ES モジュール ✅、create/start/stop/resume/dispose ✅、�
 | 負荷テスト A〜G | 🟡 | A,B,D は collision-bench（Node）、C,F,G は load-tests（Node）、E は render-bench（SwiftShader）で実測。**描画込みの複合 F（実 GPU）は未実施**。PERFORMANCE.md |
 
 ## 未実装のまま（誇張しないために明記）
-SAP、静的 BVH 再構築、衝突応答つきの新物理（`CollisionWorld` は検出のみ）、回転剛体・ジョイント・スリープ、
-動く物どうしの正確な CCD、オクルージョンカリングの判定本体、GPU パーティクル、スケルタルアニメ、glTF、WebGPU、
+SAP、静的 BVH 再構築、衝突応答つきの新物理（`CollisionWorld` は検出のみ）、
+動く物どうしの正確な CCD、オクルージョンカリングの判定本体、GPU パーティクル、GPU スキニング/IK/ルートモーション、glTF、WebGPU、
 Firefox/Safari/実 GPU/モバイルでの動作確認。
 
 
 ## 1.2 追加分（剛体物理）
 詳細・状態は [RIGID_BODY.md](RIGID_BODY.md)。
 - 実装: `RigidBodyWorld`（static/dynamic/kinematic/sensor/lockRotation、慣性、多点接触、逐次インパルス、摩擦、反発、スリープ、Node 同期・Slerp 補間、固定刻み、統計、デバッグ描画）
-- 部分実装: CCD（芯球近似・TOI で停止）、カプセル×箱（近似マニフォールド）、拘束（Distance/BallSocket は実験的）
-- 未実装: Hinge/Fixed 拘束、転がり/ねじり摩擦（接触時角減衰で近似）、重心オフセット・複合形状・メッシュ・凸包
+- 部分実装: CCD（芯球近似・TOI で停止）、カプセル×箱（近似マニフォールド）、拘束（Distance/BallSocket/Hinge/Fixed/Spring/Slider/Cone/Generic は実験的）
+- 未実装: 転がり/ねじり摩擦（接触時角減衰で近似）、重心オフセット・複合形状・メッシュ・凸包
+
+## 1.3 追加分（Game Runtime Core）— 詳細は [GAME_RUNTIME.md](GAME_RUNTIME.md)
+実装済み: ゲームループ（Update/FixedUpdate/LateUpdate/Render・固定刻み・FPS 上限・一時停止・速度変更・タブ非表示・暴走防止）／ECS（クエリ・システム・親子・タグ/レイヤー・プレハブ・プール）／入力（アクション・軸・マップ・視点・ポインター・タッチ・ゲームパッド・ポインターロック）／シーン管理（非同期読み込み・解放保証・状態引き継ぎ）／ゲームオブジェクト（character/npc/item/trigger/effect/prop・剛体連携・レイキャスト・範囲検索・インタラクション）。
+未実装: シーンのプリロード/ストリーミング、ECS の変換階層合成、トリガー滞在イベント、厳密な形状の範囲検索、仮想スティック等の UI、セーブ永続化、オーディオ/ネットワーク連携。
+
+## 1.4 Open World Streaming
+実装済み: チャンクグリッド / 自動読み込み・解放 / 優先度 / 時間予算つき非同期読み込み / キャンセル / キャッシュ / 地形生成（シード再現）/ 境界一致 / LOD（4 段・ヒステリシス）/ フラスタムカリング / メモリ段階解放 / 高さ場物理 / Entity 休眠・復元 / 計測 / デモ / デバッグパネル。
+実装済み: Web Worker 地形生成 / 地形LODジオモーフィング / 通常メッシュLODクロスフェード / FogSystem / Floating Origin（X/Z既定）。制限: Instance/半透明のLODフェード、独自ジェネレータのWorker実行、一般のオクルージョンカリング、体積フォグは未実装。

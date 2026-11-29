@@ -7,7 +7,7 @@
  *   接触      : ブロードフェーズ(CollisionWorld と同じ SpatialHash/Tree/総当たり) → マニフォールド(最大4点・特徴ID) → 逐次インパルス
  *   ソルバー  : 法線 + 摩擦(静止/動摩擦, 2 接線) の累積インパルス、ウォームスタート、反発(しきい値付き)、推測的接触、スプリットインパルス位置補正
  *   その他    : 3 種の剛体(static/dynamic/kinematic) + コリジョンのみ(sensor), スリープ(島単位), CCD(TOI で停止), Node 同期(Slerp 補間), 統計
- *   拡張基盤  : 拘束(constraint)フック（距離・ボールソケットは実験的。ヒンジ・固定は未実装）
+ *   拡張基盤  : 拘束(constraint)フック（距離・ボールソケット・ヒンジ・固定・ばね・スライダー・コーンは実験的）
  *
  * 座標系・規約: 右手系 / SI 単位 / クォータニオンは (x,y,z,w)。法線は a→b。
  * 内部状態は Float64Array の Structure of Arrays（毎ステップのオブジェクト生成なし）。
@@ -15,7 +15,8 @@
 import { HandleAllocator, HANDLE_INDEX_LIMIT } from '../handles.js';
 import { FixedTimestep } from '../timestep.js';
 import { now, MassiveEngineError } from '../util.js';
-import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE, quatToAxes, computeAABB, HUGE } from '../collision/shapes.js';
+import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE, SHAPE_HEIGHTFIELD, quatToAxes, computeAABB, HUGE } from '../collision/shapes.js';
+import { HeightfieldData } from '../collision/heightfield.js';
 import { BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase } from '../collision/broadphase.js';
 import { F_ENABLED, F_STATIC } from '../collision/flags.js';
 import { sweepSphere, Contact, rayShape, RayHit } from '../collision/narrowphase.js';
@@ -24,7 +25,7 @@ import { computeLocalInertia, shapeVolume, worldInvInertia } from './inertia.js'
 
 export const BODY_STATIC = 0, BODY_DYNAMIC = 1, BODY_KINEMATIC = 2;
 const TYPE_BY_NAME = { static: BODY_STATIC, dynamic: BODY_DYNAMIC, kinematic: BODY_KINEMATIC };
-const SHAPE_BY_NAME = { sphere: SHAPE_SPHERE, box: SHAPE_OBB, obb: SHAPE_OBB, aabb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE };
+const SHAPE_BY_NAME = { sphere: SHAPE_SPHERE, box: SHAPE_OBB, obb: SHAPE_OBB, aabb: SHAPE_OBB, capsule: SHAPE_CAPSULE, plane: SHAPE_PLANE, heightfield: SHAPE_HEIGHTFIELD };
 const FL_SENSOR = 1, MF_SENSOR = 1;
 const COMBINE = {
   sqrt: (a, b) => Math.sqrt(a * b), min: (a, b) => (a < b ? a : b), max: (a, b) => (a > b ? a : b), avg: (a, b) => (a + b) * 0.5, mul: (a, b) => a * b
@@ -88,7 +89,7 @@ export class RigidBodyWorld {
     if (!(o.fixedTimeStep > 0)) throw new RangeError('RigidBodyWorld: fixedTimeStep は正の数が必要です。');
     if (!COMBINE[o.frictionCombine] || !COMBINE[o.restitutionCombine]) throw new RangeError('RigidBodyWorld: frictionCombine/restitutionCombine は ' + Object.keys(COMBINE).join('/') + ' のいずれか。');
     this.alloc = new HandleAllocator(64); this.capacity = 0; this.count = 0;
-    this.userData = []; this.node = []; this.nodeAttached = new Uint8Array(0);
+    this.userData = []; this.node = []; this.nodeAttached = new Uint8Array(0); this.hf = []; // hf[i]: 高さ場データ（1.4）
     this._grow(256);
     this.timestep = new FixedTimestep({ fixedDt: o.fixedTimeStep, maxSubSteps: o.maxSubSteps, maxFrameDt: o.maxFrameDt, timeScale: o.timeScale });
     this.awake = new Int32Array(256); this.nAwake = 0; this.statList = new Int32Array(256); this.nStat = 0; this.planes = new Int32Array(16); this.nPlanes = 0;
@@ -131,7 +132,7 @@ export class RigidBodyWorld {
   /* ================================================================== 追加・削除 */
   /**
    * 剛体を追加してハンドルを返す。
-   *  type: 'static'|'dynamic'|'kinematic'（既定 dynamic） shape: 'sphere'|'box'|'obb'|'aabb'|'capsule'|'plane'
+   *  type: 'static'|'dynamic'|'kinematic'（既定 dynamic） shape: 'sphere'|'box'|'obb'|'aabb'|'capsule'|'plane'|'heightfield'(1.4, static のみ: heightfield=HeightfieldData, position=格子の左下)
    *  radius / halfExtents / size / halfLength / normal+offset  position / orientation([x,y,z,w]) / velocity / angularVelocity
    *  mass | density(既定 1) restitution friction | staticFriction/dynamicFriction linearDamping angularDamping gravityScale
    *  group(カテゴリ bit) mask(衝突相手のカテゴリ bit) sensor(コリジョンのみ・応答なし) lockRotation(回転しない軽量ボディ)
@@ -144,17 +145,20 @@ export class RigidBodyWorld {
     const shape = SHAPE_BY_NAME[d.shape === undefined ? 'sphere' : d.shape];
     if (shape === undefined) throw new RangeError('addBody: 未知の shape ' + d.shape + '（sphere/box/obb/aabb/capsule/plane）');
     if (shape === SHAPE_PLANE && btype !== BODY_STATIC) throw new RangeError('addBody: 平面は static のみ使えます。');
+    if (shape === SHAPE_HEIGHTFIELD && btype !== BODY_STATIC) throw new RangeError('addBody: 高さ場は static のみ使えます。');
+    let hfd = null; if (shape === SHAPE_HEIGHTFIELD) { hfd = d.heightfield instanceof HeightfieldData ? d.heightfield : (d.heightfield ? new HeightfieldData(d.heightfield) : null); if (!hfd) throw new RangeError('addBody: shape:"heightfield" には heightfield（HeightfieldData か {heights,nx,nz,cell}）が必要です。'); }
     const par = [0, 0, 0, 0], fin = (...v) => v.every(x => typeof x === 'number' && isFinite(x));
     if (shape === SHAPE_SPHERE) { const r = d.radius === undefined ? 0.5 : d.radius; if (!(r > 0) || !isFinite(r)) throw new RangeError('addBody: radius は正の有限数が必要です。'); par[0] = r; }
     else if (shape === SHAPE_OBB) { const h = d.halfExtents || (d.size ? [d.size[0] / 2, d.size[1] / 2, d.size[2] / 2] : [0.5, 0.5, 0.5]); if (!(h[0] > 0 && h[1] > 0 && h[2] > 0) || !fin(h[0], h[1], h[2])) throw new RangeError('addBody: halfExtents/size は正の有限数が必要です。'); par[0] = h[0]; par[1] = h[1]; par[2] = h[2]; }
     else if (shape === SHAPE_CAPSULE) { const r = d.radius === undefined ? 0.3 : d.radius, hl = d.halfLength === undefined ? 0.5 : d.halfLength; if (!(r > 0 && hl >= 0) || !fin(r, hl)) throw new RangeError('addBody: radius>0, halfLength>=0 が必要です。'); par[0] = r; par[1] = hl; }
+    else if (shape === SHAPE_HEIGHTFIELD) { par[0] = hfd.cell; par[1] = hfd.nx; par[2] = hfd.nz; }
     else { const n = d.normal || [0, 1, 0], l = Math.hypot(n[0], n[1], n[2]); if (!(l > 0) || !fin(n[0], n[1], n[2])) throw new RangeError('addBody: 平面の normal が不正です。'); par[0] = n[0] / l; par[1] = n[1] / l; par[2] = n[2] / l; par[3] = d.offset === undefined ? (d.position ? par[0] * d.position[0] + par[1] * d.position[1] + par[2] * d.position[2] : 0) : d.offset; }
     const p = d.position || [0, 0, 0], q = d.orientation || [0, 0, 0, 1], v = d.velocity || d.linearVelocity || [0, 0, 0], w = d.angularVelocity || [0, 0, 0];
     if (!fin(p[0], p[1], p[2], q[0], q[1], q[2], q[3], v[0], v[1], v[2], w[0], w[1], w[2])) throw new RangeError('addBody: position/orientation/velocity は有限数が必要です。');
     const ql = Math.hypot(q[0], q[1], q[2], q[3]); if (!(ql > 1e-12)) throw new RangeError('addBody: orientation の長さが 0 です。');
     if (this.alloc.liveCount >= HANDLE_INDEX_LIMIT - 1) throw new RangeError('addBody: 上限に達しました。');
     const h = this.alloc.alloc(), i = h % HANDLE_INDEX_LIMIT; this._grow(i + 1); if (i >= this.count) this.count = i + 1;
-    this.live[i] = 1; this.gen[i] = Math.floor(h / HANDLE_INDEX_LIMIT);
+    this.live[i] = 1; this.gen[i] = Math.floor(h / HANDLE_INDEX_LIMIT); this.hf[i] = hfd;
     this.type[i] = shape; this.btype[i] = btype; this.par[i * 4] = par[0]; this.par[i * 4 + 1] = par[1]; this.par[i * 4 + 2] = par[2]; this.par[i * 4 + 3] = par[3];
     if (shape === SHAPE_PLANE) { this.pos[i * 3] = par[0] * par[3]; this.pos[i * 3 + 1] = par[1] * par[3]; this.pos[i * 3 + 2] = par[2] * par[3]; }
     else { this.pos[i * 3] = p[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2]; }
@@ -198,6 +202,7 @@ export class RigidBodyWorld {
     quatToAxes(q[o], q[o + 1], q[o + 2], q[o + 3], this.rotm, i * 9);
     if (this.btype[i] === BODY_DYNAMIC) worldInvInertia(this.rotm, i * 9, this.invI[i * 3], this.invI[i * 3 + 1], this.invI[i * 3 + 2], this.iw, i * 9); else this.iw.fill(0, i * 9, i * 9 + 9);
     computeAABB(this.type[i], this.pos, i * 3, this.par, i * 4, this.rotm, i * 9, this.aabb, i * 6);
+    if (this.type[i] === SHAPE_HEIGHTFIELD) { const hf = this.hf[i], a = this.aabb, k = i * 6, p = this.pos, j = i * 3; a[k] = p[j]; a[k + 1] = p[j + 1] + hf.minY; a[k + 2] = p[j + 2]; a[k + 3] = p[j] + hf.sizeX; a[k + 4] = p[j + 1] + hf.maxY; a[k + 5] = p[j + 2] + hf.sizeZ; }
     if (this.type[i] !== SHAPE_PLANE) { const m = this.options.contactMargin, a = this.aabb, k = i * 6; a[k] -= m; a[k + 1] -= m; a[k + 2] -= m; a[k + 3] += m; a[k + 4] += m; a[k + 5] += m; }
   }
   removeBody(h) {
@@ -205,12 +210,12 @@ export class RigidBodyWorld {
     this._wakeIsland(i); this.unbindNode(h);
     for (let c = this.constraints.length - 1; c >= 0; c--) if (this.constraints[c].a === h || this.constraints[c].b === h) this.constraints.splice(c, 1);
     if (this.bp && this.bp.remove) this.bp.remove(i);
-    this.live[i] = 0; this.flags[i] = 0; this.userData[i] = null; this.alloc.free(h); this._listsDirty = true; return true;
+    this.live[i] = 0; this.flags[i] = 0; this.userData[i] = null; this.hf[i] = null; this.alloc.free(h); this._listsDirty = true; return true;
   }
   removeBodies(handles) { let n = 0; for (let k = 0; k < handles.length; k++) if (this.removeBody(handles[k])) n++; return n; }
   /** すべての剛体・拘束を削除（発行済みハンドルはすべて無効になる）。 */
   clear() {
-    for (let i = 0; i < this.count; i++) if (this.live[i]) { this.live[i] = 0; this.flags[i] = 0; this.userData[i] = null; this.node[i] = null; }
+    for (let i = 0; i < this.count; i++) if (this.live[i]) { this.live[i] = 0; this.flags[i] = 0; this.userData[i] = null; this.node[i] = null; this.hf[i] = null; }
     this.alloc.clear(); this.count = 0; this.constraints.length = 0; this.cur.n = 0; this.prev.n = 0; this.timestep.reset(); this.alpha = 0;
     this.bp = null; this._bpKind = ''; this._cell = 0; this._listsDirty = true; this.nAwake = 0; this.nStat = 0; this.nPlanes = 0; return this;
   }
@@ -375,6 +380,8 @@ export class RigidBodyWorld {
       this.kinNode[i] = 1; this._wakeNear(i); this.vel[j] = dx * inv; this.vel[j + 1] = dy * inv; this.vel[j + 2] = dz * inv; const l = Math.hypot(nq[0], nq[1], nq[2], nq[3]) || 1; this._angularVelocityTo(i, nq[0] / l, nq[1] / l, nq[2] / l, nq[3] / l, inv);
     }
   }
+  /** 1.3: 外部ループ（Game）用。これから `steps` 回 step() を呼ぶ前に、kinematic ボディに結合した Node の動きを速度へ変換する（advance() が内部でやっていることと同じ）。 */
+  prepareKinematicNodes(steps = 1) { this._pullKinematicNodes(steps); return this; }
   _wakeNear() { /* 動く kinematic に接触したスリープ物体は接触生成時に起こす */ }
 
   /* ================================================================== 拘束（拡張基盤） */
@@ -409,6 +416,25 @@ export class RigidBodyWorld {
     s.bodies = tot; s.activeBodies = act; s.sleepingBodies = sl; s.staticBodies = st; s.kinematicBodies = ki; s.droppedTime = this.droppedTime; s.broadphase = this._bpKind;
   }
   getStats() { this._fillStats(); return Object.assign({}, this.stats); }
+  /**
+   * 1.5: 原点再配置（Floating Origin）。すべての剛体の位置を (-dx,-dy,-dz) だけ平行移動する（描画座標の原点を (dx,dy,dz) へ動かしたのと同じ）。
+   * 相対的な幾何・速度・姿勢・スリープ状態・接触のウォームスタートは保たれる（接触点も同じだけ動かす）。ステップの合間（step/advance の外）で呼ぶこと。
+   * @returns {number} 移動した剛体数
+   */
+  shiftOrigin(dx, dy = 0, dz = 0) {
+    if (this.disposed) return 0; if (!(isFinite(dx) && isFinite(dy) && isFinite(dz))) throw new RangeError('shiftOrigin: 有限数が必要です。');
+    let n = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (!this.live[i]) continue; const j = i * 3;
+      if (this.type[i] === SHAPE_PLANE) { const q = i * 4, off = this.par[q + 3] - (this.par[q] * dx + this.par[q + 1] * dy + this.par[q + 2] * dz); this.par[q + 3] = off; this.pos[j] = this.par[q] * off; this.pos[j + 1] = this.par[q + 1] * off; this.pos[j + 2] = this.par[q + 2] * off; this.prevPos[j] = this.pos[j]; this.prevPos[j + 1] = this.pos[j + 1]; this.prevPos[j + 2] = this.pos[j + 2]; n++; continue; }
+      this.pos[j] -= dx; this.pos[j + 1] -= dy; this.pos[j + 2] -= dz; this.prevPos[j] -= dx; this.prevPos[j + 1] -= dy; this.prevPos[j + 2] -= dz;
+      this._refresh(i); n++;
+    }
+    for (const ms of [this.cur, this.prev]) for (let m = 0; m < ms.n; m++) for (let k = 0; k < ms.cnt[m]; k++) { const q = (m * 4 + k) * 3; ms.p[q] -= dx; ms.p[q + 1] -= dy; ms.p[q + 2] -= dz; }
+    this.bp = null; this._bpKind = ''; this._cell = 0; this._listsDirty = true; // 静的グリッド・ツリーは古い座標で作られているので作り直す
+    this.originShifts = (this.originShifts || 0) + 1; return n;
+  }
+
 
   /* ================================================================== ブロードフェーズ */
   _rebuildLists() {
@@ -782,10 +808,10 @@ export class RigidBodyWorld {
     this.bp.queryAABB(x0, y0, z0, x1, y1, z1, i => fn(this._handleOf(i)));
   }
   /** レイキャスト。最初に当たった {handle, distance, point, normal} または null。 */
-  raycast(origin, dir, maxDistance = Infinity) {
+  raycast(origin, dir, maxDistance = Infinity, { ignore = 0 } = {}) {
     if (this._listsDirty) this._rebuildLists(); this.bp.prepare();
     const l = Math.hypot(dir[0], dir[1], dir[2]) || 1, dx = dir[0] / l, dy = dir[1] / l, dz = dir[2] / l; let best = null, tmax = maxDistance;
-    const fn = (i, t) => { if (!rayShape(this, i, origin[0], origin[1], origin[2], dx, dy, dz, t, _hit, 0)) return t; if (_hit.t <= t && (!best || _hit.t < best.distance)) { best = { handle: this._handleOf(i), distance: _hit.t, point: [origin[0] + dx * _hit.t, origin[1] + dy * _hit.t, origin[2] + dz * _hit.t], normal: [_hit.nx, _hit.ny, _hit.nz] }; return _hit.t; } return t; };
+    const fn = (i, t) => { if (ignore && this._handleOf(i) === ignore) return t; if (!rayShape(this, i, origin[0], origin[1], origin[2], dx, dy, dz, t, _hit, 0)) return t; if (_hit.t <= t && (!best || _hit.t < best.distance)) { best = { handle: this._handleOf(i), distance: _hit.t, point: [origin[0] + dx * _hit.t, origin[1] + dy * _hit.t, origin[2] + dz * _hit.t], normal: [_hit.nx, _hit.ny, _hit.nz] }; return _hit.t; } return t; };
     tmax = this.bp.raycast(origin[0], origin[1], origin[2], dx, dy, dz, tmax, fn);
     for (let p = 0; p < this.nPlanes; p++) tmax = fn(this.planes[p], tmax);
     return best;

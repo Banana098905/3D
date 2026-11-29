@@ -22,6 +22,10 @@ mkdirSync(join(root, 'src/generated'), { recursive: true });
 const worker = await esbuild.build({ entryPoints: [join(root, 'src/physics-worker-entry.js')], bundle: true, format: 'iife', minify: true, target: 'es2020', write: false });
 writeFileSync(join(root, 'src/generated/worker-source.js'), '// 自動生成: tools/build.mjs\nexport default ' + JSON.stringify(worker.outputFiles[0].text) + ';\n');
 
+// 1b) 地形生成ワーカー（1.5）
+const tw = await esbuild.build({ entryPoints: [join(root, 'src/world/terrain-worker-entry.js')], bundle: true, format: 'iife', minify: true, target: 'es2020', write: false });
+writeFileSync(join(root, 'src/generated/terrain-worker-source.js'), '// 自動生成: tools/build.mjs\nexport default ' + JSON.stringify(tw.outputFiles[0].text) + ';\n');
+
 // 2) 本体
 const common = { entryPoints: [join(root, 'src/index.js')], bundle: true, target: 'es2020', banner: { js: banner }, legalComments: 'none' };
 const outputs = [

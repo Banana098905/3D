@@ -23,7 +23,37 @@ w.applyImpulseAtPoint(h, 0,3,0,  0.2,0,0);
 | ソルバ: 逐次インパルス、ウォームスタート、スプリットインパルス、反発しきい値、静/動摩擦 | 実装 | 摩擦の組合せは既定 √(a·b)（動摩擦は静摩擦以下に制限）、反発は max |
 | CCD | **部分実装** | 下記「CCD の範囲」 |
 | スリープ | 実装 | 接触でつながった島単位。閾値・時間はオプション。接触・力・インパルス・setPosition 等で起床 |
-| 拘束 | **基盤+実験的** | `DistanceConstraint` / `BallSocketConstraint` のみ（テスト2件）。**Hinge / Fixed は未実装**（`addConstraint` に `prepare/solveVelocity` を持つオブジェクトを渡せる拡張フックのみ） |
+| 拘束 | **実験的** | `DistanceConstraint` / `BallSocketConstraint` / `HingeConstraint` / `FixedConstraint` / `SpringConstraint` / `SliderConstraint` / `ConeConstraint` / `GenericConstraint`。Hinge は回転制限・トルク制限モーター、Slider は軸移動・ストローク制限・力制限モーター、Cone は角度制限、Generic は6軸の上下限に対応。 |
+
+### HingeConstraint
+
+```js
+world.addConstraint(new HingeConstraint({
+  a: fixedBody, b: doorBody,
+  anchorA: [0, 0, 0], anchorB: [-1, 0, 0], // body-local pivot positions
+  axisA: [0, 0, 1], axisB: [0, 0, 1],      // body-local hinge axes
+  lowerLimit: -1.2, upperLimit: 1.2,        // optional, radians
+  motorEnabled: true, motorSpeed: 0.5,      // optional, radians/second
+  maxMotorTorque: 12                         // optional torque cap
+}));
+```
+
+`HingeConstraint` is experimental and uses the existing iterative velocity solver. Motor torque is applied as a per-step impulse cap (`maxMotorTorque * dt`); it is a velocity motor, not a position servo. Axis and anchor correction quality depends on the world solver iteration count.
+
+### SliderConstraint and ConeConstraint
+
+```js
+world.addConstraint(new SliderConstraint({
+  a: rail, b: carriage, axisA: [1, 0, 0],
+  lowerLimit: 0, upperLimit: 3,
+  motorEnabled: true, motorSpeed: 0.5, maxMotorForce: 40
+}));
+world.addConstraint(new ConeConstraint({
+  a: body, b: limb, axisA: [0, 1, 0], axisB: [0, 1, 0], maxAngle: 0.7
+}));
+```
+
+These use the same experimental iterative velocity solver. Slider motor force is converted to a per-step impulse cap. `GenericConstraint` accepts three-element `linearLower` / `linearUpper` and `angularLower` / `angularUpper` arrays; angular bounds use relative Euler angles and can become less stable near their singularities.
 | Node 同期 | 実装 | dynamic→Node、kinematic は Node の動きを速度化。Slerp 補間は描画用で物理状態を変えない。親から外された Node は自動解除 |
 | 固定刻み | 実装 | accumulator・最大サブステップ・時間予算（`stepBudgetMs`）・pause/resume・timeScale・破棄時間 `droppedTime` |
 | デバッグ描画 | 実装（既定 OFF） | `DebugDraw.rigidBodyWorld(w, {enabled:true})`: 形状・AABB・接触点・法線・深度・速度・角速度・重心・慣性・状態色 |
@@ -95,7 +125,7 @@ w.applyImpulseAtPoint(h, 0,3,0,  0.2,0,0);
 
 ## 既知の制限
 - 重心オフセット・複合形状・メッシュ/凸包・ハイトフィールド: 未対応。
-- 転がり/ねじり摩擦、拘束の Hinge/Fixed/Motor/Limit: 未実装。
+- 転がり/ねじり摩擦、Generic 6-DOF constraint: 未実装。各拘束ソルバーは実験的で、製品向けの完全な拘束ソルバーではありません。
 - カプセル×箱は近似マニフォールド。CCD は上記の近似。
 - 大質量比（≥100:1）の積み上げは反復回数を増やさないと沈み込む場合がある（未系統測定）。
 - WebGPU・GPU 物理・ソフトボディ・流体・破壊は範囲外。

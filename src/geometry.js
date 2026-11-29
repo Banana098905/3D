@@ -16,6 +16,8 @@ export class Geometry {
     this.uvs = data.uvs ? toF32(data.uvs, 'uvs') : null;
     this.colors = data.colors ? toF32(data.colors, 'colors') : null;
     this.normals = data.normals ? toF32(data.normals, 'normals') : null;
+    this.morph = data.morph ? toF32(data.morph, 'morph') : null; // 1.5: ジオモーフィング用（頂点ごとの「粗い LOD での高さ - 現在の高さ」）
+    if (this.morph && this.morph.length !== vc) throw new RangeError('Geometry: morph の長さが頂点数と一致しません。');
     if (this.uvs && this.uvs.length !== vc * 2) throw new RangeError('Geometry: uvs の長さが頂点数×2と一致しません。');
     if (this.colors && this.colors.length !== vc * 3) throw new RangeError('Geometry: colors の長さが頂点数×3と一致しません。');
     if (this.normals && this.normals.length !== vc * 3) throw new RangeError('Geometry: normals の長さが頂点数×3と一致しません。');
@@ -74,7 +76,7 @@ export class Geometry {
     this._gpu.clear();
   }
   get byteSize() {
-    return this.positions.byteLength + (this.normals ? this.normals.byteLength : 0) + (this.uvs ? this.uvs.byteLength : 0) + (this.colors ? this.colors.byteLength : 0) + (this.indices ? this.indices.byteLength : 0);
+    return this.positions.byteLength + (this.normals ? this.normals.byteLength : 0) + (this.uvs ? this.uvs.byteLength : 0) + (this.colors ? this.colors.byteLength : 0) + (this.indices ? this.indices.byteLength : 0) + (this.morph ? this.morph.byteLength : 0);
   }
 
   static fromParams(p) {
