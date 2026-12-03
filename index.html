@@ -1,72 +1,353 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MASSIVE ENGINE 1.0</title><link rel="stylesheet" href="examples/assets/demo.css"></head>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#070b12">
+  <meta name="description" content="MASSIVE ENGINE 3.0 — WebGL 2ベースの汎用3Dエンジン。リアルタイム描画、物理シミュレーション、オープンワールド技術、統合制作環境STUDIO。">
+  <meta property="og:title" content="MASSIVE ENGINE 3.0">
+  <meta property="og:description" content="Build beyond boundaries. A general-purpose 3D engine for creators.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://banana098905.github.io/3D/">
+  <title>MASSIVE ENGINE — Build Beyond Boundaries</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b12'/%3E%3Cpath d='M32 7 55 20v24L32 57 9 44V20z' fill='none' stroke='%2300d9ff' stroke-width='3'/%3E%3Cpath d='m9 20 23 13 23-13M32 33v24' fill='none' stroke='%234c8dff' stroke-width='3'/%3E%3C/svg%3E">
+  <style>
+    :root{color-scheme:dark;--bg:#070b12;--panel:#0d1420;--panel2:#101b2a;--line:rgba(156,190,220,.15);--text:#edf6ff;--muted:#8ea2b9;--cyan:#38dfff;--blue:#528dff;--max:1220px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif;line-height:1.65}
+    a{color:inherit;text-decoration:none}
+    button{font:inherit}
+    .wrap{width:min(var(--max),calc(100% - 48px));margin-inline:auto}
+    .mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;letter-spacing:.08em}
+    .topline{height:3px;background:linear-gradient(90deg,transparent,var(--cyan),var(--blue),transparent)}
+    header{position:sticky;top:0;z-index:20;background:rgba(7,11,18,.82);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.12em;font-size:14px}
+    .brand-mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid rgba(56,223,255,.55);border-radius:10px;color:var(--cyan);font-size:18px;box-shadow:0 0 24px rgba(56,223,255,.12)}
+    .navlinks{display:flex;align-items:center;gap:27px;color:#a9b9ca;font-size:13px}
+    .navlinks a:hover{color:#fff}
+    .nav-cta,.button{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid rgba(56,223,255,.45);background:linear-gradient(135deg,rgba(56,223,255,.16),rgba(82,141,255,.12));color:#eafaff;padding:11px 17px;border-radius:8px;font-size:13px;font-weight:700;transition:.2s}
+    .nav-cta:hover,.button:hover{border-color:var(--cyan);transform:translateY(-2px);box-shadow:0 8px 30px rgba(56,223,255,.12)}
+    .menu{display:none;background:none;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 11px}
+    .hero{position:relative;overflow:hidden;padding:105px 0 82px;min-height:660px;background:radial-gradient(ellipse at 76% 42%,rgba(25,105,160,.17),transparent 38%),radial-gradient(ellipse at 15% 10%,rgba(36,76,150,.15),transparent 40%),linear-gradient(180deg,#080e18 0%,#070b12 100%)}
+    .hero:before{content:"";position:absolute;inset:0;opacity:.23;background-image:linear-gradient(rgba(100,160,200,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(100,160,200,.08) 1px,transparent 1px);background-size:56px 56px;mask-image:linear-gradient(to bottom,black,transparent 90%)}
+    .hero-grid{position:relative;display:grid;grid-template-columns:.88fr 1.12fr;gap:42px;align-items:center}
+    .eyebrow{display:flex;align-items:center;gap:12px;color:var(--cyan);font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase}
+    .eyebrow:before{content:"";width:32px;height:1px;background:var(--cyan)}
+    h1{font-size:clamp(46px,6.4vw,82px);line-height:.99;letter-spacing:-.065em;margin:25px 0 23px;font-weight:850}
+    h1 span{display:block;background:linear-gradient(100deg,#f5fbff 5%,#9bdcff 54%,#5b91ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .hero-copy{max-width:490px;color:#a6b8ca;font-size:16px;line-height:1.9}
+    .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+    .button.secondary{background:rgba(255,255,255,.025);border-color:var(--line);color:#c5d3e1}
+    .hero-meta{display:flex;gap:25px;margin-top:42px;padding-top:22px;border-top:1px solid var(--line);color:#8094aa;font-size:11px}
+    .hero-meta strong{display:block;color:#eaf7ff;font-size:14px;margin-bottom:3px}
+    .viewport-shell{position:relative;border:1px solid rgba(88,184,224,.25);border-radius:16px;background:linear-gradient(145deg,rgba(17,32,48,.95),rgba(5,10,17,.98));box-shadow:0 30px 100px rgba(0,0,0,.48),0 0 60px rgba(0,190,255,.08);overflow:hidden}
+    .viewport-head{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.025);font-size:10px;color:#9db2c8}
+    .lights{display:flex;gap:6px}.lights i{width:7px;height:7px;border-radius:50%;background:#506174}.lights i:first-child{background:#ff6675}.lights i:nth-child(2){background:#ffc35a}.lights i:nth-child(3){background:#4bdb9b}
+    .viewport-title{display:flex;align-items:center;gap:10px}
+    .live{color:#7ef0bd}
+    #engine-canvas{display:block;width:100%;height:390px;outline:none;touch-action:pan-y}
+    .viewport-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-top:1px solid var(--line);background:rgba(255,255,255,.02);font-size:11px;color:#91a6bc}
+    .viewport-foot strong{color:#eaf8ff;font-weight:700}
+    .demo-controls{display:flex;gap:8px}
+    .mini-btn{border:1px solid var(--line);border-radius:6px;background:#101b2a;color:#d5e5f2;padding:6px 10px;font-size:11px;cursor:pointer}
+    .mini-btn:hover{border-color:var(--cyan)}
+    .engine-status{color:#80d8e9}
+    .section{padding:105px 0}
+    .section.alt{background:linear-gradient(180deg,rgba(14,23,36,.7),rgba(7,11,18,0))}
+    .section-head{max-width:690px;margin-bottom:45px}
+    .kicker{font-size:11px;color:var(--cyan);font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+    h2{font-size:clamp(30px,4vw,48px);line-height:1.13;letter-spacing:-.04em;margin:14px 0}
+    .lead{color:var(--muted);font-size:15px;line-height:1.9}
+    .feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+    .feature{padding:27px 25px 29px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,rgba(17,29,44,.78),rgba(10,16,26,.65));min-height:220px;transition:.25s}
+    .feature:hover{transform:translateY(-4px);border-color:rgba(56,223,255,.35);background:linear-gradient(145deg,rgba(20,43,60,.9),rgba(10,16,26,.8))}
+    .feature-num{font-size:10px;color:var(--cyan);letter-spacing:.16em}
+    .feature h3{font-size:18px;margin:24px 0 9px}
+    .feature p{font-size:13px;color:var(--muted);line-height:1.8;margin:0}
+    .architecture{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}
+    .architecture-art{position:relative;min-height:370px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 48%,rgba(28,125,173,.2),transparent 50%),#09111d}
+    .architecture-art:before,.architecture-art:after{content:"";position:absolute;inset:14%;border:1px solid rgba(56,223,255,.2);transform:rotate(30deg) skewY(-20deg);border-radius:20px}
+    .architecture-art:after{inset:24%;transform:rotate(-30deg) skewY(20deg);border-color:rgba(82,141,255,.28)}
+    .core{position:absolute;left:50%;top:50%;width:118px;height:118px;transform:translate(-50%,-50%) rotate(45deg);border:1px solid var(--cyan);background:linear-gradient(135deg,rgba(56,223,255,.2),rgba(82,141,255,.08));box-shadow:0 0 55px rgba(56,223,255,.18);display:grid;place-items:center}
+    .core span{transform:rotate(-45deg);font-size:14px;font-weight:800;letter-spacing:.12em}
+    .orbit{position:absolute;border:1px dashed rgba(115,176,220,.25);border-radius:50%;inset:8%;animation:spin 36s linear infinite}
+    .orbit.two{inset:18%;animation-duration:24s;animation-direction:reverse}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .stack{display:grid;gap:16px;margin-top:28px}
+    .stack-row{display:flex;gap:14px;align-items:flex-start}
+    .stack-icon{flex:0 0 34px;height:34px;border:1px solid rgba(56,223,255,.3);border-radius:8px;display:grid;place-items:center;color:var(--cyan);font-size:12px}
+    .stack-row strong{display:block;font-size:14px;margin-bottom:3px}
+    .stack-row p{margin:0;color:var(--muted);font-size:12px;line-height:1.7}
+    .studio-band{padding:0 0 105px}
+    .studio-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:35px;padding:45px;border:1px solid rgba(56,223,255,.25);border-radius:16px;background:radial-gradient(ellipse at 90% 20%,rgba(40,134,185,.2),transparent 38%),linear-gradient(120deg,#101c2b,#0b111b)}
+    .studio-card h2{margin-top:8px}
+    .studio-card p{color:var(--muted);max-width:650px;margin-bottom:0;font-size:14px}
+    .studio-mark{width:100px;height:100px;border:1px solid rgba(56,223,255,.4);border-radius:24px;display:grid;place-items:center;color:var(--cyan);font-size:34px;box-shadow:0 0 50px rgba(56,223,255,.1)}
+    .specs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+    .spec{padding:22px;border-right:1px solid var(--line);background:rgba(255,255,255,.015)}
+    .spec:last-child{border:0}
+    .spec small{display:block;color:var(--muted);font-size:10px;letter-spacing:.1em;margin-bottom:8px}
+    .spec strong{font-size:15px}
+    .notice{margin-top:18px;color:#74899f;font-size:11px;line-height:1.8}
+    footer{border-top:1px solid var(--line);padding:30px 0 40px;color:#7e91a5;font-size:11px}
+    .footer-row{display:flex;justify-content:space-between;gap:20px;align-items:center}
+    .footer-links{display:flex;gap:20px;flex-wrap:wrap}
+    .footer-links a:hover{color:#fff}
+    @media(max-width:900px){.hero-grid{grid-template-columns:1fr;gap:42px}.hero{padding-top:75px}.hero-copy{max-width:650px}.feature-grid{grid-template-columns:repeat(2,1fr)}.architecture{grid-template-columns:1fr}.architecture-art{min-height:310px}.studio-card{padding:32px}}
+    @media(max-width:650px){.wrap{width:min(100% - 30px,var(--max))}.nav{height:65px}.navlinks{display:none;position:absolute;left:15px;right:15px;top:65px;padding:18px;background:#0c1420;border:1px solid var(--line);border-radius:10px;flex-direction:column;align-items:stretch;gap:15px}.navlinks.open{display:flex}.nav-cta{display:none}.menu{display:block}.hero{padding:60px 0 55px;min-height:auto}h1{font-size:clamp(43px,14vw,65px)}.hero-meta{gap:15px;flex-wrap:wrap}.hero-meta>div{min-width:90px}#engine-canvas{height:285px}.viewport-foot{align-items:flex-start;flex-direction:column}.section{padding:72px 0}.feature-grid{grid-template-columns:1fr}.feature{min-height:0}.studio-card{grid-template-columns:1fr;padding:26px}.studio-mark{display:none}.specs{grid-template-columns:repeat(2,1fr)}.spec:nth-child(2){border-right:0}.spec:nth-child(-n+2){border-bottom:1px solid var(--line)}.footer-row{align-items:flex-start;flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+  </style>
+</head>
 <body>
-<header><h1>MASSIVE ENGINE 1.0 <span class="note" style="letter-spacing:0">依存なし・WebGL 2 汎用3Dエンジン</span></h1>
-<nav><a class="on" href="index.html">ホーム/粒子</a><a href="examples/basic-scene.html">基本3Dシーン</a><a href="examples/physics-demo.html">衝突・物理</a><a href="examples/resource-demo.html">リソース管理</a><a href="examples/voxel-demo.html">ボクセル統合</a><a href="examples/embed-example.html">埋め込み(2台)</a><a href="examples/module-example.html">ESM</a><a href="examples/game-sample.html">ゲームサンプル</a><a href="examples/game-input-demo.html">入力</a><a href="examples/game-entity-demo.html">Entity</a><a href="examples/game-scene-demo.html">シーン切替</a><a href="bench/index.html">ベンチマーク</a></nav></header>
-<div class="layout">
-<section class="card"><div class="head"><div><b>粒子シミュレーション（試作版2.0 互換モード）</b><div class="note" style="margin:0">ドラッグ=視点回転 / ホイール=ズーム</div></div><span class="note">WebGL 2 · インスタンス描画 · 空間分割</span></div>
-<canvas id="world" aria-label="大量の物体が衝突する3Dシミュレーション"></canvas>
-<div class="foot"><span>物体数：<b id="bodyCount">2,500</b></span><div class="btns"><button id="pause">一時停止</button><button id="reset">リセット</button></div></div></section>
-<aside class="side">
-<section class="card panel"><h2>ENGINE CONTROL</h2>
-<div class="row"><label for="count">物体数</label><strong id="countLabel">2,500</strong></div>
-<input id="count" type="range" min="100" max="100000" step="100" value="2500" aria-label="物体数">
-<div class="btns" style="margin-top:8px"><button data-count="1000">1,000</button><button data-count="10000">10,000</button><button data-count="100000">100,000</button></div>
-<div class="row"><label for="cell">セル幅</label><select id="cell"><option value="0.6" selected>0.60（試作での推奨）</option><option value="0.65">0.65</option><option value="0.75">0.75</option></select></div>
-<div class="row"><label for="rotation">立方体の回転</label><input id="rotation" type="checkbox" checked></div>
-<div class="row"><label for="quality">品質</label><select id="quality"><option>low</option><option>medium</option><option selected>high</option><option>ultra</option></select></div>
-<div class="row"><label for="adaptive">自動品質調整</label><input id="adaptive" type="checkbox"></div>
-<button id="bench" class="primary" style="width:100%;margin-top:6px">10秒ベンチマーク</button><p id="status" class="status">初期化中…</p></section>
-<section class="card panel"><h2>LIVE METRICS</h2><div class="metrics" id="metrics"></div>
-<p class="note">測定値はブラウザ・端末・画面更新頻度に依存します。CPU処理時間はGPU処理時間ではありません。GPU時間は対応環境のみ表示し、非対応なら「—」です。詳細な計測は bench/ を使ってください。</p></section>
-<section class="card panel"><h2>EMBED API</h2><pre class="code">&lt;canvas id="world"&gt;&lt;/canvas&gt;
-&lt;script src="massive-engine.js"&gt;&lt;/script&gt;
-&lt;script&gt;
-  const engine = MassiveEngine.create({
-    canvas: document.querySelector('#world'),
-    count: 10000,        // 互換モード（粒子）
-    gridCellSize: 0.60
-  });
-&lt;/script&gt;</pre><p class="note">count を省略すると空のシーンから始まり、addBox() / addSphere() / InstancedMesh などで自由に構成できます。詳細は docs/API.md。</p></section>
-</aside></div>
-<div class="foot-note">MASSIVE ENGINE 1.0.0 — 実装範囲と制限は docs/FEATURES.md と docs/LIMITATIONS.md を参照してください。</div>
-<script src="./massive-engine.js"></script>
-<script>
-(() => {
-  const $ = id => document.getElementById(id), f = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(v).toFixed(d), n = v => Math.round(v).toLocaleString('en-US');
-  let engine, bench = null;
-  const setStatus = (t, bad) => { $('status').textContent = t; $('status').className = 'status' + (bad ? ' err' : ''); };
-  try {
-    engine = MassiveEngine.create({ canvas: $('world'), count: 2500, gridCellSize: 0.60, onError: e => setStatus('エラー: ' + e.message, true),
-      onStats: s => {
-        if (!bench) return;
-        bench.frames++; bench.elapsed += s.frameMs; bench.step.push(s.stepMs); bench.cpu.push(s.cpuMs); bench.frame.push(s.frameMs); bench.pairs += s.candidatePairs; bench.hits += s.overlaps; bench.dc = s.drawCalls; bench.tri = s.triangles; if (s.gpuMs != null) bench.gpu.push(s.gpuMs);
-        if (bench.elapsed >= 10000) finishBench();
-      } });
-  } catch (e) { setStatus('初期化に失敗：' + e.message, true); return; }
-  window.__demo = { engine };
-  const syncCount = () => { const c = engine.count.toLocaleString('en-US'); $('countLabel').textContent = c; $('bodyCount').textContent = c; $('count').value = engine.count; };
-  $('count').addEventListener('input', e => { engine.setCount(Number(e.target.value)); syncCount(); });
-  document.querySelectorAll('[data-count]').forEach(b => b.addEventListener('click', () => { engine.setCount(Number(b.dataset.count)); syncCount(); }));
-  $('cell').addEventListener('change', e => { engine.setGridCellSize(Number(e.target.value)); engine.reset(); });
-  $('rotation').addEventListener('change', e => { engine.cubeRotation = e.target.checked; });
-  $('quality').addEventListener('change', e => engine.setQuality(e.target.value));
-  $('adaptive').addEventListener('change', e => engine.setOptions({ adaptiveQuality: e.target.checked }));
-  $('pause').addEventListener('click', () => { if (engine.running) { engine.stop(); $('pause').textContent = '再開'; } else { engine.resume(); $('pause').textContent = '一時停止'; } });
-  $('reset').addEventListener('click', () => { engine.reset(); setStatus('初期配置と速度をリセットしました。'); });
-  $('bench').addEventListener('click', () => {
-    if (bench) return; engine.reset(); if (!engine.running) engine.resume();
-    bench = { elapsed: 0, frames: 0, step: [], cpu: [], frame: [], gpu: [], pairs: 0, hits: 0, dc: 0, tri: 0 }; $('bench').disabled = true; setStatus('計測中：タブを表示したまま、約10秒間計測します。');
-  });
-  const p = (a, q) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.ceil(s.length * q) - 1)]; }, avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
-  function finishBench() {
-    const b = bench; bench = null; $('bench').disabled = false; const sec = b.elapsed / 1000;
-    setStatus(`完了：${engine.count.toLocaleString()}個 / 計測窓 ${sec.toFixed(2)}秒 / 平均FPS ${f(b.frames / sec, 1)} / フレーム間隔 P95 ${f(p(b.frame, .95))} ms・最大 ${f(Math.max(...b.frame))} ms / CPU処理(更新+描画命令) 平均 ${f(avg(b.cpu))} ms・P95 ${f(p(b.cpu, .95))} ms / 物理 平均 ${f(avg(b.step))} ms・P95 ${f(p(b.step, .95))} ms / 描画コール ${b.dc} / 三角形 ${n(b.tri)} / 候補ペア平均 ${n(b.pairs / b.frames)} / GPU時間 ${b.gpu.length ? '平均 ' + f(avg(b.gpu)) + ' ms' : '計測不可（この環境は GPU タイマー非対応）'}。端末依存の参考値です。`);
-  }
-  document.addEventListener('visibilitychange', () => { if (document.hidden && bench) { bench = null; $('bench').disabled = false; setStatus('タブが非表示になったため計測を破棄しました。'); } });
-  setInterval(() => { const s = engine.getStats(); $('metrics').innerHTML = [['平均FPS', f(s.fps, 1)], ['フレーム間隔', f(s.frameMs) + ' ms'], ['P95間隔', f(s.frameP95Ms) + ' ms'], ['CPU処理', f(s.cpuMs) + ' ms'], ['物理', f(s.stepMs) + ' ms'], ['GPU処理', s.gpuMs == null ? '—' : f(s.gpuMs) + ' ms'], ['衝突候補', n(s.candidatePairs)], ['重なり検出', n(s.overlaps)], ['描画コール', s.drawCalls], ['三角形', n(s.triangles)], ['可視/カリング(チャンク)', s.visibleChunks + '/' + s.culledChunks], ['GPU転送', f(s.uploadMs) + ' ms']].map(([k, v]) => `<div class="metric"><label>${k}</label><strong>${v}</strong></div>`).join(''); }, 300);
-  syncCount(); setStatus('準備完了。まず 2,500 個で操作し、次に 10,000・100,000 個を試してください。');
-  window.addEventListener('pagehide', () => engine.dispose(), { once: true });
-})();
-</script></body></html>
+  <div class="topline"></div>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./" aria-label="MASSIVE ENGINE ホーム">
+        <span class="brand-mark">M</span><span>MASSIVE ENGINE</span>
+      </a>
+      <nav class="navlinks" id="navlinks">
+        <a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="#studio">STUDIO</a><a href="./docs/API.md">DOCUMENTATION</a>
+      </nav>
+      <a class="nav-cta" href="./studio/">OPEN STUDIO <span aria-hidden="true">↗</span></a>
+      <button class="menu" id="menu" aria-label="メニューを開く" aria-expanded="false">MENU</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="eyebrow mono">GENERAL PURPOSE 3D ENGINE · VERSION 3.0</div>
+          <h1>BUILD<br><span>BEYOND</span>BOUNDARIES.</h1>
+          <p class="hero-copy">創造のための、汎用3Dエンジン。リアルタイム描画、物理シミュレーション、広大なワールドの構築。必要な技術をひとつのエンジンに。</p>
+          <div class="hero-actions">
+            <a class="button" href="./studio/">EXPLORE STUDIO <span>↗</span></a>
+            <a class="button secondary" href="./docs/API.md">READ DOCUMENTATION <span>→</span></a>
+          </div>
+          <div class="hero-meta">
+            <div><strong>3.0.0</strong><span class="mono">CURRENT VERSION</span></div>
+            <div><strong>WebGL 2</strong><span class="mono">RENDERING API</span></div>
+            <div><strong>Modular</strong><span class="mono">ENGINE DESIGN</span></div>
+          </div>
+        </div>
+
+        <div class="viewport-shell">
+          <div class="viewport-head">
+            <div class="viewport-title"><span class="lights"><i></i><i></i><i></i></span><span class="mono">MASSIVE ENGINE / LIVE RUNTIME</span></div>
+            <span class="live mono" id="runtime-state">● INITIALIZING</span>
+          </div>
+          <canvas id="engine-canvas" aria-label="MASSIVE ENGINE 3.0で描画されたリアルタイム3Dデモ"></canvas>
+          <div class="viewport-foot">
+            <div><span class="mono">ENGINE</span> <strong id="engine-version">3.0.0</strong>　<span class="mono">FPS</span> <strong id="fps">--</strong>　<span class="mono">OBJECTS</span> <strong id="objects">--</strong></div>
+            <div class="demo-controls">
+              <button class="mini-btn" id="drop">＋ DROP OBJECT</button>
+              <button class="mini-btn" id="pause">Ⅱ PAUSE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker mono">01 / CORE CAPABILITIES</div>
+          <h2>One engine.<br>Many possibilities.</h2>
+          <p class="lead">特定のジャンルに縛られない、総合型の3D制作基盤。描画・物理・ワールド・ゲームランタイムを組み合わせ、幅広い3Dプロジェクトの土台として利用できます。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature"><div class="feature-num mono">01 — RENDERING</div><h3>リアルタイム3D描画</h3><p>WebGL 2を基盤に、メッシュ、マテリアル、ライト、影、インスタンシング、ポストプロセスを扱います。</p></article>
+          <article class="feature"><div class="feature-num mono">02 — PHYSICS</div><h3>物理シミュレーション</h3><p>剛体、衝突判定、拘束、固定タイムステップなど。用途に応じて物理機能を組み合わせられます。</p></article>
+          <article class="feature"><div class="feature-num mono">03 — OPEN WORLD</div><h3>オープンワールド技術</h3><p>地形チャンク、LOD、ストリーミング、Floating Originなど、大きなワールドを扱うための機能を備えます。</p></article>
+          <article class="feature"><div class="feature-num mono">04 — GAME RUNTIME</div><h3>ゲームランタイム</h3><p>Game Runtime、ECS、入力、シーン管理、キャラクター制御など、ゲームロジックを構成する機能を提供します。</p></article>
+          <article class="feature"><div class="feature-num mono">05 — WORKFLOW</div><h3>制作ワークフロー</h3><p>シーンやリソースを扱うAPIと、ブラウザ上で制作・確認を行う専用環境STUDIOを統合。</p></article>
+          <article class="feature"><div class="feature-num mono">06 — WEB NATIVE</div><h3>Webネイティブ</h3><p>ブラウザ上で動作するJavaScriptベースのエンジン。WebサイトやWebアプリへの組み込みにも対応します。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="wrap architecture">
+        <div class="architecture-art" aria-hidden="true">
+          <div class="orbit"></div><div class="orbit two"></div><div class="core"><span>ME / 3.0</span></div>
+        </div>
+        <div>
+          <div class="kicker mono">02 / ENGINE ARCHITECTURE</div>
+          <h2>Designed to be<br>extended.</h2>
+          <p class="lead">必要な機能を選び、組み合わせ、プロジェクトに合わせて拡張する。MASSIVE ENGINEは、ひとつの用途だけに閉じない総合型エンジンを目指しています。</p>
+          <div class="stack">
+            <div class="stack-row"><div class="stack-icon">01</div><div><strong>Rendering Core</strong><p>シーン、カメラ、メッシュ、マテリアル、ライト、レンダリングパイプライン。</p></div></div>
+            <div class="stack-row"><div class="stack-icon">02</div><div><strong>Simulation & World</strong><p>物理ワールド、衝突、地形、LOD、ワールドストリーミング。</p></div></div>
+            <div class="stack-row"><div class="stack-icon">03</div><div><strong>Game & Tools</strong><p>ゲームランタイム、リソース管理、シーン構築、STUDIO連携。</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="studio-band" id="studio">
+      <div class="wrap">
+        <div class="studio-card">
+          <div>
+            <div class="kicker mono">03 / CREATION ENVIRONMENT</div>
+            <h2>MASSIVE ENGINE STUDIO</h2>
+            <p>エンジンと連携するブラウザベースの制作環境。シーンの構築、オブジェクト編集、プロジェクト制作をSTUDIOから始められます。</p>
+            <div class="hero-actions"><a class="button" href="./studio/">LAUNCH STUDIO <span>↗</span></a><a class="button secondary" href="./docs/STUDIO_README.md">STUDIO GUIDE <span>→</span></a></div>
+          </div>
+          <div class="studio-mark" aria-hidden="true">◈</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker mono">04 / TECHNICAL PROFILE</div>
+          <h2>Built for the browser.</h2>
+          <p class="lead">現在の対応範囲と制約を公開し、実装済みの機能と今後の拡張領域を明確にします。</p>
+        </div>
+        <div class="specs">
+          <div class="spec"><small class="mono">ENGINE VERSION</small><strong>3.0.0</strong></div>
+          <div class="spec"><small class="mono">GRAPHICS API</small><strong>WebGL 2</strong></div>
+          <div class="spec"><small class="mono">RUNTIME</small><strong>JavaScript ES Modules</strong></div>
+          <div class="spec"><small class="mono">LICENSE</small><strong>UNLICENSED</strong></div>
+        </div>
+        <p class="notice">※ WebGL 2対応環境が必要です。現時点のブラウザ検証はChromium + SwiftShaderが中心で、実GPU・Firefox・Safari・スマートフォン実機での動作や性能は未検証です。物理機能や各サブシステムには個別の制約があります。詳細は <a href="./docs/LIMITATIONS.md" style="color:#b7d9ed;text-decoration:underline">既知の制限</a> を確認してください。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-row">
+      <div>© 2026 MASSIVE ENGINE <span class="mono">— BUILD BEYOND BOUNDARIES</span></div>
+      <div class="footer-links"><a href="./docs/API.md">API</a><a href="./docs/FEATURES.md">FEATURES</a><a href="./docs/LIMITATIONS.md">LIMITATIONS</a><a href="./studio/">STUDIO</a></div>
+    </div>
+  </footer>
+
+  <script>
+    const menu = document.getElementById('menu');
+    const navlinks = document.getElementById('navlinks');
+    menu.addEventListener('click', () => {
+      const open = navlinks.classList.toggle('open');
+      menu.setAttribute('aria-expanded', String(open));
+    });
+    navlinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+      navlinks.classList.remove('open'); menu.setAttribute('aria-expanded','false');
+    }));
+  </script>
+
+  <script type="module">
+    const $ = id => document.getElementById(id);
+    const state = $('runtime-state');
+    let engine = null, world = null, paused = false;
+    const bodies = [];
+    const setState = (message, bad = false) => {
+      state.textContent = message;
+      state.style.color = bad ? '#ff8d9b' : '#7ef0bd';
+    };
+
+    function addBall(x, y, z, radius = 0.34) {
+      const mesh = engine.addSphere({
+        position: [x, y, z], radius, segments: 18,
+        color: ['#39dfff','#568cff','#a0baff','#5be0c2'][bodies.length % 4],
+        castShadow: true, receiveShadow: true,
+        name: 'Live Demo Sphere'
+      });
+      const body = world.addBody({
+        shape: 'sphere', radius, position: [x, y, z],
+        mass: 0.8, restitution: 0.42, friction: 0.42
+      });
+      world.bindNode(body, mesh);
+      bodies.push({ mesh, body });
+      $('objects').textContent = String(bodies.length + 5);
+    }
+
+    try {
+      const ME = await import('./src/index.js');
+      if (!ME.isSupported()) throw new Error('このブラウザではWebGL 2を利用できません。');
+      engine = ME.create({
+        canvas: $('engine-canvas'),
+        background: '#07111d',
+        shadows: true,
+        quality: 'high',
+        maxPixelRatio: 1.6,
+        adaptiveQuality: { targetFps: 55, minScale: 0.65 },
+        physics: {
+          gravity: [0, -9.8, 0],
+          bounds: { min: [-7, 0, -7], max: [7, 16, 7] },
+          restitution: 0.4,
+          friction: 0.5,
+          maxSubSteps: 3
+        },
+        onStats: stats => {
+          if (Number.isFinite(stats.fps)) $('fps').textContent = Math.round(stats.fps);
+        },
+        onError: error => setState('● ENGINE ERROR', true)
+      });
+      $('engine-version').textContent = ME.version;
+      world = engine.physics;
+
+      const floor = engine.addPlane({
+        width: 14, depth: 14, color: '#14283b',
+        position: [0, 0, 0], receiveShadow: true, name: 'Demo Floor'
+      });
+      // 床と障害物は物理ワールドにも静的剛体として登録
+      world.addBody({ shape: 'box', halfExtents: [7, 0.18, 7], position: [0, -0.18, 0], mass: 0 });
+      const platform = engine.addBox({
+        position: [0, 0.28, 0], size: [3.1, 0.35, 2.2],
+        color: '#1c3852', castShadow: true, receiveShadow: true, name: 'Platform'
+      });
+      world.addBody({ shape: 'box', halfExtents: [1.55, 0.175, 1.1], position: [0, 0.28, 0], mass: 0 });
+      const pylonA = engine.addBox({ position: [-3.8, 1.1, -1.4], size: [0.45, 2.2, 0.45], color: '#1b3b58', castShadow: true });
+      const pylonB = engine.addBox({ position: [3.8, 1.1, 1.4], size: [0.45, 2.2, 0.45], color: '#1b3b58', castShadow: true });
+      world.addBody({ shape: 'box', halfExtents: [0.225, 1.1, 0.225], position: [-3.8, 1.1, -1.4], mass: 0 });
+      world.addBody({ shape: 'box', halfExtents: [0.225, 1.1, 0.225], position: [3.8, 1.1, 1.4], mass: 0 });
+      const accent = engine.addBox({ position: [0, 2.2, -2.8], size: [2.8, 0.08, 0.08], color: '#2dd9ff', unlit: true, castShadow: false });
+      engine.addUpdate((dt, time) => {
+        accent.setRotationEuler(0, Math.sin(time * 0.35) * 0.2, Math.cos(time * 0.35) * 0.08);
+      });
+      if (engine.controls) {
+        engine.controls.target = [0, 1, 0];
+        engine.controls.distance = 13;
+        engine.controls.pitch = 0.43;
+        engine.controls.update();
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.399;
+        addBall(Math.cos(a) * 1.35, 2.5 + i * 0.72, Math.sin(a) * 1.35, 0.28 + (i % 3) * 0.035);
+      }
+      $('objects').textContent = String(bodies.length + 5);
+      setState('● LIVE / ENGINE 3.0.0');
+    } catch (error) {
+      console.error(error);
+      setState('● ENGINE UNAVAILABLE', true);
+      const message = document.createElement('div');
+      message.style.cssText = 'position:absolute;inset:auto 14px 14px;padding:10px 12px;border:1px solid rgba(255,120,140,.35);background:#190f18;color:#ffc2cc;font:12px/1.6 monospace;border-radius:7px';
+      message.textContent = error.message + ' — WebGL 2対応ブラウザで、HTTP(S)経由で開いてください。';
+      $('engine-canvas').parentElement.style.position = 'relative';
+      $('engine-canvas').parentElement.append(message);
+    }
+
+    $('drop').addEventListener('click', () => {
+      if (!engine || !world || paused) return;
+      const x = (Math.random() - .5) * 4.2;
+      const z = (Math.random() - .5) * 4.2;
+      addBall(x, 5.5 + Math.random() * 2, z, 0.25 + Math.random() * .12);
+      if (bodies.length > 26) {
+        const old = bodies.shift();
+        world.removeBody(old.body);
+        old.mesh.removeFromParent();
+      }
+      $('objects').textContent = String(bodies.length + 5);
+    });
+    $('pause').addEventListener('click', () => {
+      if (!engine) return;
+      paused = !paused;
+      if (paused) { engine.stop(); $('pause').textContent = '▶ RESUME'; }
+      else { engine.resume(); $('pause').textContent = 'Ⅱ PAUSE'; }
+    });
+    window.addEventListener('pagehide', () => { if (engine) engine.dispose(); }, { once: true });
+  </script>
+</body>
+</html>
