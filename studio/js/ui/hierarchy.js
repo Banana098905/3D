@@ -1,0 +1,111 @@
+/*
+ * Hierarchy: シーンのオブジェクトをツリー表示。仮想スクロール（見えている行だけ DOM 化）なので数万オブジェクトでも軽い。
+ * 親子の付け替えはドラッグ＆ドロップ（行の上 1/4 = 手前、下 1/4 = 後ろ、中央 = 子にする）。
+ */
+import { h, showMenu, promptDialog } from './dom.js';
+import { createMenuItems, CREATE_ICONS } from './create-menu.js';
+
+const ROW = 22;
+
+export class HierarchyPanel {
+  constructor(studio, el) {
+    this.studio = studio; this.el = el; this.search = ''; this.anchor = null; this.rows = []; this._raf = 0; this.renaming = null;
+    this.input = h('input.search', { type: 'search', placeholder: '🔍 名前・タグで検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
+    const plus = h('button', { title: 'オブジェクトを作成', onclick: ev => showMenu(createMenuItems(studio), ev.currentTarget) }, '＋');
+    this.head = h('div.panel-toolbar', plus, this.input);
+    this.scroller = h('div.tree-scroll', { tabIndex: 0 }); this.spacer = h('div.tree-spacer'); this.scroller.appendChild(this.spacer);
+    this.empty = h('div.empty', h('div.empty-ico', '🌱'), h('div', 'オブジェクトがありません。'), h('div.small', '「＋」または GameObject メニューから作成できます。'));
+    el.append(this.head, this.scroller);
+    this.scroller.addEventListener('scroll', () => this.paint());
+    this.scroller.addEventListener('pointerdown', e => { if (e.target === this.scroller || e.target === this.spacer) studio.select([]); });
+    this.scroller.addEventListener('contextmenu', e => { if (e.target === this.scroller || e.target === this.spacer) { e.preventDefault(); showMenu(createMenuItems(studio), { x: e.clientX, y: e.clientY }); } });
+    this.scroller.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('application/x-studio-asset') || e.dataTransfer.types.includes('application/x-studio-entities')) e.preventDefault(); });
+    this.scroller.addEventListener('drop', e => { if (e.target === this.scroller || e.target === this.spacer) this._drop(e, null, 'child'); });
+    new ResizeObserver(() => this.paint()).observe(this.scroller);
+    for (const ev of ['structure', 'scene', 'selection']) studio.on(ev, () => { if (ev === 'selection') this.reveal(); this.schedule(); });
+    studio.on('change', c => { if (c.kind === 'entities' && c.aspects && c.aspects.some(a => a === 'meta')) this.schedule(); });
+    this.schedule();
+  }
+  schedule() { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.rebuild(); }); }
+
+  /** 表示行（フラットな配列）を作る。 */
+  rebuild() {
+    const sc = this.studio.scene, rows = [];
+    if (this.search) {
+      for (const id in sc.entities) { const e = sc.entities[id]; if (e.name.toLowerCase().includes(this.search) || (e.tag && e.tag.toLowerCase().includes(this.search))) rows.push({ id, depth: 0, e }); }
+    } else {
+      const walk = (id, depth) => { const e = sc.entities[id]; if (!e) return; rows.push({ id, depth, e }); if (e.expanded !== false && e.children.length) for (const c of e.children) walk(c, depth + 1); };
+      for (const r of sc.roots) walk(r, 0);
+    }
+    this.rows = rows; this.spacer.style.height = rows.length * ROW + 'px';
+    if (!rows.length) { if (!this.empty.parentNode) this.scroller.appendChild(this.empty); } else if (this.empty.parentNode) this.empty.remove();
+    this.paint();
+  }
+  paint() {
+    const top = this.scroller.scrollTop, hgt = this.scroller.clientHeight, a = Math.max(0, Math.floor(top / ROW) - 5), b = Math.min(this.rows.length, Math.ceil((top + hgt) / ROW) + 5), st = this.studio;
+    for (const c of Array.from(this.spacer.children)) c.remove();
+    for (let i = a; i < b; i++) this.spacer.appendChild(this._row(this.rows[i], i));
+  }
+  _icon(e) {
+    const C = e.components; if (C.Camera) return CREATE_ICONS.camera; if (C.Light) return C.Light.kind === 'directional' ? CREATE_ICONS.directional : CREATE_ICONS.point; if (C.Audio) return CREATE_ICONS.audio; if (C.Particles) return CREATE_ICONS.particles; if (C.Scatter) return CREATE_ICONS.scatter;
+    if (C.Mesh) return C.Mesh.primitive === 'model' ? '📦' : (CREATE_ICONS[C.Mesh.primitive] || '🧊'); return e.children.length ? '📁' : '⬜';
+  }
+  _row(r, i) {
+    const st = this.studio, e = r.e, sel = st.selection.includes(e.id), locked = st.isLocked(e.id);
+    const cls = 'tree-row' + (sel ? '.sel' : '') + (e.id === st.primary ? '.primary' : '') + (!e.visible ? '.hidden' : '') + (locked ? '.locked' : '');
+    const arrow = h('span.tw' + (e.children.length && !this.search ? '' : '.none'), e.expanded !== false ? '▾' : '▸');
+    arrow.addEventListener('pointerdown', ev => { ev.stopPropagation(); }); arrow.addEventListener('click', ev => { ev.stopPropagation(); e.expanded = !(e.expanded !== false); this.schedule(); });
+    const nameEl = this.renaming === e.id ? this._renameInput(e) : h('span.tname', e.name);
+    const eye = h('span.tbtn' + (e.visible ? '' : '.off'), { title: e.visible ? '非表示にする' : '表示する', onclick: ev => { ev.stopPropagation(); st.toggleVisible(e.id); } }, e.visible ? '👁' : '·');
+    const lock = h('span.tbtn' + (e.locked ? '.on' : '.dim'), { title: e.locked ? 'ロック解除' : 'ロック', onclick: ev => { ev.stopPropagation(); st.toggleLocked(e.id); } }, e.locked ? '🔒' : '🔓');
+    const row = h('div.' + cls.split('.').filter(Boolean).join('.'), { style: { top: i * ROW + 'px', paddingLeft: 6 + r.depth * 14 + 'px' }, draggable: true, dataset: { id: e.id } }, arrow, h('span.ticon', this._icon(e)), nameEl, h('span.tspacer'), e.components.Scripts && e.components.Scripts.items.length ? h('span.tbadge', { title: 'スクリプトあり' }, '📜') : null, eye, lock);
+    row.addEventListener('pointerdown', ev => { if (ev.button !== 0 || ev.target.closest('.tbtn,.tw')) return; this._select(ev, r, i); });
+    row.addEventListener('dblclick', ev => { if (ev.target.closest('.tbtn,.tw')) return; this.beginRename(e.id); });
+    row.addEventListener('contextmenu', ev => { ev.preventDefault(); if (!st.selection.includes(e.id)) st.select([e.id]); this.context(ev.clientX, ev.clientY); });
+    row.addEventListener('dragstart', ev => { if (!st.selection.includes(e.id)) st.select([e.id]); ev.dataTransfer.setData('application/x-studio-entities', JSON.stringify(st.topLevelSelection())); ev.dataTransfer.effectAllowed = 'move'; });
+    row.addEventListener('dragover', ev => { const t = ev.dataTransfer.types; if (!t.includes('application/x-studio-entities') && !t.includes('application/x-studio-asset')) return; ev.preventDefault(); this._mark(row, this._zone(ev, row)); });
+    row.addEventListener('dragleave', () => this._mark(row, null));
+    row.addEventListener('drop', ev => { ev.preventDefault(); ev.stopPropagation(); const z = this._zone(ev, row); this._mark(row, null); this._drop(ev, e.id, z); });
+    return row;
+  }
+  _zone(ev, row) { const r = row.getBoundingClientRect(), y = (ev.clientY - r.top) / r.height; return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'child'; }
+  _mark(row, z) { row.classList.remove('drop-before', 'drop-after', 'drop-child'); if (z) row.classList.add('drop-' + z); }
+  _drop(ev, targetId, zone) {
+    const st = this.studio, sc = st.scene, raw = ev.dataTransfer.getData('application/x-studio-entities'), assetId = ev.dataTransfer.getData('application/x-studio-asset');
+    let parent, index; const t = targetId ? sc.entities[targetId] : null;
+    if (!t) { parent = null; index = -1; } else if (zone === 'child') { parent = t.id; index = -1; } else { parent = t.parent; const list = parent ? sc.entities[parent].children : sc.roots; index = list.indexOf(t.id) + (zone === 'after' ? 1 : 0); }
+    if (raw) { try { st.reparent(JSON.parse(raw), parent, index); } catch (e) { st.log.error(e.message, 'hierarchy'); } return; }
+    const a = st.assets.get(assetId); if (!a) return;
+    if (a.type === 'prefab') st.instantiatePrefab(a.id, { parent }); else if (a.type === 'model') st.create('model', { asset: a.id, parent });
+  }
+  _select(ev, r, i) {
+    const st = this.studio, id = r.id;
+    if (ev.shiftKey && this.anchor !== null) { const a = this.rows.findIndex(x => x.id === this.anchor), b = i; if (a >= 0) { const [lo, hi] = a < b ? [a, b] : [b, a]; st.select(this.rows.slice(lo, hi + 1).map(x => x.id)); return; } }
+    if (ev.ctrlKey || ev.metaKey) { st.select([id], 'toggle'); this.anchor = id; return; }
+    this.anchor = id; if (!(st.selection.includes(id) && st.selection.length > 1)) st.select([id]);
+  }
+  beginRename(id) { this.renaming = id; this.schedule(); }
+  _renameInput(e) {
+    const inp = h('input.rename', { value: e.name }), done = ok => { if (this.renaming !== e.id) return; this.renaming = null; if (ok && inp.value.trim()) this.studio.rename(e.id, inp.value); this.schedule(); };
+    inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); else if (ev.key === 'Escape') done(false); });
+    inp.addEventListener('blur', () => done(true)); inp.addEventListener('pointerdown', ev => ev.stopPropagation()); inp.addEventListener('dblclick', ev => ev.stopPropagation());
+    setTimeout(() => { inp.focus(); inp.select(); }, 0); return inp;
+  }
+  reveal() {
+    const st = this.studio, id = st.primary; if (!id || this.search) return; let changed = false;
+    for (let e = st.scene.entities[id] && st.scene.entities[st.scene.entities[id].parent]; e; e = st.scene.entities[e.parent]) if (e.expanded === false) { e.expanded = true; changed = true; }
+    if (changed) this.rebuild();
+    const i = this.rows.findIndex(r => r.id === id); if (i < 0) return; const top = this.scroller.scrollTop, hgt = this.scroller.clientHeight;
+    if (i * ROW < top) this.scroller.scrollTop = i * ROW; else if ((i + 1) * ROW > top + hgt) this.scroller.scrollTop = (i + 1) * ROW - hgt;
+  }
+  context(x, y) {
+    const st = this.studio, one = st.selection.length === 1;
+    showMenu([
+      { label: '名前を変更', shortcut: 'F2', enabled: () => one, run: () => this.beginRename(st.primary) }, { label: '複製', shortcut: 'Ctrl+D', run: () => st.duplicateSelection() }, { label: 'コピー', shortcut: 'Ctrl+C', run: () => st.copySelection() }, { label: '貼り付け', shortcut: 'Ctrl+V', enabled: () => !!st.clipboard, run: () => st.paste() },
+      { label: '削除', shortcut: 'Del', run: () => st.deleteSelection() }, { separator: true },
+      { label: 'グループ化', shortcut: 'Ctrl+G', run: () => st.groupSelection() }, { label: 'グループ解除', run: () => st.ungroupSelection() }, { label: '子を作成', enabled: () => one, items: createMenuItems(st, st.primary) }, { separator: true },
+      { label: 'Prefab を作成', enabled: () => one, run: () => st.createPrefabFromSelection() }, { label: '選択にフォーカス', shortcut: 'F', run: () => st.focusSelection() }
+    ], { x, y });
+  }
+}
+void promptDialog;

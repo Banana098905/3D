@@ -150,3 +150,17 @@ npm run bench:v15        # 1.5: 1.4.0 / 1.5 同期 / 1.5 Worker の比較（Node
 - [試作版 2.0 からの移行](docs/MIGRATION.md)
 - [BLOCKCRAFT 統合ガイド](docs/BLOCKCRAFT統合ガイド.md)
 - [サードパーティ・ライセンス](THIRD_PARTY.md)
+
+## MASSIVE ENGINE STUDIO（統合制作環境）
+
+この配布物には、ブラウザ上でシーンを編集・実行する **MASSIVE ENGINE STUDIO** を同梱しています。
+
+- 起動ページ: `studio/index.html`
+- 起動方法・公開方法: [docs/STUDIO_README.md](docs/STUDIO_README.md) / [docs/STUDIO_DEPLOY.md](docs/STUDIO_DEPLOY.md)
+- 操作方法: [docs/STUDIO_USER_GUIDE.md](docs/STUDIO_USER_GUIDE.md)
+- API・拡張: [docs/STUDIO_API_REFERENCE.md](docs/STUDIO_API_REFERENCE.md)
+- 既知の制限: [docs/STUDIO_LIMITATIONS.md](docs/STUDIO_LIMITATIONS.md)
+
+STUDIO は `studio/js/core/engine-loader.js` からエンジンを読み込みます。読み込み順は、ルートの `massive-engine.mjs`、ルートの `src/index.js`、STUDIO 同梱の `studio/vendor/massive-engine-src/index.js` です。この配布物では `src/` が 3.0.0 なので、通常はルートの `src/index.js` が選択されます。ビルド済みバンドルは今回生成していません。
+
+**検証状況:** 今回はファイル統合と静的な内容確認のみです。テスト、ビルド、ブラウザ起動、デモ実行、ベンチマーク、動作検証は行っていません。STUDIO の実動作は未確認です。`file://` ではなく HTTP(S) サーバーまたは GitHub Pages で開いてください。

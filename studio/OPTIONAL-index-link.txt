@@ -1,0 +1,7 @@
+# 任意: index.html のナビに Studio へのリンクを足す（既存ファイルの変更になります。不要なら省略可）
+#
+# 既存の <nav>…</nav> の中に、次の 1 行を追加してください。
+
+<a href="studio/" style="font-weight:700">🛠 Studio（制作ツール）</a>
+
+# （リンクを足さなくても https://banana098905.github.io/3D/studio/ を直接開けます）

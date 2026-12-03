@@ -1,0 +1,188 @@
+/*
+ * SceneInstance: Studio のシーンデータ（document.js）を MASSIVE ENGINE のノードへ展開する。
+ * 編集ビューポート（mode:'edit'）と実行（mode:'play'）で同じコードを使い、見た目の一致を保証する。
+ *
+ *  entity ──► Group（Transform・親子）
+ *               └─ 内容ノード: Mesh / InstancedMesh(Scatter) / DirectionalLight / PointLight
+ *  各ノードの userData.studioId にエンティティ ID を持つ（ピッキング用）。
+ *
+ * 差分更新: syncStructure()（追加・削除・親子）/ syncTransform(id) / syncVisibility(id) / rebuildEntity(id)。
+ */
+import { ME } from './engine-loader.js';
+import { primitiveGeometry, wireGeometry } from './primitives.js';
+import { eulerToQuat, mCompose, mDecompose } from './mathx.js';
+import { worldMatrix, defaultMaterialProps } from './document.js';
+import { buildScatter } from './scatter.js';
+
+export class SceneInstance {
+  /**
+   * @param {{engine:any, scene:object, assets:any, mode?:'edit'|'play', wireframe?:boolean, heightAt?:Function, onWarn?:Function}} o
+   */
+  constructor(o) {
+    this.engine = o.engine; this.doc = o.scene; this.assets = o.assets; this.mode = o.mode || 'edit'; this.wireframe = !!o.wireframe;
+    this.heightAt = o.heightAt || null; this.onWarn = o.onWarn || (() => {});
+    const { Group } = ME();
+    this.root = new Group('SceneRoot'); this.root.userData.studioRoot = true;
+    this.nodes = new Map(); this.content = new Map(); this.disposed = false; this._lightWarned = false;
+    this.engine.scene.add(this.root);
+  }
+
+  /* ---------------- 構築 ---------------- */
+  build() { this.syncStructure(); return this; }
+
+  syncStructure() {
+    const doc = this.doc;
+    for (const id of Array.from(this.nodes.keys())) if (!doc.entities[id]) this._destroy(id);
+    const visit = (id, parentNode) => {
+      const e = doc.entities[id]; if (!e) return;
+      let g = this.nodes.get(id);
+      if (!g) { g = this._create(e); }
+      if (g.parent !== parentNode) parentNode.add(g);
+      this.syncTransform(id); g.visible = e.visible !== false;
+      for (const c of e.children) visit(c, g);
+    };
+    for (const r of doc.roots) visit(r, this.root);
+    this._countLights();
+  }
+
+  _create(e) {
+    const { Group } = ME(); const g = new Group(e.name); g.userData.studioId = e.id; this.nodes.set(e.id, g);
+    this._makeContent(e, g); return g;
+  }
+  _clearContent(id) {
+    const list = this.content.get(id); if (!list) return;
+    for (const n of list) { n.removeFromParent(); if (n.type === 'InstancedMesh' && n._gpuReset) n._gpuReset(); /* 共有ジオメトリは破棄しない */ }
+    this.content.delete(id);
+  }
+  _destroy(id) {
+    this._clearContent(id); const g = this.nodes.get(id);
+    if (g) g.removeFromParent(); // 子エンティティのノードも doc 側から消えていれば同じループで destroy される
+    this.nodes.delete(id);
+  }
+  rebuildEntity(id) {
+    const e = this.doc.entities[id], g = this.nodes.get(id); if (!e || !g) return;
+    this._clearContent(id); g.name = e.name; this._makeContent(e, g); this._countLights();
+  }
+  getNode(id) { return this.nodes.get(id) || null; }
+  nodeOfEntity(id) { return this.nodes.get(id) || null; }
+  contentNodes(id) { return this.content.get(id) || []; }
+
+  /* ---------------- 内容 ---------------- */
+  _materialOptions(e) {
+    const C = e.components.Material; let props = null;
+    if (C) props = C.asset ? this.assets.materialProps(C.asset) : C.props;
+    return Object.assign(defaultMaterialProps(), props || {});
+  }
+  _makeMaterial(props) {
+    const { Material } = ME(); const tex = props.map ? this.assets.texture(props.map) : null;
+    return new Material({ color: props.color, emissive: props.emissive, opacity: props.opacity, map: tex, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
+  }
+  _partMaterial(part) {
+    const { Material, Texture } = ME(), m = part.material, p = Object.assign(defaultMaterialProps(), m.props);
+    if (m.image && !m._tex) m._tex = new Texture(m.image, { name: m.name, flipY: false });
+    return new Material({ color: p.color, emissive: p.emissive, opacity: p.opacity, map: m._tex || null, unlit: !!p.unlit, specular: p.specular, shininess: p.shininess, doubleSided: !!p.doubleSided, alphaTest: p.alphaTest || 0, vertexColors: !!p.vertexColors });
+  }
+  _add(id, g, node) { node.userData.studioId = id; node.userData.studioContent = true; g.add(node); let l = this.content.get(id); if (!l) this.content.set(id, l = []); l.push(node); return node; }
+
+  _addMesh(id, g, geo, material, M, name) {
+    const { Mesh } = ME();
+    if (this.wireframe && geo.mode === 'triangles') {
+      const w = wireGeometry(geo);
+      if (w) {
+        const pick = this._add(id, g, new Mesh(geo, new (ME().Material)({ color: 0xffffff, opacity: 0, transparent: true, depthWrite: false }), { name: name + '(pick)', frustumCulled: true }));
+        pick.userData.invisiblePick = true;
+        const col = material.color, lm = new (ME().Material)({ color: [col[0], col[1], col[2]], unlit: true });
+        const lines = this._add(id, g, new Mesh(w, lm, { name: name + '(wire)' })); lines.userData.noPick = true; return pick;
+      }
+    }
+    return this._add(id, g, new Mesh(geo, material, { name, castShadow: M ? M.castShadow !== false : true, receiveShadow: M ? M.receiveShadow !== false : true }));
+  }
+
+  _makeContent(e, g) {
+    const C = e.components, M = C.Mesh, L = C.Light, ME_ = ME();
+    if (M) {
+      const props = this._materialOptions(e);
+      if (M.primitive === 'model') {
+        const model = M.asset ? this.assets.modelSync(M.asset) : null;
+        if (!model) {
+          if (M.asset && this.assets.get(M.asset)) this.assets.model(M.asset).then(() => { if (!this.disposed && this.nodes.get(e.id) === g) this.rebuildEntity(e.id); }, err => this.onWarn('モデルを読み込めません (' + e.name + '): ' + err.message));
+          else this.onWarn('「' + e.name + '」のモデルアセットが見つかりません。');
+        } else for (const part of model.parts) {
+          const mat = C.Material ? this._makeMaterial(props) : this._partMaterial(part);
+          this._addMesh(e.id, g, part.geometry, mat, M, part.name);
+        }
+      } else {
+        const geo = primitiveGeometry(M.primitive, M.params);
+        if (C.Scatter) this._makeScatter(e, g, geo, this._makeMaterial(props), M);
+        else this._addMesh(e.id, g, geo, this._makeMaterial(props), M, e.name);
+      }
+    }
+    if (M && M.primitive === 'model' && C.Scatter) this.onWarn('Scatter はプリミティブメッシュのみ対応です（「' + e.name + '」）。');
+    if (L) {
+      const col = L.color;
+      if (L.kind === 'directional') {
+        const l = new ME_.DirectionalLight(col, L.intensity, { castShadow: !!L.castShadow, shadow: { mapSize: L.shadowMapSize, extent: L.shadowExtent, bias: L.shadowBias, normalBias: L.shadowNormalBias, cascades: L.cascades || 1 } });
+        l.userData.dirLight = true; this._add(e.id, g, l); this.syncLightDirection(e.id);
+      } else this._add(e.id, g, new ME_.PointLight(col, L.intensity, L.range));
+    }
+  }
+
+  _makeScatter(e, g, geo, mat, M) {
+    const sc = e.components.Scatter, W = worldMatrix(this.doc, e.id);
+    const data = buildScatter(sc, W, this.heightAt);
+    const im = new (ME().InstancedMesh)(geo, mat, { capacity: Math.max(1, data.count), dynamic: false, castShadow: M.castShadow !== false, receiveShadow: M.receiveShadow !== false, maxDistance: sc.maxDistance > 0 ? sc.maxDistance : Infinity, name: e.name + '(scatter)' });
+    im.setCount(data.count); im.matrices.set(data.matrices.subarray(0, data.count * 16)); im.colors.set(data.colors.subarray(0, data.count * 4)); im.markInstancesDirty(0, data.count);
+    im.userData.scatterCount = data.count; this._add(e.id, g, im);
+  }
+
+  /* ---------------- 差分更新 ---------------- */
+  syncTransform(id) {
+    const e = this.doc.entities[id], g = this.nodes.get(id); if (!e || !g) return;
+    const q = eulerToQuat(e.rotation);
+    g.setPosition(e.position[0], e.position[1], e.position[2]); g.setQuaternion(q[0], q[1], q[2], q[3]); g.setScale(e.scale[0], e.scale[1], e.scale[2]);
+    if (e.components.Light && e.components.Light.kind === 'directional') this.syncLightDirection(id);
+    for (const c of e.children) if (this.doc.entities[c] && this.doc.entities[c].components.Light) this.syncLightDirection(c);
+  }
+  syncVisibility(id) { const e = this.doc.entities[id], g = this.nodes.get(id); if (e && g) g.visible = e.visible !== false; }
+  /** 方向光の向き = エンティティのワールド -Z 方向。 */
+  syncLightDirection(id) {
+    const g = this.nodes.get(id); if (!g) return; const list = this.content.get(id); if (!list) return;
+    const l = list.find(n => n.userData.dirLight); if (!l) return;
+    const m = g.updateWorldMatrix(); let x = -m[8], y = -m[9], z = -m[10]; const len = Math.hypot(x, y, z) || 1;
+    l.direction[0] = x / len; l.direction[1] = y / len; l.direction[2] = z / len;
+  }
+  syncAllLights() { for (const id of this.nodes.keys()) { const e = this.doc.entities[id]; if (e && e.components.Light && e.components.Light.kind === 'directional') this.syncLightDirection(id); } }
+  setWireframe(on) { if (this.wireframe === on) return; this.wireframe = on; for (const id of Array.from(this.nodes.keys())) { const e = this.doc.entities[id]; if (e && e.components.Mesh) this.rebuildEntity(id); } }
+  setLightsEnabled(on) { for (const [id, list] of this.content) for (const n of list) if (n.type === 'DirectionalLight' || n.type === 'PointLight') n.visible = on; }
+  _countLights() {
+    let d = 0, p = 0; for (const e of Object.values(this.doc.entities)) { const L = e.components.Light; if (L && e.visible) { if (L.kind === 'directional') d++; else p++; } }
+    if ((d > 2 || p > 8) && !this._lightWarned) { this._lightWarned = true; this.onWarn('エンジンの上限（方向光 2 灯・点光源 8 灯）を超えています。超過分は近い順に採用され、残りは無視されます。'); }
+    if (d <= 2 && p <= 8) this._lightWarned = false;
+  }
+
+  /* ---------------- 問い合わせ ---------------- */
+  /** エンティティのローカル空間での境界ボックス { min, max }。形が無ければ null。 */
+  localBounds(id) {
+    const list = this.content.get(id); let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], any = false;
+    if (list) for (const n of list) {
+      if (!n.geometry || n.userData.noPick) continue; const b = n.geometry.bounds; if (!b) continue;
+      if (n.type === 'InstancedMesh') { const e = this.doc.entities[id], sc = e.components.Scatter; const hx = (sc.size[0] || 10) / 2, hz = (sc.size[1] !== undefined ? sc.size[1] : sc.size[0]) / 2; min = [Math.min(min[0], -hx), Math.min(min[1], b.min[1]), Math.min(min[2], -hz)]; max = [Math.max(max[0], hx), Math.max(max[1], b.max[1] + 2), Math.max(max[2], hz)]; any = true; continue; }
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], b.min[k]); max[k] = Math.max(max[k], b.max[k]); } any = true;
+    }
+    return any ? { min, max } : null;
+  }
+  entityIdFromNode(node) {
+    for (let n = node; n; n = n.parent) if (n.userData && n.userData.studioId) return n.userData.studioId;
+    return null;
+  }
+  /** ワールド行列（エンジン側の最新値）→ { p, q, s } */
+  worldTRS(id) { const g = this.nodes.get(id); if (!g) return null; return mDecompose(Array.from(g.updateWorldMatrix())); }
+
+  dispose() {
+    this.disposed = true;
+    for (const id of Array.from(this.content.keys())) this._clearContent(id);
+    this.root.removeFromParent(); this.nodes.clear();
+  }
+}
+
+export { mCompose };
