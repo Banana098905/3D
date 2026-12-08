@@ -48,7 +48,7 @@ export class App {
   /* ---------------- シェル ---------------- */
   buildShell() {
     this.menubar = h('div#menubar'); this.toolbar = h('div#toolbar'); this.work = h('div#workspace'); this.statusbar = h('div#statusbar');
-    this.root.append(this.menubar, this.toolbar, this.work, this.statusbar); this.layout = new Layout(this.work, this.studio);
+    this.root.replaceChildren(this.menubar, this.toolbar, this.work, this.statusbar); this.layout = new Layout(this.work, this.studio);
   }
   buildPanels() {
     const st = this.studio, L = this.layout, mk = (cls) => h('div.' + cls);

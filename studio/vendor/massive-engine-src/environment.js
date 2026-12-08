@@ -2,6 +2,11 @@ import { Geometry } from './geometry.js';
 import { Material } from './material.js';
 import { Mesh } from './node.js';
 
+function smoothstep(edge0, edge1, x) {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 /** Updates scene lighting/background through a normalized 24-hour cycle. */
 export class DayNightCycle {
   constructor({scene,sun=null,moon=null,ambient=null,sky=null,time=12,dayLength=600,updateRate=0}={}){if(!(dayLength>0)||!Number.isFinite(dayLength)||!Number.isFinite(time)||!Number.isFinite(updateRate)||updateRate<0)throw new RangeError('dayLength must be positive; time/updateRate must be finite and updateRate non-negative');this.scene=scene;this.sun=sun;this.moon=moon;this.ambient=ambient;this.sky=sky;this.time=((time%24)+24)%24;this.dayLength=dayLength;this.updateRate=updateRate;this._elapsed=updateRate;this._baseBg=scene?.background?.slice()||[.03,.05,.1];this.update(0);}

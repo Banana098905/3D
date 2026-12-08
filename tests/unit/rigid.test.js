@@ -406,6 +406,6 @@ test('HingeConstraint: モーターで回転し、角度制限を越えず支点
 
 /* ============================================================ エンジン統合 */
 test('Engine 統合: enableRigidBodyPhysics は既存 enablePhysics と共存できる', async () => {
-  const { RigidBodyWorld: R, PhysicsWorld, version } = await import('../../src/index.js'); assert.equal(version, '2.0.0'); assert.equal(typeof R, 'function');
+  const { RigidBodyWorld: R, PhysicsWorld, version } = await import('../../src/index.js'); assert.equal(version, '3.0.0'); assert.equal(typeof R, 'function');
   const old = new PhysicsWorld({ bounds: { min: [-5, -5, -5], max: [5, 5, 5] } }); old.addBody({ radius: 0.5 }); old.advance(0.1);
 });

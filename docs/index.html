@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MASSIVE ENGINE Documentation</title>
+  <meta name="description" content="MASSIVE ENGINE 3.0.0のドキュメント入口。API、機能、制限、STUDIOガイドへのリンク。">
+  <style>
+    :root{color-scheme:dark;--bg:#07111d;--panel:#0c1a2b;--line:#1d3a55;--text:#eaf7ff;--muted:#9fc6da;--accent:#2dd9ff}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,rgba(45,217,255,.16),transparent 42%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{width:min(980px,calc(100% - 36px));margin:0 auto;padding:56px 0 72px}
+    a{color:inherit}.back{color:var(--muted);text-decoration:none}.back:hover{color:var(--accent)}
+    .eyebrow{margin-top:44px;color:var(--accent);font:700 12px/1.5 ui-monospace,monospace;letter-spacing:.16em}
+    h1{font-size:clamp(38px,7vw,68px);line-height:1.02;margin:14px 0}.lead{color:var(--muted);font-size:17px;line-height:1.8;max-width:720px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:36px}
+    .card{display:block;background:rgba(12,26,43,.88);border:1px solid var(--line);border-radius:16px;padding:22px;text-decoration:none}
+    .card:hover{border-color:var(--accent);transform:translateY(-2px)}.card small{color:var(--accent);font:700 11px ui-monospace,monospace;letter-spacing:.14em}
+    .card h2{font-size:21px;margin:10px 0 8px}.card p{color:var(--muted);line-height:1.7;margin:0}
+    .notice{margin-top:28px;border:1px solid rgba(255,193,92,.4);background:rgba(255,193,92,.08);border-radius:14px;padding:18px;color:#ffe2ad;line-height:1.75}
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="../">← MASSIVE ENGINE トップへ戻る</a>
+    <div class="eyebrow">DOCUMENTATION · VERSION 3.0.0</div>
+    <h1>Build with<br>MASSIVE ENGINE.</h1>
+    <p class="lead">API、機能、既知の制限、STUDIOの使い方をここから確認できます。旧バージョン由来の記述が残る文書もあるため、対応範囲は制限事項とあわせて確認してください。</p>
+
+    <div class="grid">
+      <a class="card" href="./API.md"><small>API REFERENCE</small><h2>APIリファレンス</h2><p>エンジンの生成、シーン、描画、物理などの基本API。</p></a>
+      <a class="card" id="features" href="./FEATURES.md"><small>FEATURES</small><h2>機能一覧</h2><p>実装済み機能と各サブシステムの概要。</p></a>
+      <a class="card" id="limitations" href="./LIMITATIONS.md"><small>LIMITATIONS</small><h2>既知の制限</h2><p>未検証環境、制約、利用前に知っておくべき事項。</p></a>
+      <a class="card" id="studio" href="./STUDIO_USER_GUIDE.md"><small>STUDIO GUIDE</small><h2>STUDIOユーザーガイド</h2><p>ブラウザ上の制作環境の使い方。</p></a>
+      <a class="card" href="../examples/open-world-demo.html"><small>EXAMPLE</small><h2>オープンワールドデモ</h2><p>実際に動く作例をブラウザで確認できます。</p></a>
+      <a class="card" href="../examples/physics-demo.html"><small>EXAMPLE</small><h2>物理デモ</h2><p>物理シミュレーションの作例を確認できます。</p></a>
+    </div>
+
+    <div class="notice">ライセンスは現在UNLICENSEDです。再配布や商用利用の許諾は明示されていないため、利用前に作者へ確認してください。</div>
+  </main>
+</body>
+</html>

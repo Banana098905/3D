@@ -47,7 +47,8 @@
     .lights{display:flex;gap:6px}.lights i{width:7px;height:7px;border-radius:50%;background:#506174}.lights i:first-child{background:#ff6675}.lights i:nth-child(2){background:#ffc35a}.lights i:nth-child(3){background:#4bdb9b}
     .viewport-title{display:flex;align-items:center;gap:10px}
     .live{color:#7ef0bd}
-    #engine-canvas{display:block;width:100%;height:390px;outline:none;touch-action:pan-y}
+    #engine-canvas{display:block;width:100%;height:390px;outline:none;touch-action:pan-y;background:linear-gradient(180deg,#12365a,#07111d 68%)}
+    .viewport-stage{position:relative}.runtime-loading{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,rgba(45,217,255,.22),transparent 42%),linear-gradient(180deg,#12365a,#07111d 72%);color:#dff6ff;transition:opacity .35s}.runtime-loading[hidden]{display:none}.runtime-loading strong{display:block;font-size:15px;letter-spacing:.14em}.runtime-loading span{display:block;margin-top:8px;color:#9fc6da;font-size:12px}.demo-hint{color:#9fc6da;font-size:12px}.code-card{background:#081522;border:1px solid var(--line);border-radius:14px;padding:20px;overflow:auto}.code-card pre{margin:0;color:#c9ecff;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
     .viewport-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;border-top:1px solid var(--line);background:rgba(255,255,255,.02);font-size:11px;color:#91a6bc}
     .viewport-foot strong{color:#eaf8ff;font-weight:700}
     .demo-controls{display:flex;gap:8px}
@@ -108,7 +109,7 @@
         <span class="brand-mark">M</span><span>MASSIVE ENGINE</span>
       </a>
       <nav class="navlinks" id="navlinks">
-        <a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="#studio">STUDIO</a><a href="./docs/API.md">DOCUMENTATION</a>
+        <a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="#studio">STUDIO</a><a href="./docs/">DOCUMENTATION</a>
       </nav>
       <a class="nav-cta" href="./studio/">OPEN STUDIO <span aria-hidden="true">↗</span></a>
       <button class="menu" id="menu" aria-label="メニューを開く" aria-expanded="false">MENU</button>
@@ -124,7 +125,7 @@
           <p class="hero-copy">創造のための、汎用3Dエンジン。リアルタイム描画、物理シミュレーション、広大なワールドの構築。必要な技術をひとつのエンジンに。</p>
           <div class="hero-actions">
             <a class="button" href="./studio/">EXPLORE STUDIO <span>↗</span></a>
-            <a class="button secondary" href="./docs/API.md">READ DOCUMENTATION <span>→</span></a>
+            <a class="button secondary" href="./docs/">READ DOCUMENTATION <span>→</span></a>
           </div>
           <div class="hero-meta">
             <div><strong>3.0.0</strong><span class="mono">CURRENT VERSION</span></div>
@@ -138,10 +139,10 @@
             <div class="viewport-title"><span class="lights"><i></i><i></i><i></i></span><span class="mono">MASSIVE ENGINE / LIVE RUNTIME</span></div>
             <span class="live mono" id="runtime-state">● INITIALIZING</span>
           </div>
-          <canvas id="engine-canvas" aria-label="MASSIVE ENGINE 3.0で描画されたリアルタイム3Dデモ"></canvas>
+          <div class="viewport-stage"><canvas id="engine-canvas" aria-label="MASSIVE ENGINE 3.0で描画されたリアルタイム3Dデモ"></canvas><div class="runtime-loading" id="runtime-loading" role="status"><div><strong>3D DEMO LOADING</strong><span>エンジンを起動しています。描画が始まると自動で切り替わります。</span></div></div></div>
           <div class="viewport-foot">
             <div><span class="mono">ENGINE</span> <strong id="engine-version">3.0.0</strong>　<span class="mono">FPS</span> <strong id="fps">--</strong>　<span class="mono">OBJECTS</span> <strong id="objects">--</strong></div>
-            <div class="demo-controls">
+            <div class="demo-hint">ドラッグで回転 ／ ボタンでオブジェクトを落下</div><div class="demo-controls">
               <button class="mini-btn" id="drop">＋ DROP OBJECT</button>
               <button class="mini-btn" id="pause">Ⅱ PAUSE</button>
             </div>
@@ -193,9 +194,30 @@
             <div class="kicker mono">03 / CREATION ENVIRONMENT</div>
             <h2>MASSIVE ENGINE STUDIO</h2>
             <p>エンジンと連携するブラウザベースの制作環境。シーンの構築、オブジェクト編集、プロジェクト制作をSTUDIOから始められます。</p>
-            <div class="hero-actions"><a class="button" href="./studio/">LAUNCH STUDIO <span>↗</span></a><a class="button secondary" href="./docs/STUDIO_README.md">STUDIO GUIDE <span>→</span></a></div>
+            <div class="hero-actions"><a class="button" href="./studio/">LAUNCH STUDIO <span>↗</span></a><a class="button secondary" href="./docs/#studio">STUDIO GUIDE <span>→</span></a></div>
           </div>
           <div class="studio-mark" aria-hidden="true">◈</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="quickstart">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker mono">04 / QUICK START</div>
+          <h2>Start in the browser.</h2>
+          <p class="lead">インストールなしで、URLを開くだけで3Dを触れます。自分のページへ組み込む最小構成は次の形です。</p>
+        </div>
+        <div class="code-card"><pre>&lt;canvas id="game"&gt;&lt;/canvas&gt;
+&lt;script type="module"&gt;
+  import * as ME from './src/index.js';
+  const engine = ME.create({ canvas: document.querySelector('#game') });
+  engine.addBox({ position: [0, 1, 0], color: '#39dfff' });
+&lt;/script&gt;</pre></div>
+        <div class="hero-actions" style="margin-top:22px">
+          <a class="button secondary" href="./examples/open-world-demo.html">OPEN WORLD DEMO <span>→</span></a>
+          <a class="button secondary" href="./examples/physics-demo.html">PHYSICS DEMO <span>→</span></a>
+          <button class="button secondary" id="share-site" type="button">SHARE THIS PAGE</button>
         </div>
       </div>
     </section>
@@ -203,7 +225,7 @@
     <section class="section alt">
       <div class="wrap">
         <div class="section-head">
-          <div class="kicker mono">04 / TECHNICAL PROFILE</div>
+          <div class="kicker mono">05 / TECHNICAL PROFILE</div>
           <h2>Built for the browser.</h2>
           <p class="lead">現在の対応範囲と制約を公開し、実装済みの機能と今後の拡張領域を明確にします。</p>
         </div>
@@ -213,7 +235,7 @@
           <div class="spec"><small class="mono">RUNTIME</small><strong>JavaScript ES Modules</strong></div>
           <div class="spec"><small class="mono">LICENSE</small><strong>UNLICENSED</strong></div>
         </div>
-        <p class="notice">※ WebGL 2対応環境が必要です。現時点のブラウザ検証はChromium + SwiftShaderが中心で、実GPU・Firefox・Safari・スマートフォン実機での動作や性能は未検証です。物理機能や各サブシステムには個別の制約があります。詳細は <a href="./docs/LIMITATIONS.md" style="color:#b7d9ed;text-decoration:underline">既知の制限</a> を確認してください。</p>
+        <p class="notice">※ WebGL 2対応環境が必要です。現時点のブラウザ検証はChromium + SwiftShaderが中心で、実GPU・Firefox・Safari・スマートフォン実機での動作や性能は未検証です。物理機能や各サブシステムには個別の制約があります。ライセンスは現在UNLICENSEDで、再配布や商用利用の許諾は明示されていません。利用前に作者へ確認してください。詳細は <a href="./docs/#limitations" style="color:#b7d9ed;text-decoration:underline">既知の制限</a> を確認してください。</p>
       </div>
     </section>
   </main>
@@ -221,7 +243,7 @@
   <footer>
     <div class="wrap footer-row">
       <div>© 2026 MASSIVE ENGINE <span class="mono">— BUILD BEYOND BOUNDARIES</span></div>
-      <div class="footer-links"><a href="./docs/API.md">API</a><a href="./docs/FEATURES.md">FEATURES</a><a href="./docs/LIMITATIONS.md">LIMITATIONS</a><a href="./studio/">STUDIO</a></div>
+      <div class="footer-links"><a href="./docs/">API</a><a href="./docs/#features">FEATURES</a><a href="./docs/#limitations">LIMITATIONS</a><a href="./studio/">STUDIO</a></div>
     </div>
   </footer>
 
@@ -240,7 +262,7 @@
   <script type="module">
     const $ = id => document.getElementById(id);
     const state = $('runtime-state');
-    let engine = null, world = null, paused = false;
+    let engine = null, world = null, paused = false, firstFrameSeen = false;
     const bodies = [];
     const setState = (message, bad = false) => {
       state.textContent = message;
@@ -281,7 +303,12 @@
           maxSubSteps: 3
         },
         onStats: stats => {
-          if (Number.isFinite(stats.fps)) $('fps').textContent = Math.round(stats.fps);
+          if (!firstFrameSeen) {
+            firstFrameSeen = true;
+            $('runtime-loading').hidden = true;
+            setState('● LIVE / ENGINE 3.0.0');
+          }
+          if (Number.isFinite(stats.fps) && stats.fps > 0) $('fps').textContent = Math.round(stats.fps);
         },
         onError: error => setState('● ENGINE ERROR', true)
       });
@@ -307,9 +334,29 @@
       engine.addUpdate((dt, time) => {
         accent.setRotationEuler(0, Math.sin(time * 0.35) * 0.2, Math.cos(time * 0.35) * 0.08);
       });
+      // 初見でも規模感が伝わるよう、地形ステップと構造物を配置する
+      const cityColors = ['#173a5c','#1d4b6d','#245b7d','#2b6f8f'];
+      for (let i = 0; i < 28; i++) {
+        const ring = 4.8 + (i % 3) * 0.85;
+        const angle = i / 28 * Math.PI * 2;
+        const height = 0.7 + ((i * 37) % 10) / 4;
+        engine.addBox({
+          position: [Math.cos(angle) * ring, height / 2, Math.sin(angle) * ring],
+          size: [0.55, height, 0.55],
+          color: cityColors[i % cityColors.length],
+          castShadow: true, receiveShadow: true, name: 'Demo Structure'
+        });
+      }
+      for (let i = 0; i < 5; i++) {
+        engine.addBox({
+          position: [-4.8 + i * 2.4, 0.12 + i * 0.05, -4.9],
+          size: [1.8, 0.24 + i * 0.1, 0.9],
+          color: '#1a4968', castShadow: true, receiveShadow: true, name: 'Terrain Step'
+        });
+      }
       if (engine.controls) {
         engine.controls.target = [0, 1, 0];
-        engine.controls.distance = 13;
+        engine.controls.distance = 15;
         engine.controls.pitch = 0.43;
         engine.controls.update();
       }
@@ -318,10 +365,18 @@
         addBall(Math.cos(a) * 1.35, 2.5 + i * 0.72, Math.sin(a) * 1.35, 0.28 + (i % 3) * 0.035);
       }
       $('objects').textContent = String(bodies.length + 5);
-      setState('● LIVE / ENGINE 3.0.0');
+      setState('● STARTING RENDERER');
+      setTimeout(() => {
+        if (!firstFrameSeen) {
+          setState('● RENDERER NOT STARTED', true);
+          $('runtime-loading').querySelector('strong').textContent = '描画を開始できませんでした';
+          $('runtime-loading').querySelector('span').textContent = 'ページを再読み込みするか、WebGL 2対応ブラウザで開いてください。';
+        }
+      }, 8000);
     } catch (error) {
       console.error(error);
       setState('● ENGINE UNAVAILABLE', true);
+      $('runtime-loading').hidden = true;
       const message = document.createElement('div');
       message.style.cssText = 'position:absolute;inset:auto 14px 14px;padding:10px 12px;border:1px solid rgba(255,120,140,.35);background:#190f18;color:#ffc2cc;font:12px/1.6 monospace;border-radius:7px';
       message.textContent = error.message + ' — WebGL 2対応ブラウザで、HTTP(S)経由で開いてください。';
@@ -346,6 +401,13 @@
       paused = !paused;
       if (paused) { engine.stop(); $('pause').textContent = '▶ RESUME'; }
       else { engine.resume(); $('pause').textContent = 'Ⅱ PAUSE'; }
+    });
+    $('share-site').addEventListener('click', async () => {
+      const shareData = { title: 'MASSIVE ENGINE', text: 'ブラウザで動く独自3Dエンジン「MASSIVE ENGINE」', url: location.href };
+      try {
+        if (navigator.share) await navigator.share(shareData);
+        else { await navigator.clipboard.writeText(location.href); $('share-site').textContent = 'LINK COPIED'; }
+      } catch (_) {}
     });
     window.addEventListener('pagehide', () => { if (engine) engine.dispose(); }, { once: true });
   </script>

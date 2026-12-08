@@ -1,4 +1,6 @@
-# API リファレンス（MASSIVE ENGINE 1.0.0）
+# API リファレンス（MASSIVE ENGINE 3.0.0）
+
+> 注記：このリファレンスには旧バージョン由来の記述が含まれます。現在のエンジンバージョンは3.0.0です。対応範囲と制約は [LIMITATIONS.md](./LIMITATIONS.md) も確認してください。
 
 このページは `src/` の実装に合わせています。`<script>` で読み込むとグローバル `MassiveEngine`、ES モジュールでは名前付きエクスポートで同じものが使えます。
 
