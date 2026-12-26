@@ -13,6 +13,7 @@ import { AssetManager } from './assets.js';
 import { Geometry } from './geometry.js';
 import { Material } from './material.js';
 import { MassiveEngineError } from './util.js';
+import { parseSTL, parsePLY, parseGLB, parseGLTF, gltfMaterialToOptions, parseHDR } from './formats/index.js';
 
 /** Wavefront OBJ を Geometry 用データへ。v/vt/vn・負インデックス・n角形（扇状三角形化）に対応。法線が無ければ Geometry が計算する。 */
 export function parseOBJ(text, { name = '' } = {}) {
@@ -106,6 +107,56 @@ export class ResourceManager extends AssetManager {
     this.add(key, g); this._e.get(key).refs++; return g;
   }
   releaseOBJ(url) { return this.release('geometry:' + url); }
+  /** 汎用: URL の生データを Geometry へ（キャッシュ・読み込み中共有・参照カウント付き）。 */
+  async _loadGeometry(key, url, kind, parse) {
+    const e = this._e.get(key); if (e) { e.refs++; this.dedupeHits++; return e.resource; }
+    const g = await this._once(key, async () => new Geometry(parse(kind === 'text' ? await this.loadText(url) : await this.loadArrayBuffer(url), { name: url })));
+    const e2 = this._e.get(key); if (e2) { e2.refs++; return e2.resource; }
+    this.add(key, g); this._e.get(key).refs++; return g;
+  }
+  /** STL（ASCII/バイナリ）→ Geometry。 */
+  loadSTL(url) { return this._loadGeometry('stl:' + url, url, 'buffer', (b, o) => parseSTL(b, o)); }
+  /** PLY（ASCII/バイナリ）→ Geometry。 */
+  loadPLY(url) { return this._loadGeometry('ply:' + url, url, 'buffer', (b, o) => parsePLY(b, o)); }
+  releaseSTL(url) { return this.release('stl:' + url); }
+  releasePLY(url) { return this.release('ply:' + url); }
+  /**
+   * glTF / GLB → ドキュメント（メッシュは Geometry 済み・マテリアル設定付き）。
+   * 外部バッファ URI は URL 相対で取得する。返る doc は dispose() で全ジオメトリを解放できる。
+   */
+  async loadGLTF(url, { applyTransforms = true, scene = null } = {}) {
+    const key = 'gltf:' + url, e = this._e.get(key); if (e) { e.refs++; this.dedupeHits++; return e.resource; }
+    const doc = await this._once(key, async () => {
+      const raw = new Uint8Array(await this.loadArrayBuffer(url));
+      let json, bin = null;
+      if (raw.length >= 4 && raw[0] === 0x67 && raw[1] === 0x6c && raw[2] === 0x54 && raw[3] === 0x46) ({ json, bin } = parseGLB(raw));
+      else json = JSON.parse(new TextDecoder().decode(raw));
+      const buffers = [];
+      for (const b of json.buffers || []) {
+        if (!b.uri) buffers.push(bin);
+        else if (b.uri.startsWith('data:')) buffers.push(null);
+        else buffers.push(await this.loadArrayBuffer(new URL(b.uri, url).href));
+      }
+      const parsed = parseGLTF(json, bin, { buffers, applyTransforms, scene: scene === null ? undefined : scene });
+      for (const mesh of parsed.meshes) for (const prim of mesh.primitives) {
+        prim.geometry = new Geometry(prim.geometry);
+        prim.materialOptions = prim.material === null ? null : gltfMaterialToOptions(parsed.materials[prim.material]);
+      }
+      parsed.dispose = () => { for (const m of parsed.meshes) for (const p of m.primitives) p.geometry.dispose(); };
+      return parsed;
+    });
+    const e2 = this._e.get(key); if (e2) { e2.refs++; return e2.resource; }
+    this.add(key, doc); this._e.get(key).refs++; return doc;
+  }
+  releaseGLTF(url) { return this.release('gltf:' + url); }
+  /** Radiance HDR（RGBE）→ { width, height, data, rgbe }。 */
+  async loadHDR(url) {
+    const key = 'hdr:' + url, e = this._e.get(key); if (e) { e.refs++; this.dedupeHits++; return e.resource; }
+    const h = await this._once(key, async () => parseHDR(new Uint8Array(await this.loadArrayBuffer(url))));
+    const e2 = this._e.get(key); if (e2) { e2.refs++; return e2.resource; }
+    this.add(key, h); this._e.get(key).refs++; return h;
+  }
+  releaseHDR(url) { return this.release('hdr:' + url); }
   /** 同じ設定の Material を共有する（マテリアルが同じ = 描画状態切り替えとバッチが減る）。 */
   material(o = {}) {
     const k = matKey(o); let m = this._mats.get(k);

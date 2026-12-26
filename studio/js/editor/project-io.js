@@ -24,7 +24,7 @@ export async function exportProjectZip(studio) {
 
 export function exportSceneJSON(studio) {
   const sc = studio.scene, used = new Set();
-  for (const e of Object.values(sc.entities)) { const C = e.components; if (C.Mesh && C.Mesh.asset) used.add(C.Mesh.asset); if (C.Material && C.Material.asset) used.add(C.Material.asset); if (C.Material && C.Material.props.map) used.add(C.Material.props.map); if (C.Scripts) C.Scripts.items.forEach(i => used.add(i.script)); if (C.Audio && C.Audio.asset) used.add(C.Audio.asset); if (C.Collider && C.Collider.physMaterial) used.add(C.Collider.physMaterial); }
+  for (const e of Object.values(sc.entities)) { const C = e.components; if (C.Mesh && C.Mesh.asset) used.add(C.Mesh.asset); if (C.Material && C.Material.asset) used.add(C.Material.asset); if (C.Material && C.Material.props.map) used.add(C.Material.props.map); if (C.Material && C.Material.props.normalMap) used.add(C.Material.props.normalMap); if (C.Scripts) C.Scripts.items.forEach(i => used.add(i.script)); if (C.Audio && C.Audio.asset) used.add(C.Audio.asset); if (C.Collider && C.Collider.physMaterial) used.add(C.Collider.physMaterial); }
   const assets = {}; for (const id of used) { const a = studio.project.assets[id]; if (a) assets[id] = a.storage === 'inline' ? clone(a) : Object.assign(clone(a), { note: 'バイナリはシーン JSON に含まれません（ZIP エクスポートを使用）' }); }
   const data = { format: SCENE_FORMAT, version: FORMAT_VERSION, scene: clone(sc), assets };
   download(sanitizeFileName(sc.name) + '.scene.json', JSON.stringify(data, null, 1), 'application/json'); studio.log.info('シーン JSON を出力しました。', 'export');

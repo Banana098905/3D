@@ -2,8 +2,9 @@ import { Geometry } from './geometry.js';
 import { Material } from './material.js';
 import { Mesh } from './node.js';
 
+/** Hermite smoothstep. Used for sky-gradient blending. */
 function smoothstep(edge0, edge1, x) {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 

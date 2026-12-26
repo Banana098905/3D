@@ -336,6 +336,78 @@ export class DynamicTree {
   }
 }
 
+/* ====================================================================== Sweep and Prune (SAP) */
+/**
+ * ソート済み区間を 1 軸に沿って走査する SAP。軸は AABB 中心の分散が最大の軸を自動選択（axis で固定可）。
+ * 毎ステップの並べ替えは挿入ソート（前回の順序を利用するので、ほぼ整列済みなら O(n)）。
+ * 長所: 大きさがまちまちでも安定、静的物体が多い場面にも強い。短所: 全員が大きく動く場面では再整列が増える。
+ */
+export class SAPBroadphase {
+  /** options: axis (0|1|2, 既定 -1 = 自動) */
+  constructor(world, options = {}) {
+    this.W = world; this.kind = 'sap';
+    this.dyn = new Int32Array(0); this.nDyn = 0; this.stat = new Int32Array(0); this.nStat = 0;
+    this.axisOption = options.axis === undefined ? -1 : (options.axis | 0);
+    this._axis = 0; this._order = new Int32Array(0); this._n = 0; this._needsRebuild = true;
+    this.stats = { tests: 0, axis: 0, moves: 0 };
+  }
+  setLists(d, nd, s, ns) { this.dyn = d; this.nDyn = nd; this.stat = s; this.nStat = ns; this._needsRebuild = true; }
+  markStaticDirty() { this._needsRebuild = true; }
+  insert() { this._needsRebuild = true; } remove() { this._needsRebuild = true; } update() { }
+  _pickAxis(order, n) {
+    if (this.axisOption >= 0) return this.axisOption % 3;
+    const A = this.W.aabb; let mx = 0, my = 0, mz = 0;
+    for (let k = 0; k < n; k++) { const o = order[k] * 6; mx += (A[o] + A[o + 3]) * 0.5; my += (A[o + 1] + A[o + 4]) * 0.5; mz += (A[o + 2] + A[o + 5]) * 0.5; }
+    if (n) { mx /= n; my /= n; mz /= n; }
+    let vx = 0, vy = 0, vz = 0;
+    for (let k = 0; k < n; k++) { const o = order[k] * 6, dx = (A[o] + A[o + 3]) * 0.5 - mx, dy = (A[o + 1] + A[o + 4]) * 0.5 - my, dz = (A[o + 2] + A[o + 5]) * 0.5 - mz; vx += dx * dx; vy += dy * dy; vz += dz * dz; }
+    return vx >= vy && vx >= vz ? 0 : vy >= vz ? 1 : 2;
+  }
+  prepare() {
+    const n = this.nDyn + this.nStat, A = this.W.aabb;
+    if (this._order.length < Math.max(1, n)) { let cap = Math.max(16, this._order.length); while (cap < n) cap *= 2; this._order = new Int32Array(cap); }
+    const order = this._order;
+    if (this._needsRebuild || this._n !== n) {
+      let k = 0; for (let a = 0; a < this.nDyn; a++) order[k++] = this.dyn[a]; for (let a = 0; a < this.nStat; a++) order[k++] = this.stat[a];
+      this._axis = this._pickAxis(order, n);
+      order.subarray(0, n).sort((a, b) => A[a * 6 + this._axis] - A[b * 6 + this._axis]);
+      this._n = n; this._needsRebuild = false;
+    } else if (n > 1) {
+      const axis = this._axis; let moves = 0;
+      for (let i = 1; i < n; i++) { const v = order[i], key = A[v * 6 + axis]; let j = i - 1; while (j >= 0 && A[order[j] * 6 + axis] > key) { order[j + 1] = order[j]; j--; moves++; } order[j + 1] = v; }
+      this.stats.moves += moves;
+    }
+    this.stats.axis = this._axis;
+  }
+  findPairs(cb) {
+    this.prepare();
+    const A = this.W.aabb, F = this.W.flags, order = this._order, n = this._n, axis = this._axis; let tests = 0;
+    for (let i = 0; i < n; i++) {
+      const a = order[i], oa = a * 6, maxA = A[oa + axis + 3];
+      for (let j = i + 1; j < n; j++) {
+        const b = order[j], ob = b * 6;
+        if (A[ob + axis] > maxA) break;
+        tests++;
+        if (A[oa] > A[ob + 3] || A[oa + 3] < A[ob] || A[oa + 1] > A[ob + 4] || A[oa + 4] < A[ob + 1] || A[oa + 2] > A[ob + 5] || A[oa + 5] < A[ob + 2]) continue;
+        if ((F[a] & F_STATIC) && (F[b] & F_STATIC)) continue;
+        cb(a, b);
+      }
+    }
+    this.stats.tests = tests;
+  }
+  queryAABB(x0, y0, z0, x1, y1, z1, cb) {
+    this.prepare(); const A = this.W.aabb, order = this._order, n = this._n, axis = this._axis, lim = axis === 0 ? x1 : axis === 1 ? y1 : z1; let tests = 0;
+    for (let k = 0; k < n; k++) { const i = order[k], o = i * 6; if (A[o + axis] > lim) break; if (A[o] <= x1 && A[o + 3] >= x0 && A[o + 1] <= y1 && A[o + 4] >= y0 && A[o + 2] <= z1 && A[o + 5] >= z0) { tests++; cb(i); } }
+    this.stats.tests += tests;
+  }
+  raycast(ox, oy, oz, dx, dy, dz, tmax, fn) {
+    const A = this.W.aabb, ix = dx !== 0 ? 1 / dx : 1e300, iy = dy !== 0 ? 1 / dy : 1e300, iz = dz !== 0 ? 1 / dz : 1e300;
+    for (const [list, n] of [[this.dyn, this.nDyn], [this.stat, this.nStat]]) for (let k = 0; k < n; k++) { const i = list[k]; if (rayAABB(A, i * 6, ox, oy, oz, ix, iy, iz, tmax) !== Infinity) tmax = fn(i, tmax); }
+    return tmax;
+  }
+  debugCells() { }
+}
+
 export class TreeBroadphase {
   /** options: fatMargin (葉の AABB を各方向へ広げる量。大きいほど再挿入が減り、候補が増える。既定 0.15) */
   constructor(world, options = {}) {

@@ -1,5 +1,5 @@
 /*
- * MASSIVE ENGINE の読み込み。Studio は次の 3 経路を「上から順に」試し、最初に使えたものを採用する。
+ * MASSIVE ENGINE の読み込み。Studio は次の 3 経路を vendor → esm → src の順に試し、最初に使えたものを採用する（同梱の検証済みコピーを最優先）。下の一覧は経路の説明。
  *
  *   esm    リポジトリ直下の massive-engine.mjs          … ビルド済みの ES モジュール（`npm run build` が生成。単一ファイルで高速）
  *   src    リポジトリ直下の src/index.js                … ソースの直読み（ビルド不要。約 76 ファイルを個別に取得）
@@ -17,9 +17,9 @@ let loaded = null;
 
 export const ENGINE_CANDIDATES = [
 /*CANDIDATES:BEGIN*/
+  { kind: 'vendor', label: 'studio/vendor/massive-engine-src/index.js（Studio 同梱のソース）', url: new URL('../../vendor/massive-engine-src/index.js', import.meta.url).href },
   { kind: 'esm', label: 'massive-engine.mjs（ビルド済み ESM）', url: new URL('../../../massive-engine.mjs', import.meta.url).href },
-  { kind: 'src', label: 'src/index.js（ソース直読み）', url: new URL('../../../src/index.js', import.meta.url).href },
-  { kind: 'vendor', label: 'studio/vendor/massive-engine-src/index.js（Studio 同梱のソース）', url: new URL('../../vendor/massive-engine-src/index.js', import.meta.url).href }
+  { kind: 'src', label: 'src/index.js（ソース直読み）', url: new URL('../../../src/index.js', import.meta.url).href }
 /*CANDIDATES:END*/
 ];
 

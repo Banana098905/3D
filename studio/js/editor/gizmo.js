@@ -86,13 +86,14 @@ export class Gizmo {
   /* ---------------- ヒット判定 ---------------- */
   hitTest(x, y) {
     if (!this.layout) return null; let best = null, bestD = 1e9;
+    const t = this.touch, R = { c: t ? 25 : 8, s: t ? 25 : 10, m: t ? 20 : 7 }; // タッチ時だけ判定を広げる（描画は同じ）
     const consider = (h, d, prio) => { const s = d - prio; if (s < bestD) { bestD = s; best = h; } };
     for (const h of this.handles) {
-      if (h.type === 'free' || (h.type === 'scale' && h.axis === 'all')) { if (Math.abs(x - h.c[0]) < 8 && Math.abs(y - h.c[1]) < 8) consider(h, 0, 100); }
-      else if (h.type === 'scale') { const d = Math.hypot(x - h.c[0], y - h.c[1]); if (d < 10) consider(h, d, 30); }
-      else if (h.type === 'move') { const d = distSeg(x, y, h.a, h.b); if (d < 7) consider(h, d, 20); }
+      if (h.type === 'free' || (h.type === 'scale' && h.axis === 'all')) { if (Math.abs(x - h.c[0]) < R.c && Math.abs(y - h.c[1]) < R.c) consider(h, 0, 100); }
+      else if (h.type === 'scale') { const d = Math.hypot(x - h.c[0], y - h.c[1]); if (d < R.s) consider(h, d, 30); }
+      else if (h.type === 'move') { const d = distSeg(x, y, h.a, h.b); if (d < R.m) consider(h, d, 20); }
       else if (h.type === 'plane') { if (inQuad(x, y, h.quad)) consider(h, 0, 10); }
-      else if (h.type === 'rotate') { let d = 1e9; for (let i = 0; i + 1 < h.pts.length; i++) if (h.pts[i] && h.pts[i + 1]) d = Math.min(d, distSeg(x, y, h.pts[i], h.pts[i + 1])); if (d < 7) consider(h, d, 0); }
+      else if (h.type === 'rotate') { let d = 1e9; for (let i = 0; i + 1 < h.pts.length; i++) if (h.pts[i] && h.pts[i + 1]) d = Math.min(d, distSeg(x, y, h.pts[i], h.pts[i + 1])); if (d < R.m) consider(h, d, 0); }
     }
     return best;
   }

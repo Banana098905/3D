@@ -5,6 +5,7 @@
  *   - 配置は設定（localStorage）に保存し、次回起動時に復元。Window > レイアウトをリセット で初期化
  */
 import { h, showMenu } from './dom.js';
+import { isSmall } from './touch.js';
 
 const DOCKS = ['left', 'center', 'right', 'bottom'], DEFAULT_SIZES = { left: 260, right: 330, bottom: 240 };
 
@@ -15,15 +16,24 @@ export class Layout {
     this.left = mk('left'); this.center = mk('center'); this.right = mk('right'); this.bottom = mk('bottom');
     this.sLeft = this._splitter('left', 'x', 1); this.sRight = this._splitter('right', 'x', -1); this.sBottom = this._splitter('bottom', 'y', -1);
     this.row = h('div.ws-row', this.left, this.sLeft, this.center, this.sRight, this.right);
-    root.append(this.row, this.sBottom, this.bottom); this.apply();
+    root.append(this.row, this.sBottom, this.bottom);
+    // 小画面: ドックは重ねて表示し、下のボタンで1つずつ開閉する
+    this.mbuttons = {}; this.mbar = h('div#mobilebar', ...[['left', '左パネル'], ['right', '右パネル'], ['bottom', '下パネル']].map(([n, label]) => this.mbuttons[n] = h('button', { onclick: () => this.openMobile(n) }, label)));
+    root.after(this.mbar); window.matchMedia('(max-width:760px)').addEventListener('change', () => { this.openMobile(null); this.apply(); });
+    this.apply();
+  }
+  openMobile(name) {
+    const next = name && !this.root.classList.contains('m-' + name) ? name : null;
+    for (const n of ['left', 'right', 'bottom']) { this.root.classList.toggle('m-' + n, n === next); this.mbuttons[n].classList.toggle('on', n === next); }
+    window.dispatchEvent(new Event('resize'));
   }
   _splitter(name, axis, dir) {
     const s = h('div.splitter.' + axis);
     s.addEventListener('pointerdown', e => {
       e.preventDefault(); s.setPointerCapture(e.pointerId); const start = axis === 'x' ? e.clientX : e.clientY, v0 = this.sizes[name]; s.classList.add('active');
       const mv = ev => { const d = ((axis === 'x' ? ev.clientX : ev.clientY) - start) * dir; this.sizes[name] = Math.max(120, Math.min(axis === 'x' ? window.innerWidth * 0.6 : window.innerHeight * 0.8, v0 + d)); this.apply(); };
-      const up = () => { s.removeEventListener('pointermove', mv); s.removeEventListener('pointerup', up); s.classList.remove('active'); this.save(); };
-      s.addEventListener('pointermove', mv); s.addEventListener('pointerup', up);
+      const up = () => { s.removeEventListener('pointermove', mv); s.removeEventListener('pointerup', up); s.removeEventListener('pointercancel', up); s.classList.remove('active'); this.save(); };
+      s.addEventListener('pointermove', mv); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
     });
     s.addEventListener('dblclick', () => { this.sizes[name] = DEFAULT_SIZES[name]; this.apply(); this.save(); });
     return s;
@@ -32,7 +42,7 @@ export class Layout {
     if (this.maximized) { window.dispatchEvent(new Event('resize')); return; }
     for (const n of ['left', 'right', 'bottom']) {
       const d = this.docks[n], empty = d.list.filter(p => p.visible).length === 0, el = d.el;
-      el.style.display = empty ? 'none' : ''; if (n === 'bottom') { el.style.height = this.sizes.bottom + 'px'; this.sBottom.style.display = empty ? 'none' : ''; } else { el.style.width = this.sizes[n] + 'px'; (n === 'left' ? this.sLeft : this.sRight).style.display = empty ? 'none' : ''; }
+      el.style.display = empty ? 'none' : ''; if (n === 'bottom') { el.style.height = this.sizes.bottom + 'px'; this.sBottom.style.display = empty ? 'none' : ''; } else { el.style.width = Math.min(this.sizes[n], window.innerWidth * 0.6) + 'px'; /* 保存値は変えず表示だけ制限 */ (n === 'left' ? this.sLeft : this.sRight).style.display = empty ? 'none' : ''; }
     }
     window.dispatchEvent(new Event('resize'));
   }
@@ -60,7 +70,7 @@ export class Layout {
     d.el.classList.toggle('no-tabs', d.name === 'center' && d.list.filter(p => p.visible).length <= 1);
   }
   activate(id) { const p = this.panels.get(id); if (!p) return; if (!p.visible) p.visible = true; const d = this.docks[p.dock]; d.active = id; this.renderDock(d); this.apply(); this.save(); }
-  show(id) { this.activate(id); }
+  show(id) { this.activate(id); if (isSmall()) { const p = this.panels.get(id); if (p && p.dock !== 'center' && !this.root.classList.contains('m-' + p.dock)) this.openMobile(p.dock); } }
   toggle(id) { const p = this.panels.get(id); if (!p) return; p.visible = !p.visible; const d = this.docks[p.dock]; if (p.visible) d.active = id; else if (d.active === id) { const o = d.list.find(x => x.visible); d.active = o ? o.id : null; } this.renderDock(d); this.apply(); this.save(); }
   isVisible(id) { const p = this.panels.get(id); return !!(p && p.visible); }
   move(id, dock) {

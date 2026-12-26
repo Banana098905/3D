@@ -21,7 +21,8 @@ const SCHEMA = {
   Mesh: [
     { key: 'primitive', label: '形状', t: 'select', options: () => PRIMITIVE_KINDS.map(k => [k, PRIM_INFO[k].label]).concat([['model', 'Model（インポートしたモデル）']]), rebuild: true },
     { key: 'asset', label: 'モデル', t: 'asset', assetType: 'model', show: c => c.primitive === 'model' },
-    { key: 'castShadow', label: '影を落とす', t: 'bool' }, { key: 'receiveShadow', label: '影を受ける', t: 'bool' }
+    { key: 'castShadow', label: '影を落とす', t: 'bool' }, { key: 'receiveShadow', label: '影を受ける', t: 'bool' },
+    { key: 'gltfPBR', label: 'glTFのPBR材質', t: 'bool', show: c => c.primitive === 'model', tip: 'glTFのメタリック・ラフネス・法線マップを使います（近似）。Material コンポーネントがある場合はそちらが優先されます' }
   ],
   Light: [
     { key: 'kind', label: '種類', t: 'select', options: () => [['directional', 'Directional（平行光）'], ['point', 'Point（点光源）']], rebuild: true, tip: 'Spot ライトは MASSIVE ENGINE が未対応のため選べません' },
@@ -208,7 +209,11 @@ export class InspectorPanel {
     add('アルファテスト', sliderInput({ value: P.alphaTest || 0, min: 0, max: 1, step: 0.01, onChange: v => set('alphaTest', v) }), 'alphaTest', '0 = 無効。しきい値未満を破棄');
     add('ブレンド', selectInput({ value: P.blending || 'normal', options: [['normal', '通常'], ['additive', '加算']], onChange: v => set('blending', v) }), 'blending');
     add('頂点カラー', checkbox({ value: P.vertexColors, onChange: v => set('vertexColors', v) }), 'vertexColors');
-    body.push(h('div.note.small', 'メタリック / ラフネス（PBR）・法線マップ・シェーダー差し替えは MASSIVE ENGINE が未対応のため編集できません。表示方式（シェーディング）は Blinn-Phong 固定です。'));
+    add('PBR', checkbox({ value: !!P.pbr, onChange: v => set('pbr', v) }), 'pbr', 'オフ = 従来の Blinn-Phong。オン中は光沢の強さ・鋭さの代わりに下の値を使います');
+    add('メタリック', sliderInput({ value: P.metallic ?? 0, min: 0, max: 1, step: 0.01, onChange: v => set('metallic', v) }), 'metallic');
+    add('ラフネス', sliderInput({ value: P.roughness ?? 0.5, min: 0, max: 1, step: 0.01, onChange: v => set('roughness', v) }), 'roughness');
+    add('法線マップ', refInput({ value: P.normalMap || null, options: () => st.assets.list('texture').map(a => [a.id, a.name]), dropAssetTypes: ['texture'], onChange: v => set('normalMap', v) }), 'normalMap');
+    body.push(h('div.note.small', 'PBR は近似で、WebGL2 で確認しています（WebGPU は対象外）。metallicRoughness / emissive / occlusion テクスチャと sRGB 変換には未対応です。'));
     const saveBtn = asset ? h('button', { onclick: () => this._edit(() => { st.setEntityPath(targets, 'components.Material', { asset: null, props: Object.assign(defaultMaterialProps(), clone(asset.data)) }, { name: 'マテリアルを埋め込みに変換' }); }, true) }, 'アセットから切り離す（コピーして埋め込み）')
       : h('button', { onclick: () => { const a = st.assets.addMaterial(e.name + ' Material', clone(e.components.Material.props)); this._edit(() => st.setEntityPath(targets, 'components.Material.asset', a.id, { name: 'マテリアルをアセット化' }), true); } }, 'マテリアルアセットとして保存して再利用');
     body.push(saveBtn);

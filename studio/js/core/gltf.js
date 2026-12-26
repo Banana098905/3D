@@ -37,8 +37,9 @@ export async function parseGLTF(buffer, { name = 'model' } = {}) {
   if (!json.asset || !String(json.asset.version).startsWith('2')) throw new Error('glTF 2.0 のみ対応しています。');
   const used = (json.extensionsRequired || []).filter(x => !['KHR_materials_unlit'].includes(x));
   if (used.length) throw new Error('未対応の必須拡張があります: ' + used.join(', '));
-  if (json.animations && json.animations.length) warnings.push('アニメーションは読み込みません（' + json.animations.length + ' 件を無視）。');
-  if (json.skins && json.skins.length) warnings.push('スキン（ボーン）は未対応のため静的メッシュとして読み込みます。');
+  if (json.animations && json.animations.length) warnings.push('アニメーションはノードの移動・回転・拡縮のみ、Play中に先頭の1件をループ再生します（全 ' + json.animations.length + ' 件）。');
+  if (json.skins && json.skins.length) warnings.push('スキン（ボーン）は未対応のため静的メッシュとして読み込みます（アニメーションも再生しません）。');
+  if ((json.meshes || []).some(m => m.primitives.some(p => p.targets && p.targets.length))) warnings.push('モーフターゲットは未対応のため無視します。');
 
   const buffers = (json.buffers || []).map((b, i) => {
     if (b.uri === undefined) { if (i === 0 && glbBin) return glbBin; throw new Error('buffers[' + i + '] のデータがありません。'); }
@@ -82,10 +83,18 @@ export async function parseGLTF(buffer, { name = 'model' } = {}) {
     if (m.alphaMode === 'BLEND') props.opacity = bc[3]; else if (m.alphaMode === 'MASK') props.alphaTest = m.alphaCutoff === undefined ? 0.5 : m.alphaCutoff;
     if (m.extensions && m.extensions.KHR_materials_unlit) props.unlit = true;
     let image = null; if (pbr.baseColorTexture) image = await imageFor(pbr.baseColorTexture.index);
-    if (m.normalTexture || m.occlusionTexture || pbr.metallicRoughnessTexture) warnings.push('normal / occlusion / metallicRoughness テクスチャはエンジン未対応のため無視します。');
-    const res = { name: m.name || 'material', props, image }; matCache.set(key, res); return res;
+    if (m.occlusionTexture || m.emissiveTexture || pbr.metallicRoughnessTexture) warnings.push('occlusion / emissive / metallicRoughness テクスチャは未接続のため無視します。sRGB変換にも未対応です。');
+    // PBR 用の値は保持するだけ。既定表示は Blinn-Phong のままで、Material 側で PBR を有効にすると使われる
+    props.metallic = pbr.metallicFactor === undefined ? 1 : pbr.metallicFactor; props.roughness = pbr.roughnessFactor === undefined ? 1 : pbr.roughnessFactor;
+    const normalImage = m.normalTexture ? await imageFor(m.normalTexture.index) : null;
+    const res = { name: m.name || 'material', props, image, normalImage }; matCache.set(key, res); return res;
   }
 
+  let clips = null;
+  if (json.animations && json.animations.length && !(json.skins && json.skins.length)) {
+    try { const d = ME().parseGLTF(json, glbBin, { applyTransforms: false }); if (d.animationClips.length) clips = d; }
+    catch (e) { warnings.push('アニメーションを読み込めません: ' + e.message); }
+  }
   const G = ME().Geometry, parts = [], sceneIdx = json.scene !== undefined ? json.scene : 0, sc = (json.scenes || [])[sceneIdx];
   const roots = sc ? sc.nodes : (json.nodes || []).map((_, i) => i);
   async function visit(ni, parent) {
@@ -112,14 +121,25 @@ export async function parseGLTF(buffer, { name = 'model' } = {}) {
         if (det < 0) for (let k = 0; k + 2 < indices.length; k += 3) { const t = indices[k + 1]; indices[k + 1] = indices[k + 2]; indices[k + 2] = t; }
         const geo = new G({ positions: pos, normals: nor || undefined, uvs: uvs || undefined, colors: colors || undefined, indices, name: (mesh.name || n.name || 'mesh') + '#' + pi });
         const mat = await materialFor(prim.material); if (colors) mat.props.vertexColors = true;
-        parts.push({ name: mesh.name || n.name || 'mesh', geometry: geo, material: mat });
+        const part = { name: mesh.name || n.name || 'mesh', geometry: geo, material: mat };
+        if (clips) {
+          const raw = a => a === undefined ? undefined : Float32Array.from(readAccessor(a).array);
+          part.node = ni; part.local = new G({ positions: raw(prim.attributes.POSITION), normals: raw(prim.attributes.NORMAL), uvs: uvs || undefined, colors: colors || undefined, indices: prim.indices !== undefined ? Uint32Array.from(readAccessor(prim.indices).array) : indices, name: geo.name + ':local' });
+        }
+        parts.push(part);
       }
     }
     for (const c of n.children || []) await visit(c, world);
   }
   for (const r of roots) await visit(r, mIdentity());
   if (!parts.length) throw new Error('描画できるメッシュが見つかりませんでした。');
-  return { name, parts, warnings };
+  let anim = null;
+  if (clips) {
+    const nodes = json.nodes.map(n => n.matrix ? ME().decomposeNodeMatrix(n.matrix) : { position: n.translation || [0, 0, 0], rotation: n.rotation || [0, 0, 0, 1], scale: n.scale || [1, 1, 1] });
+    json.nodes.forEach((n, i) => { for (const c of n.children || []) nodes[c].parent = i; });
+    anim = { doc: clips, nodes, roots };
+  }
+  return { name, parts, warnings, anim };
 }
 
 export async function parseModelFile(ext, buffer, name) {

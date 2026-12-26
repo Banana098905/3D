@@ -27,10 +27,12 @@ export class ProjectStore {
   async saveProject(project, { blobs = new Map(), dirty = null, removed = null } = {}) {
     await this.open();
     const json = JSON.stringify(project);
+    // IndexedDB のトランザクションは await をまたぐと終了するため、バイナリは先に読み出す
+    const puts = [];
+    for (const aid of dirty ? Array.from(dirty) : Array.from(blobs.keys())) { const b = blobs.get(aid); if (b) puts.push([aid, { type: b.type, buffer: await b.arrayBuffer() }]); }
     const tx = this.db.transaction(['projects', 'blobs'], 'readwrite'); const ps = tx.objectStore('projects'), bs = tx.objectStore('blobs');
     ps.put({ id: project.id, name: project.name, modifiedAt: project.modifiedAt, createdAt: project.createdAt, sceneCount: project.sceneOrder.length, size: json.length, json });
-    const ids = dirty ? Array.from(dirty) : Array.from(blobs.keys());
-    for (const aid of ids) { const b = blobs.get(aid); if (b) bs.put({ type: b.type, buffer: await b.arrayBuffer() }, project.id + '/' + aid); }
+    for (const [aid, v] of puts) bs.put(v, project.id + '/' + aid);
     if (removed) for (const aid of removed) bs.delete(project.id + '/' + aid);
     await txDone(tx);
   }

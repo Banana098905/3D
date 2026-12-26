@@ -106,13 +106,13 @@ export class AssetLibrary extends Emitter {
     for (const s of scenes) for (const eid in s.entities) {
       const e = s.entities[eid], C = e.components; let hit = false;
       if (C.Mesh && C.Mesh.asset === id) hit = true;
-      if (C.Material && (C.Material.asset === id || (C.Material.props && C.Material.props.map === id))) hit = true;
+      if (C.Material && (C.Material.asset === id || (C.Material.props && C.Material.props.map === id || C.Material.props.normalMap === id))) hit = true;
       if (C.Collider && C.Collider.physMaterial === id) hit = true;
       if (C.Audio && C.Audio.asset === id) hit = true;
       if (C.Scripts && C.Scripts.items.some(it => it.script === id)) hit = true;
       if (hit) out.push(s.name + ' / ' + e.name);
     }
-    for (const a of Object.values(this.assets)) if (a.type === 'material' && a.data && a.data.map === id) out.push('Material: ' + a.name);
+    for (const a of Object.values(this.assets)) if (a.type === 'material' && a.data && (a.data.map === id || a.data.normalMap === id)) out.push('Material: ' + a.name);
     return out;
   }
 }

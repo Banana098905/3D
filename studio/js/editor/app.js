@@ -2,6 +2,7 @@
  * App: Studio のアプリケーションシェル。Studio（状態）・Layout（ドッキング）・各パネル・メニュー・ツールバー・Play 制御を組み立てる。
  * window.MassiveStudio = { studio, app } として公開（コンソールや外部ツールから API を試せる）。
  */
+import { installTouch } from '../ui/touch.js';
 import { h, showMenu, closeMenus, toast, alertDialog } from '../ui/dom.js';
 import { Studio } from './studio.js';
 import { Layout } from '../ui/layout.js';
@@ -28,7 +29,7 @@ export class App {
     this.shortcuts = new ShortcutManager(st); this.shortcuts.blocked = () => (!!this.session && this.session.state !== 'stopped' && document.activeElement === (this.session.canvas || null)) || !!(this.viewport && this.viewport._drag && this.viewport._drag.kind === 'orbit-fly');
     st.plugins = this.plugins = new PluginManager(st, this);
     this.buildShell(); registerActions(this);
-    this.buildPanels(); this.layout.finish(); this.buildMenubar(); this.buildToolbar(); this.buildStatusbar();
+    installTouch(); this.buildPanels(); this.layout.finish(); this.buildMenubar(); this.buildToolbar(); this.buildStatusbar();
     this.shortcuts.attach(); this.wireEvents();
     this.viewport = new Viewport(st, this.vpHost).init(); this.viewport.paused = false;
     window.addEventListener('error', e => st.log.error((e.message || 'エラー') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''), 'window'));

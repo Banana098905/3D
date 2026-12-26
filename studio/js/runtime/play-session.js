@@ -231,6 +231,7 @@ export class PlaySession {
       r.acc += P.rate * dt; const n = Math.floor(r.acc); r.acc -= n; if (n <= 0) continue;
       r.ps.emit({ x: m[12], y: m[13], z: m[14], count: n, speed: P.speed, spread: P.spread, direction: P.direction, life: P.life, size: P.size, color: hexToRgb(P.color), radius: P.radius });
     }
+    rt.instance.updateAnimations(dt);
     rt.env.update(dt);
     if (this.engine.audio && rt.cameraId) { const g = rt.instance.getNode(rt.cameraId); if (g) { const m = g.worldMatrix; this.engine.audio.setListener([m[12], m[13], m[14]], [-m[8], -m[9], -m[10]], [m[4], m[5], m[6]]); } }
     if (rt.scripts) this._tickScripts(rt, dt);

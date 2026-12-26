@@ -84,3 +84,38 @@ input.num { width: 100%; min-width: 0; text-align: right; font-family: var(--mon
 .toasts { position: fixed; right: 14px; bottom: 34px; z-index: 3000; display: flex; flex-direction: column; gap: 6px; } .toast { background: var(--bg3); border: 1px solid var(--line2); border-left: 4px solid var(--accent); border-radius: 4px; padding: 8px 12px; max-width: 420px; box-shadow: 0 6px 20px rgba(0,0,0,.5); transition: opacity .3s; } .toast.error { border-left-color: var(--err); } .toast.out { opacity: 0; }
 .plugin-panel { padding: 8px; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; } ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------------- タッチ・小画面 ---------------- */
+#app { height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#mobilebar { display: none; }
+.tree-row, .asset, .folder, .dtab { -webkit-touch-callout: none; }
+@media (pointer: coarse) {
+  .splitter { position: relative; }
+  .splitter::after { content: ''; position: absolute; inset: -6px; touch-action: none; }
+  .splitter.x, .splitter.y { touch-action: none; }
+}
+@media (max-width: 760px) {
+  #workspace { position: relative; overflow: hidden; }
+  .splitter { display: none !important; }
+  .dock-left, .dock-right, .dock-bottom { display: none !important; position: absolute; z-index: 20; box-shadow: 0 0 20px rgba(0,0,0,.6); }
+  .dock-left { left: 0; top: 0; bottom: 0; width: 60% !important; }
+  .dock-right { right: 0; top: 0; bottom: 0; width: 60% !important; }
+  .dock-bottom { left: 0; right: 0; bottom: 0; height: 60% !important; }
+  #workspace.m-left .dock-left, #workspace.m-right .dock-right, #workspace.m-bottom .dock-bottom { display: flex !important; }
+  #mobilebar { display: flex; flex: none; gap: 4px; padding: 2px; background: var(--bg1); border-top: 1px solid var(--line); }
+  #mobilebar button { flex: 1; } #mobilebar button.on { background: var(--accent-bg); border-color: var(--accent); }
+  #menubar, #toolbar, .dock-tabs { overflow-x: auto; overflow-y: hidden; height: auto; min-height: 42px; flex-wrap: nowrap; }
+  #menubar > *, #toolbar > *, #toolbar .tbtn, .dtab { flex-shrink: 0; }
+  button, select, .dtab, .menu-item, .folder, input:not([type=checkbox]):not([type=range]) { min-height: 40px; }
+  .tbtn, .tree-row .tbtn, .tree-row .tw { min-width: 40px; height: 40px; }
+  .tree-row { height: 40px; }
+  .tree-row .tw { line-height: 40px; }
+  .dtab { min-height: 40px; }
+  input, select, textarea { font-size: 16px !important; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  .asset-tree { width: 40%; }
+  .vp-host, .game-host { height: 100% !important; width: 100% !important; }
+  .vp-host > canvas, .game-host > canvas { height: 100% !important; width: 100% !important; }
+  .eh-row { flex-wrap: wrap; } .eh-row input[type=text] { min-width: 0; }
+  .menu { max-height: 80dvh; overflow-y: auto; }
+}

@@ -75,12 +75,14 @@ export class SceneInstance {
   }
   _makeMaterial(props) {
     const { Material } = ME(); const tex = props.map ? this.assets.texture(props.map) : null;
-    return new Material({ color: props.color, emissive: props.emissive, opacity: props.opacity, map: tex, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
+    return new Material({ color: props.color, emissive: props.emissive, opacity: props.opacity, map: tex, pbr: !!props.pbr, metallic: props.metallic, roughness: props.roughness, normalMap: props.normalMap ? this.assets.texture(props.normalMap) : null, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
   }
-  _partMaterial(part) {
+  _partMaterial(part, pbr = false) {
     const { Material, Texture } = ME(), m = part.material, p = Object.assign(defaultMaterialProps(), m.props);
     if (m.image && !m._tex) m._tex = new Texture(m.image, { name: m.name, flipY: false });
-    return new Material({ color: p.color, emissive: p.emissive, opacity: p.opacity, map: m._tex || null, unlit: !!p.unlit, specular: p.specular, shininess: p.shininess, doubleSided: !!p.doubleSided, alphaTest: p.alphaTest || 0, vertexColors: !!p.vertexColors });
+    if (m.normalImage && !m._ntex) m._ntex = new Texture(m.normalImage, { name: m.name + ':normal', flipY: false });
+    const extra = pbr ? { pbr: true, metallic: p.metallic, roughness: p.roughness, normalMap: m._ntex || null } : {};
+    return new Material({ ...extra, color: p.color, emissive: p.emissive, opacity: p.opacity, map: m._tex || null, unlit: !!p.unlit, specular: p.specular, shininess: p.shininess, doubleSided: !!p.doubleSided, alphaTest: p.alphaTest || 0, vertexColors: !!p.vertexColors });
   }
   _add(id, g, node) { node.userData.studioId = id; node.userData.studioContent = true; g.add(node); let l = this.content.get(id); if (!l) this.content.set(id, l = []); l.push(node); return node; }
 
@@ -98,6 +100,21 @@ export class SceneInstance {
     return this._add(id, g, new Mesh(geo, material, { name, castShadow: M ? M.castShadow !== false : true, receiveShadow: M ? M.receiveShadow !== false : true }));
   }
 
+  _addAnimatedModel(e, g, model, props, M) {
+    const { Group, Mesh, GLTFAnimationPlayer } = ME(), { doc, nodes, roots } = model.anim, holder = this._add(e.id, g, new Group(model.name));
+    const groups = nodes.map(n => { const o = new Group(); o.position.set(...n.position); o.setQuaternion(...n.rotation); o.setScale(...n.scale); o.userData.studioId = e.id; return o; });
+    nodes.forEach((n, i) => { if (n.parent !== undefined) groups[n.parent].add(groups[i]); });
+    for (const r of roots) holder.add(groups[r]);
+    for (const part of model.parts) {
+      const mesh = new Mesh(part.local, props ? this._makeMaterial(props) : this._partMaterial(part, !!M.gltfPBR), { name: part.name, castShadow: M.castShadow !== false, receiveShadow: M.receiveShadow !== false });
+      mesh.userData.studioId = e.id; groups[part.node].add(mesh);
+    }
+    const player = new GLTFAnimationPlayer(doc, { resolveNode: i => groups[i] }); player.play(doc.animationClips[0].name); holder.userData.anim = player;
+  }
+
+  /** Play 中だけ呼ぶ（編集中は初期姿勢のまま）。 */
+  updateAnimations(dt) { for (const list of this.content.values()) for (const n of list) if (n.userData.anim) n.userData.anim.update(dt); }
+
   _makeContent(e, g) {
     const C = e.components, M = C.Mesh, L = C.Light, ME_ = ME();
     if (M) {
@@ -107,8 +124,9 @@ export class SceneInstance {
         if (!model) {
           if (M.asset && this.assets.get(M.asset)) this.assets.model(M.asset).then(() => { if (!this.disposed && this.nodes.get(e.id) === g) this.rebuildEntity(e.id); }, err => this.onWarn('モデルを読み込めません (' + e.name + '): ' + err.message));
           else this.onWarn('「' + e.name + '」のモデルアセットが見つかりません。');
-        } else for (const part of model.parts) {
-          const mat = C.Material ? this._makeMaterial(props) : this._partMaterial(part);
+        } else if (model.anim) this._addAnimatedModel(e, g, model, C.Material ? props : null, M);
+        else for (const part of model.parts) {
+          const mat = C.Material ? this._makeMaterial(props) : this._partMaterial(part, !!M.gltfPBR);
           this._addMesh(e.id, g, part.geometry, mat, M, part.name);
         }
       } else {

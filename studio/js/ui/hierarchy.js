@@ -5,7 +5,7 @@
 import { h, showMenu, promptDialog } from './dom.js';
 import { createMenuItems, CREATE_ICONS } from './create-menu.js';
 
-const ROW = 22;
+const rowH = () => (window.matchMedia('(max-width:760px)').matches ? 40 : 22);
 
 export class HierarchyPanel {
   constructor(studio, el) {
@@ -17,6 +17,15 @@ export class HierarchyPanel {
     this.empty = h('div.empty', h('div.empty-ico', '🌱'), h('div', 'オブジェクトがありません。'), h('div.small', '「＋」または GameObject メニューから作成できます。'));
     el.append(this.head, this.scroller);
     this.scroller.addEventListener('scroll', () => this.paint());
+    window.matchMedia('(max-width:760px)').addEventListener('change', () => this.schedule());
+    // ドラッグ＆ドロップの代替: メニューの「移動」の後、次のタップ先へ親子付けする
+    this.scroller.addEventListener('click', e => {
+      if (!this.moving) return; const ids = this.moving; this.moving = null; e.stopPropagation(); e.preventDefault();
+      const row = e.target.closest('.tree-row'), target = row ? this.rows[Math.round(parseFloat(row.style.top) / rowH())] : null;
+      if (target && ids.includes(target.id)) return;
+      try { studio.reparent(ids, target ? target.id : null, -1); } catch (err) { studio.log.error(err.message, 'hierarchy'); }
+    }, true);
+    this.scroller.addEventListener('pointerdown', e => { if (this.moving) e.stopPropagation(); }, true);
     this.scroller.addEventListener('pointerdown', e => { if (e.target === this.scroller || e.target === this.spacer) studio.select([]); });
     this.scroller.addEventListener('contextmenu', e => { if (e.target === this.scroller || e.target === this.spacer) { e.preventDefault(); showMenu(createMenuItems(studio), { x: e.clientX, y: e.clientY }); } });
     this.scroller.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('application/x-studio-asset') || e.dataTransfer.types.includes('application/x-studio-entities')) e.preventDefault(); });
@@ -37,12 +46,12 @@ export class HierarchyPanel {
       const walk = (id, depth) => { const e = sc.entities[id]; if (!e) return; rows.push({ id, depth, e }); if (e.expanded !== false && e.children.length) for (const c of e.children) walk(c, depth + 1); };
       for (const r of sc.roots) walk(r, 0);
     }
-    this.rows = rows; this.spacer.style.height = rows.length * ROW + 'px';
+    this.rows = rows; this.spacer.style.height = rows.length * rowH() + 'px';
     if (!rows.length) { if (!this.empty.parentNode) this.scroller.appendChild(this.empty); } else if (this.empty.parentNode) this.empty.remove();
     this.paint();
   }
   paint() {
-    const top = this.scroller.scrollTop, hgt = this.scroller.clientHeight, a = Math.max(0, Math.floor(top / ROW) - 5), b = Math.min(this.rows.length, Math.ceil((top + hgt) / ROW) + 5), st = this.studio;
+    const top = this.scroller.scrollTop, hgt = this.scroller.clientHeight, a = Math.max(0, Math.floor(top / rowH()) - 5), b = Math.min(this.rows.length, Math.ceil((top + hgt) / rowH()) + 5), st = this.studio;
     for (const c of Array.from(this.spacer.children)) c.remove();
     for (let i = a; i < b; i++) this.spacer.appendChild(this._row(this.rows[i], i));
   }
@@ -58,7 +67,7 @@ export class HierarchyPanel {
     const nameEl = this.renaming === e.id ? this._renameInput(e) : h('span.tname', e.name);
     const eye = h('span.tbtn' + (e.visible ? '' : '.off'), { title: e.visible ? '非表示にする' : '表示する', onclick: ev => { ev.stopPropagation(); st.toggleVisible(e.id); } }, e.visible ? '👁' : '·');
     const lock = h('span.tbtn' + (e.locked ? '.on' : '.dim'), { title: e.locked ? 'ロック解除' : 'ロック', onclick: ev => { ev.stopPropagation(); st.toggleLocked(e.id); } }, e.locked ? '🔒' : '🔓');
-    const row = h('div.' + cls.split('.').filter(Boolean).join('.'), { style: { top: i * ROW + 'px', paddingLeft: 6 + r.depth * 14 + 'px' }, draggable: true, dataset: { id: e.id } }, arrow, h('span.ticon', this._icon(e)), nameEl, h('span.tspacer'), e.components.Scripts && e.components.Scripts.items.length ? h('span.tbadge', { title: 'スクリプトあり' }, '📜') : null, eye, lock);
+    const row = h('div.' + cls.split('.').filter(Boolean).join('.'), { style: { top: i * rowH() + 'px', paddingLeft: 6 + r.depth * 14 + 'px' }, draggable: true, dataset: { id: e.id } }, arrow, h('span.ticon', this._icon(e)), nameEl, h('span.tspacer'), e.components.Scripts && e.components.Scripts.items.length ? h('span.tbadge', { title: 'スクリプトあり' }, '📜') : null, eye, lock);
     row.addEventListener('pointerdown', ev => { if (ev.button !== 0 || ev.target.closest('.tbtn,.tw')) return; this._select(ev, r, i); });
     row.addEventListener('dblclick', ev => { if (ev.target.closest('.tbtn,.tw')) return; this.beginRename(e.id); });
     row.addEventListener('contextmenu', ev => { ev.preventDefault(); if (!st.selection.includes(e.id)) st.select([e.id]); this.context(ev.clientX, ev.clientY); });
@@ -96,7 +105,7 @@ export class HierarchyPanel {
     for (let e = st.scene.entities[id] && st.scene.entities[st.scene.entities[id].parent]; e; e = st.scene.entities[e.parent]) if (e.expanded === false) { e.expanded = true; changed = true; }
     if (changed) this.rebuild();
     const i = this.rows.findIndex(r => r.id === id); if (i < 0) return; const top = this.scroller.scrollTop, hgt = this.scroller.clientHeight;
-    if (i * ROW < top) this.scroller.scrollTop = i * ROW; else if ((i + 1) * ROW > top + hgt) this.scroller.scrollTop = (i + 1) * ROW - hgt;
+    if (i * rowH() < top) this.scroller.scrollTop = i * rowH(); else if ((i + 1) * rowH() > top + hgt) this.scroller.scrollTop = (i + 1) * rowH() - hgt;
   }
   context(x, y) {
     const st = this.studio, one = st.selection.length === 1;
@@ -104,7 +113,9 @@ export class HierarchyPanel {
       { label: '名前を変更', shortcut: 'F2', enabled: () => one, run: () => this.beginRename(st.primary) }, { label: '複製', shortcut: 'Ctrl+D', run: () => st.duplicateSelection() }, { label: 'コピー', shortcut: 'Ctrl+C', run: () => st.copySelection() }, { label: '貼り付け', shortcut: 'Ctrl+V', enabled: () => !!st.clipboard, run: () => st.paste() },
       { label: '削除', shortcut: 'Del', run: () => st.deleteSelection() }, { separator: true },
       { label: 'グループ化', shortcut: 'Ctrl+G', run: () => st.groupSelection() }, { label: 'グループ解除', run: () => st.ungroupSelection() }, { label: '子を作成', enabled: () => one, items: createMenuItems(st, st.primary) }, { separator: true },
-      { label: 'Prefab を作成', enabled: () => one, run: () => st.createPrefabFromSelection() }, { label: '選択にフォーカス', shortcut: 'F', run: () => st.focusSelection() }
+      { label: 'Prefab を作成', enabled: () => one, run: () => st.createPrefabFromSelection() }, { label: '選択にフォーカス', shortcut: 'F', run: () => st.focusSelection() },
+      { separator: true },
+      { label: '移動（次にタップした行の子にする）', run: () => { this.moving = st.selection.slice(); st.log.info('移動先の行をタップしてください。余白をタップするとルートへ移動します。', 'hierarchy'); } }
     ], { x, y });
   }
 }

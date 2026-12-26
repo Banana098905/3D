@@ -23,7 +23,7 @@ export function on(el, type, fn, opts) { el.addEventListener(type, fn, opts); re
 
 /* ---------------- ポップアップメニュー ---------------- */
 let openMenuEl = null, closeHook = null;
-export function closeMenus() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } if (closeHook) { window.removeEventListener('pointerdown', closeHook, true); window.removeEventListener('keydown', closeHook, true); closeHook = null; } }
+export function closeMenus() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } for (const m of document.querySelectorAll('.menu.submenu')) m.remove(); if (closeHook) { window.removeEventListener('pointerdown', closeHook, true); window.removeEventListener('keydown', closeHook, true); closeHook = null; } }
 
 /**
  * items: [{label, shortcut, run, enabled, checked, items(サブメニュー), separator:true, disabled}]
@@ -37,7 +37,7 @@ export function showMenu(items, anchor, { onClose } = {}) {
   if (anchor instanceof Element) { const r = anchor.getBoundingClientRect(); x = r.left; y = r.bottom; } else { x = anchor.x; y = anchor.y; }
   root.style.left = '0px'; root.style.top = '0px'; const w = root.offsetWidth, hh = root.offsetHeight;
   root.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px'; root.style.top = Math.max(4, Math.min(y, window.innerHeight - hh - 4)) + 'px';
-  closeHook = e => { if (e.type === 'keydown') { if (e.key === 'Escape') closeMenus(); return; } if (!root.contains(e.target)) closeMenus(); };
+  closeHook = e => { if (e.type === 'keydown') { if (e.key === 'Escape') closeMenus(); return; } if (!(e.target.closest && e.target.closest('.menu'))) closeMenus(); };
   setTimeout(() => { window.addEventListener('pointerdown', closeHook, true); window.addEventListener('keydown', closeHook, true); }, 0);
   return root;
 }
@@ -50,10 +50,10 @@ function buildMenu(items, close) {
     const row = h('div.menu-item' + (enabled ? '' : '.disabled'), { role: 'menuitem' }, h('span.menu-check', it.checked && it.checked() ? '✓' : ''), h('span.menu-label', it.label), h('span.menu-key', it.shortcut || (it.items ? '▸' : '')));
     if (it.items) {
       let sub = null;
-      row.addEventListener('pointerenter', () => { if (sub) return; sub = buildMenu(it.items, close); sub.classList.add('submenu'); document.body.appendChild(sub); const r = row.getBoundingClientRect(); sub.style.left = Math.min(r.right - 2, window.innerWidth - sub.offsetWidth - 4) + 'px'; sub.style.top = Math.min(r.top - 4, window.innerHeight - sub.offsetHeight - 4) + 'px'; row._sub = sub; });
+      row.addEventListener('pointerenter', () => { if (sub && sub.isConnected) return; sub = buildMenu(it.items, close); sub.classList.add('submenu'); document.body.appendChild(sub); const r = row.getBoundingClientRect(); sub.style.left = Math.min(r.right - 2, window.innerWidth - sub.offsetWidth - 4) + 'px'; sub.style.top = Math.min(r.top - 4, window.innerHeight - sub.offsetHeight - 4) + 'px'; row._sub = sub; });
       const kill = () => { if (sub) { sub.remove(); sub = null; } };
-      row.addEventListener('pointerleave', e => { setTimeout(() => { if (sub && !sub.matches(':hover') && !row.matches(':hover')) kill(); }, 150); });
-      root.addEventListener('pointerleave', () => setTimeout(() => { if (sub && !sub.matches(':hover')) kill(); }, 200));
+      row.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; setTimeout(() => { if (sub && !sub.matches(':hover') && !row.matches(':hover')) kill(); }, 150); });
+      root.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') setTimeout(() => { if (sub && !sub.matches(':hover')) kill(); }, 200); });
     } else if (enabled) row.addEventListener('click', () => { close(); if (it.run) it.run(); });
     root.appendChild(row);
   }

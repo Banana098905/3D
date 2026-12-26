@@ -6,6 +6,23 @@ import { Material } from './material.js';
 const _tmpMin = new Float64Array(3), _tmpMax = new Float64Array(3);
 const _inv = mat4.create();
 const _v = vec3.create();
+const _typedSet = Float64Array.prototype.set;
+/**
+ * P6: position.set(x,y,z) の罠対策。TypedArray.prototype.set(arrayLike, offset) を壊さずに、
+ * 数値 3 引数のときだけ直感的な代入 + markDirty にする（配列引数は従来どおり）。
+ */
+function installVec3Set(v, node) {
+  Object.defineProperty(v, 'set', {
+    configurable: true, writable: true,
+    value: function (x, y, z) {
+      if (arguments.length === 3 && typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
+        this[0] = x; this[1] = y; this[2] = z; node.markDirty(); return this;
+      }
+      return _typedSet.apply(this, arguments);
+    }
+  });
+  return v;
+}
 
 /**
  * シーングラフのノード。位置・回転(クォータニオン)・拡大縮小と親子関係。
@@ -16,7 +33,7 @@ export class Node {
   constructor(name = '') {
     this.id = uid(); this.name = name; this.type = 'Node';
     this.parent = null; this.children = [];
-    this.position = vec3.create(); this.quaternion = quat.create(); this.scale = new Float64Array([1, 1, 1]);
+    this.position = installVec3Set(vec3.create(), this); this.quaternion = quat.create(); this.scale = new Float64Array([1, 1, 1]);
     this.visible = true; this.static = false; this.userData = {};
     this._local = mat4.create(); this._world = mat4.create();
     this._prev = new Float64Array(10); this._prev[3 + 3] = NaN; // 初回は必ず「変化あり」
@@ -125,12 +142,15 @@ export class Mesh extends Node {
     this.type = 'Mesh'; this.geometry = geometry; this.material = material || new Material();
     this.castShadow = !!o.castShadow; this.receiveShadow = !!o.receiveShadow; this.frustumCulled = o.frustumCulled !== false; this.renderOrder = o.renderOrder || 0;
     this.wmin = new Float64Array(3); this.wmax = new Float64Array(3); this._bv = 0; this._bgv = 0; this._bgid = 0;
+    // GPU Skinning 等がローカル空間の保守的境界を差し替えるためのフック（既定は null）。
+    this.skinnedBounds = null; this._skinnedBoundsVersion = 0; this._bsv = -1;
     if (o.static) this.static = true;
   }
   updateWorldBounds() {
-    if (this._bv !== this._worldVersion || this._bgv !== this.geometry.version || this._bgid !== this.geometry.id) {
-      mat4.transformAABB(this.wmin, this.wmax, this.geometry.bounds.min, this.geometry.bounds.max, this._world);
-      this._bv = this._worldVersion; this._bgv = this.geometry.version; this._bgid = this.geometry.id;
+    if (this._bv !== this._worldVersion || this._bgv !== this.geometry.version || this._bgid !== this.geometry.id || this._bsv !== this._skinnedBoundsVersion) {
+      const b = this.skinnedBounds || this.geometry.bounds;
+      mat4.transformAABB(this.wmin, this.wmax, b.min, b.max, this._world);
+      this._bv = this._worldVersion; this._bgv = this.geometry.version; this._bgid = this.geometry.id; this._bsv = this._skinnedBoundsVersion;
     }
   }
   disposeResources({ textures = true } = {}) { this.geometry.dispose(); if (textures && this.material.map) this.material.map.dispose(); }
