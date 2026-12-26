@@ -137,3 +137,5 @@ studio/vendor/massive-engine-src/world/worker-pool.js
 studio/js/core/scene-code.js
 studio/js/ui/code-io-dialog.js
 studio/js/core/html-bundle.js
+studio/js/core/openai.js
+studio/js/ui/ai-chat-dialog.js

@@ -4,6 +4,7 @@ import { numberInput, checkbox, selectInput, colorInput, textInput, row } from '
 import { fmtDate, fmtBytes, pickFiles } from '../core/util.js';
 import { prettyCombo } from '../editor/shortcuts.js';
 import { icon } from './icons.js';
+import { loadOpenAISettings, saveOpenAISettings, clearOpenAIKey, OPENAI_MODEL_SUGGESTIONS } from '../core/openai.js';
 
 export async function newProjectDialog(studio) {
   const name = h('input', { type: 'text', value: 'My Project', style: { width: '100%' } });
@@ -34,7 +35,7 @@ export async function projectSettingsDialog(studio) {
   if (!r) return; studio.renameProject(name.el.value.trim() || p.name); S.startScene = start.el.value; S.playerTitle = title.el.value; S.playerBackground = bg.el.querySelector('input.hex').value; S.showStats = stats.el.checked; S.scriptTimeoutMs = +to.input.value || 2000; studio.markDirty(); studio.emit('project');
 }
 
-export async function preferencesDialog(studio, shortcuts) {
+export async function preferencesDialog(studio, shortcuts, initialTab = 'general') {
   const P = studio.prefs, tabs = h('div.ptabs'), pane = h('div.ppane'), pages = {};
   const page = (id, label, build) => { pages[id] = { label, build }; };
   page('general', '一般', el => {
@@ -57,9 +58,31 @@ export async function preferencesDialog(studio, shortcuts) {
     draw(); el.appendChild(h('button', { onclick: () => { shortcuts.resetAll(); draw(); } }, 'すべて既定に戻す'));
   });
   page('script', 'スクリプト', el => { el.append(row('応答タイムアウト (ms)', numberInput({ value: P.scriptTimeoutMs, min: 200, max: 60000, step: 100, precision: 0, int: true, onChange: v => { studio.setPref('scriptTimeoutMs', v); if (studio.project) studio.project.settings.scriptTimeoutMs = v; } })).el, h('div.note.small', 'プロジェクト設定の値が優先されます。Worker がこの時間を超えて応答しないと強制終了されます。')); });
+  page('ai', 'AI（OpenAI）', el => {
+    // APIキーは prefs ではなく専用の localStorage キーに保存する（プロジェクト・書き出しに含めないため）。
+    const cur = loadOpenAISettings();
+    const key = h('input', { type: 'password', value: cur.apiKey, placeholder: 'sk-...', autocomplete: 'off', spellcheck: false, style: { width: '100%' } });
+    const model = h('input', { type: 'text', value: cur.model, placeholder: 'gpt-4o-mini', list: 'openai-models', spellcheck: false, style: { width: '100%' } });
+    const models = h('datalist', { id: 'openai-models' }, OPENAI_MODEL_SUGGESTIONS.map(m => h('option', { value: m })));
+    const state = h('div.note.small');
+    const refresh = () => { state.textContent = loadOpenAISettings().apiKey ? 'APIキー: 設定済み（このブラウザ内だけに保存）' : 'APIキー: 未設定（キーなしでも「AIに渡す用にコピー」→「AIの返事を取り込む」は使えます）'; };
+    const save = () => { saveOpenAISettings({ apiKey: key.value, model: model.value }); refresh(); };
+    key.addEventListener('input', save); model.addEventListener('input', save); key.addEventListener('change', save); model.addEventListener('change', save);
+    key.addEventListener('keydown', e => e.stopPropagation()); model.addEventListener('keydown', e => e.stopPropagation());
+    const showKey = checkbox({ value: false, onChange: v => { key.type = v ? 'text' : 'password'; } });
+    refresh();
+    el.append(
+      row('OpenAI APIキー', key).el,
+      row('モデル', h('span', model, models)).el,
+      row('キーを表示', showKey).el,
+      state,
+      h('div.row', h('button', { onclick: () => { save(); toast('AI設定を保存しました'); } }, '保存'),
+        h('button.danger', { onclick: () => { clearOpenAIKey(); key.value = ''; refresh(); toast('APIキーを削除しました'); } }, 'APIキーを削除')),
+      h('div.note.small', 'キーはこのブラウザの localStorage にだけ保存されます。プロジェクト・ZIP・単体 HTML・シーンコードの書き出しには含まれません。\n送信時に OpenAI へ送られるのは、指示と現在のシーンコードです。利用料金は自分の OpenAI アカウントにかかります。'));
+  });
   const show = id => { for (const [k, b] of Object.entries(btns)) b.classList.toggle('sel', k === id); clear(pane); pages[id].build(pane); };
   const btns = {}; for (const id of Object.keys(pages)) { btns[id] = h('button.ptab', { onclick: () => show(id) }, pages[id].label); tabs.appendChild(btns[id]); }
-  show('general');
+  show(pages[initialTab] ? initialTab : 'general');
   await dialog({ title: '環境設定', body: h('div.prefs', tabs, pane), buttons: [{ label: '閉じる', primary: true, value: true }], width: 620 });
 }
 

@@ -274,6 +274,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 :root[data-theme="frutiger"] button.danger { background: linear-gradient(180deg, #f87171, var(--danger-bg)); }
 :root[data-theme="frutiger"] .menu, :root[data-theme="frutiger"] .toast { box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.85); }
 
+/* ---- AI チャット（OpenAI 直接連携） ---- */
+input[type=password] { background: var(--input-bg); border: 1px solid var(--line2); border-radius: var(--radius-s); padding: 4px 8px; min-width: 0; width: 100%; }
+.fctl > input[type=password] { width: 100%; }
+.ai-chat { display: flex; flex-direction: column; gap: 8px; }
+.ai-log { height: 38vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg0); border: 1px solid var(--line); border-radius: var(--radius); }
+.ai-msg { max-width: 88%; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); }
+.ai-msg.user { align-self: flex-end; background: var(--accent-bg); border-color: var(--accent); }
+.ai-msg.system { align-self: stretch; max-width: none; color: var(--fg2); background: transparent; border-style: dashed; }
+.ai-who { font-size: .8em; font-weight: 700; color: var(--fg3); margin-bottom: 2px; }
+.ai-text { white-space: pre-wrap; word-break: break-word; }
+.ai-input { width: 100%; resize: vertical; }
+
 /* ---------------- タッチ・小画面 ---------------- */
 #app { height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #mobilebar { display: none; }
