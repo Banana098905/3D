@@ -7,7 +7,7 @@
  *   material / physmaterial / prefab           : storage:'inline'（asset.data に JSON）
  * アセットは不変の ID（'a_xxxx'）で参照される。名前・フォルダを変えても参照は壊れない。
  */
-import { uid, Emitter, extOf, baseName, uniqueName } from './util.js';
+import { uid, Emitter, extOf, baseName, uniqueName, clone } from './util.js';
 import { ME } from './engine-loader.js';
 import { parseModelFile } from './gltf.js';
 import { ASSET_ROOT_FOLDERS, defaultMaterialProps } from './document.js';
@@ -74,6 +74,22 @@ export class AssetLibrary extends Emitter {
       const u = this._urls.get(id); if (u) { URL.revokeObjectURL(u); this._urls.delete(id); } this._tex.delete(id); this._models.delete(id); this._modelPromises.delete(id);
     }
     this.emit('changed');
+  }
+  /** Undo 用: 削除前にメタデータ・バイナリ・保存状態（dirty/removed）を控える。 */
+  snapshot(ids) {
+    const out = [];
+    for (const id of ids) { const a = this.get(id); if (a) out.push({ meta: clone(a), blob: this.blobs.get(id) || null, dirty: this.dirty.has(id), removed: this.removed.has(id) }); }
+    return out;
+  }
+  /** snapshot() の控えからアセットを戻す（削除の Undo）。キャッシュは次回アクセス時に再生成される。 */
+  restore(snaps) {
+    for (const s of snaps) {
+      const id = s.meta.id; this.project.assets[id] = clone(s.meta);
+      if (s.blob) this.blobs.set(id, s.blob); else this.blobs.delete(id);
+      if (s.dirty) this.dirty.add(id); else this.dirty.delete(id);
+      if (s.removed) this.removed.add(id); else this.removed.delete(id);
+    }
+    if (snaps.length) this.emit('changed');
   }
   setScript(id, text) { const a = this.get(id); if (a) { a.text = text; this.emit('script', id); } }
   invalidate(id) { this._tex.delete(id); this.emit('asset', id); }

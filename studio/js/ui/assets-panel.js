@@ -9,25 +9,42 @@ import { ROOT_FOLDER_LIST, ASSET_ROOT_FOLDERS } from '../core/document.js';
 import { pickFiles, download, sanitizeFileName, fmtBytes, clone } from '../core/util.js';
 import { SCRIPT_TEMPLATE, SCRIPT_EXAMPLES } from '../editor/templates.js';
 import { MATERIAL_ASSET_FORMAT, PREFAB_ASSET_FORMAT } from '../core/assets.js';
+import { FnCommand } from '../core/commands.js';
+
+/** 表示順 ids の中で anchorId から targetId まで（両端含む）の範囲を返す。anchor が無ければ [targetId]。 */
+export function rangeIds(ids, anchorId, targetId) {
+  const a = ids.indexOf(anchorId), b = ids.indexOf(targetId);
+  if (b < 0) return [];
+  if (a < 0) return [targetId];
+  return ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
 
 const ICON = { model: '📦', material: '🎨', physmaterial: '⚙', texture: '🖼', script: '📜', audio: '🔊', prefab: '🧩', other: '📄', scene: '🎬' };
 const ACCEPT = '.glb,.gltf,.obj,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.ogg,.wav,.m4a,.flac,.js,.mjs,.json';
 
 export class AssetsPanel {
   constructor(studio, el) {
-    this.studio = studio; this.el = el; this.folder = 'Models'; this.search = ''; this.selected = new Set(); this._raf = 0; this.thumbCache = new Map();
-    this.tree = h('div.asset-tree'); this.grid = h('div.asset-grid', { tabIndex: 0 });
+    this.studio = studio; this.el = el; this.folder = 'Models'; this.search = ''; this.selected = new Set(); this._anchorId = null; this._visibleIds = []; this._raf = 0; this.thumbCache = new Map();
+    this.tree = h('div.asset-tree'); this.grid = h('div.asset-grid', { tabIndex: 0, title: 'クリックで選択 / Shift+クリックで範囲選択 / Ctrl(⌘)+クリックで追加選択 / Delete で一括削除' });
     const imp = h('button', { title: 'ファイルを取り込む', onclick: () => this.importDialog() }, '⤓ インポート');
     const add = h('button', { onclick: ev => this.createMenu(ev.currentTarget) }, '＋ 作成');
+    this.delBtn = h('button', { title: '選択中のアセットをまとめて削除 (Delete)', disabled: true, onclick: () => this.deleteSelected() }, '🗑 削除');
+    this.selInfo = h('span.crumb');
     this.crumb = h('span.crumb');
     this.input = h('input.search', { type: 'search', placeholder: '🔍 検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
-    el.append(h('div.panel-toolbar', imp, add, this.crumb, h('span.tspacer'), this.input), h('div.asset-body', this.tree, this.grid));
+    el.append(h('div.panel-toolbar', imp, add, this.delBtn, this.selInfo, this.crumb, h('span.tspacer'), this.input), h('div.asset-body', this.tree, this.grid));
     this.grid.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); this.grid.classList.add('drop'); } });
     this.grid.addEventListener('dragleave', () => this.grid.classList.remove('drop'));
     this.grid.addEventListener('drop', e => { this.grid.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); this.importFiles(Array.from(e.dataTransfer.files)); } });
-    this.grid.addEventListener('pointerdown', e => { if (e.target === this.grid) { this.selected.clear(); this.schedule(); } });
+    this.grid.addEventListener('pointerdown', e => { if (e.target === this.grid) { this.selected.clear(); this._anchorId = null; this.schedule(); } });
     this.grid.addEventListener('contextmenu', e => { if (e.target === this.grid) { e.preventDefault(); this.createMenu({ x: e.clientX, y: e.clientY }); } });
-    this.grid.addEventListener('keydown', e => { if (e.key === 'Delete') this.deleteSelected(); else if (e.key === 'F2') this.renameSelected(); e.stopPropagation(); });
+    this.grid.addEventListener('keydown', e => {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.deleteSelected(); }
+      else if (e.key === 'F2') this.renameSelected();
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); this.selected = new Set(this._visibleIds); this._anchorId = this._visibleIds[0] || null; this.schedule(); }
+      else if (e.key === 'Escape') { this.selected.clear(); this._anchorId = null; this.schedule(); }
+      e.stopPropagation();
+    });
     for (const ev of ['assets', 'project']) studio.on(ev, () => this.schedule());
     this.schedule();
   }
@@ -45,7 +62,7 @@ export class AssetsPanel {
     for (const f of all) {
       const depth = f.split('/').length - 1, name = f.split('/').pop(), n = f === 'Scenes' ? st.project.sceneOrder.length : st.assets.list().filter(a => a.folder === f).length;
       const r = h('div.folder' + (f === this.folder ? '.sel' : ''), { style: { paddingLeft: 6 + depth * 12 + 'px' }, dataset: { path: f } }, h('span', depth ? '📂' : '📁'), h('span.fname', name), h('span.fcount', n ? String(n) : ''));
-      r.addEventListener('click', () => { this.folder = f; this.selected.clear(); this.schedule(); });
+      r.addEventListener('click', () => { this.folder = f; this.selected.clear(); this._anchorId = null; this.schedule(); });
       r.addEventListener('contextmenu', e => { e.preventDefault(); this.folderMenu(f, { x: e.clientX, y: e.clientY }); });
       r.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('application/x-studio-asset') || e.dataTransfer.types.includes('Files')) { e.preventDefault(); r.classList.add('drop'); } });
       r.addEventListener('dragleave', () => r.classList.remove('drop'));
@@ -59,6 +76,11 @@ export class AssetsPanel {
     else if (this.folder === 'Scenes') items = st.project.sceneOrder.map(id => ({ kind: 'scene', s: st.project.scenes[id] }));
     else items = st.assets.list().filter(a => a.folder === this.folder).map(a => ({ kind: 'asset', a }));
     if (!items.length) this.grid.appendChild(h('div.empty', h('div.empty-ico', '📂'), h('div', this.search ? '一致するアセットがありません。' : 'このフォルダは空です。'), h('div.small', 'ファイルをここへドロップするか、「インポート」「作成」を使ってください。')));
+    this._visibleIds = items.filter(it => it.kind === 'asset').map(it => it.a.id);
+    for (const id of Array.from(this.selected)) if (!st.assets.get(id)) this.selected.delete(id);
+    this.delBtn.disabled = !this.selected.size;
+    this.delBtn.textContent = this.selected.size ? '🗑 削除 (' + this.selected.size + ')' : '🗑 削除';
+    this.selInfo.textContent = this.selected.size ? this.selected.size + ' 個選択中' : '';
     for (const it of items) this.grid.appendChild(it.kind === 'scene' ? this.sceneItem(it.s) : this.assetItem(it.a));
   }
 
@@ -69,10 +91,21 @@ export class AssetsPanel {
   }
   assetItem(a) {
     const st = this.studio, sel = this.selected.has(a.id), el = h('div.asset' + (sel ? '.sel' : ''), { draggable: true, title: a.name + '\n' + a.type + (a.size ? ' · ' + fmtBytes(a.size) : '') + (a.info ? ' · ' + a.info.triangles + ' tris' : '') }, h('div.athumb', this.thumb(a)), h('div.aname', a.name));
-    el.addEventListener('pointerdown', e => { if (e.button !== 0) return; if (e.ctrlKey || e.metaKey) { if (this.selected.has(a.id)) this.selected.delete(a.id); else this.selected.add(a.id); } else if (!this.selected.has(a.id)) { this.selected = new Set([a.id]); } this.schedule(); });
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      this.grid.focus({ preventScroll: true });
+      if (e.shiftKey) { // 範囲選択: 起点（前回クリック）からここまで全部。Ctrl/⌘併用で既存選択に追加
+        e.preventDefault();
+        const range = rangeIds(this._visibleIds, this._anchorId, a.id);
+        this.selected = (e.ctrlKey || e.metaKey) ? new Set([...this.selected, ...range]) : new Set(range);
+        if (!this._anchorId || !this._visibleIds.includes(this._anchorId)) this._anchorId = a.id;
+      } else if (e.ctrlKey || e.metaKey) { if (this.selected.has(a.id)) this.selected.delete(a.id); else this.selected.add(a.id); this._anchorId = a.id; }
+      else { if (!this.selected.has(a.id)) this.selected = new Set([a.id]); this._anchorId = a.id; }
+      this.schedule();
+    });
     el.addEventListener('dblclick', () => this.open(a));
-    el.addEventListener('contextmenu', e => { e.preventDefault(); if (!this.selected.has(a.id)) { this.selected = new Set([a.id]); this.schedule(); } this.itemMenu(a, { x: e.clientX, y: e.clientY }); });
-    el.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-studio-asset', a.id); e.dataTransfer.effectAllowed = 'copyMove'; });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); if (!this.selected.has(a.id)) { this.selected = new Set([a.id]); this._anchorId = a.id; this.schedule(); } this.itemMenu(a, { x: e.clientX, y: e.clientY }); });
+    el.addEventListener('dragstart', e => { if (e.shiftKey) { e.preventDefault(); return; } e.dataTransfer.setData('application/x-studio-asset', a.id); e.dataTransfer.effectAllowed = 'copyMove'; });
     return el;
   }
   sceneItem(s) {
@@ -130,15 +163,21 @@ export class AssetsPanel {
     if (a.type === 'prefab') items.push({ label: 'シーンに配置', run: () => st.instantiatePrefab(a.id) });
     if (a.type === 'material' || a.type === 'prefab') items.push({ label: 'JSON としてエクスポート', run: () => download(sanitizeFileName(a.name) + '.json', JSON.stringify(a.type === 'material' ? { format: MATERIAL_ASSET_FORMAT, props: a.data } : { format: PREFAB_ASSET_FORMAT, data: a.data }, null, 1), 'application/json') });
     if (a.storage === 'blob') items.push({ label: '元ファイルを保存', run: () => { const b = st.assets.blob(a.id); if (b) download(a.name, b); } });
-    items.push({ separator: true }, { label: '名前を変更', shortcut: 'F2', enabled: () => one, run: () => this.renameSelected() }, { label: '削除', shortcut: 'Del', run: () => this.deleteSelected() });
+    items.push({ separator: true }, { label: '名前を変更', shortcut: 'F2', enabled: () => one, run: () => this.renameSelected() }, { label: this.selected.size > 1 ? '削除 (' + this.selected.size + ' 個まとめて)' : '削除', shortcut: 'Del', run: () => this.deleteSelected() });
     showMenu(items, pos);
   }
   async renameSelected() { const a = this.studio.assets.get(Array.from(this.selected)[0]); if (!a) return; const n = await promptDialog('名前を変更', '新しい名前', a.name); if (n) this.studio.assets.rename(a.id, n.trim()); }
   async deleteSelected() {
     const st = this.studio, ids = Array.from(this.selected); if (!ids.length) return; const scenes = Object.values(st.project.scenes), warn = [];
     for (const id of ids) for (const u of st.assets.usages(id, scenes)) warn.push(st.assets.get(id).name + ' ← ' + u);
-    const msg = ids.length + ' 個のアセットを削除しますか？（元に戻せません）' + (warn.length ? '\n\n以下から参照されています（参照は壊れます）:\n' + warn.slice(0, 12).join('\n') + (warn.length > 12 ? '\n…ほか ' + (warn.length - 12) + ' 件' : '') : '');
-    if (await confirmDialog('アセットを削除', msg, { danger: true, okLabel: '削除' })) { st.assets.remove(ids); this.selected.clear(); }
+    const msg = ids.length + ' 個のアセットを削除しますか？（Ctrl+Z で元に戻せます）' + (warn.length ? '\n\n以下から参照されています（参照は壊れます）:\n' + warn.slice(0, 12).join('\n') + (warn.length > 12 ? '\n…ほか ' + (warn.length - 12) + ' 件' : '') : '');
+    if (await confirmDialog('アセットを削除', msg, { danger: true, okLabel: '削除' })) {
+      const snaps = st.assets.snapshot(ids);
+      st.execute(new FnCommand(ids.length + ' 個のアセットを削除',
+        () => { st.assets.remove(ids); this.selected.clear(); this._anchorId = null; this.schedule(); },
+        () => { st.assets.restore(snaps); this.selected = new Set(ids); this._anchorId = ids[0] || null; this.schedule(); }));
+      this.selected.clear(); this._anchorId = null; this.schedule();
+    }
   }
 
   /* ---------------- マテリアル / 物理マテリアルの簡易エディター ---------------- */
