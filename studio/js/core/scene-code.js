@@ -1,0 +1,111 @@
+/* シーン ⇔ コード(JSON)。eval は使わず JSON.parse のみ。 */
+import { createEntity, defaultComponent, COMPONENT_TYPES, SCENE_FORMAT } from './document.js';
+import { clone, uid } from './util.js';
+
+export const CODE_FORMAT = 'massive-engine-studio-code';
+export const CODE_VERSION = 1;
+const ENT = ['id', 'name', 'parent', 'position', 'rotation', 'scale', 'components', 'tag', 'layer', 'visible', 'locked', 'expanded', 'prefab'];
+const SECTIONS = ['environment', 'physics', 'terrain'];
+
+export function sceneToCode(scene) {
+  const entities = [];
+  const walk = id => { const e = scene.entities[id]; entities.push(Object.fromEntries(ENT.map(k => [k, e[k]]))); e.children.forEach(walk); };
+  scene.roots.forEach(walk);
+  const data = { format: CODE_FORMAT, version: CODE_VERSION, name: scene.name, entities };
+  for (const k of SECTIONS) data[k] = scene[k];
+  // 数値だけの配列は 1 行にする（値は丸めない）
+  return JSON.stringify(data, null, 2).replace(/\[\s+(-?[\d.e+-]+(?:,\s+-?[\d.e+-]+)*)\s+\]/g, (_, a) => '[' + a.replace(/\s+/g, ' ') + ']');
+}
+
+export function extractCode(text) {
+  const blocks = [...text.matchAll(/```[a-zA-Z]*\r?\n([\s\S]*?)```/g)].map(m => m[1]);
+  const hit = blocks.find(b => b.includes(CODE_FORMAT) || b.includes(SCENE_FORMAT));
+  if (hit) return hit.trim();
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0) throw new Error('コード（{ で始まる部分）が見つかりません。');
+  return text.slice(a, b > a ? b + 1 : undefined).trim();
+}
+
+function parseJSON(code) {
+  try { return JSON.parse(code); } catch (e) {
+    const lc = /line (\d+) column (\d+)/.exec(e.message), pos = /position (\d+)/.exec(e.message);
+    const before = code.slice(0, pos ? +pos[1] : code.length).split('\n');
+    const line = lc ? +lc[1] : before.length;
+    throw new Error('構文エラー: コードの ' + line + ' 行目付近（途中で切れていないか、カンマや括弧を確認）\n' + e.message);
+  }
+}
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+function checkType(v, def, path, errs) {
+  if (def === null || def === undefined || v === undefined) return;
+  if (Array.isArray(def)) {
+    if (!Array.isArray(v)) errs.push(path + ': 配列が必要です');
+    else if (def.length && typeof def[0] === 'number' && (v.length !== def.length || !v.every(Number.isFinite))) errs.push(path + ': 数値 ' + def.length + ' 個の配列が必要です');
+  } else if (isObj(def)) {
+    if (!isObj(v)) errs.push(path + ': { } が必要です');
+    else for (const k in def) checkType(v[k], def[k], path + '.' + k, errs);
+  } else if (typeof v !== typeof def || (typeof v === 'number' && !Number.isFinite(v))) errs.push(path + ': ' + ({ number: '数値', string: '文字列', boolean: 'true/false' }[typeof def]) + 'が必要です（実際: ' + JSON.stringify(v) + '）');
+}
+
+/** コードを検証して、current を置き換えた後のシーンを返す。current は変更しない。 */
+export function codeToScene(text, current, assets = {}) {
+  const data = parseJSON(extractCode(text)), errs = [];
+  if (!isObj(data) || data.format !== CODE_FORMAT) throw new Error('形式が違います: format は "' + CODE_FORMAT + '" が必要です（実際: ' + JSON.stringify(data && data.format) + '）');
+  if (data.version !== CODE_VERSION) throw new Error('未対応のバージョンです: ' + JSON.stringify(data.version));
+  if (!Array.isArray(data.entities)) throw new Error('entities: 配列が必要です');
+  const next = clone(current); next.entities = {}; next.roots = [];
+  if (data.name !== undefined) { checkType(data.name, '', 'name', errs); next.name = data.name; }
+  data.entities.forEach((raw, i) => {
+    const at = 'entities[' + i + ']' + (raw && raw.name ? '（' + raw.name + '）' : '');
+    if (!isObj(raw)) return errs.push(at + ': { } が必要です');
+    const base = createEntity(); delete base.children;
+    checkType(raw, { ...base, id: '', parent: null, prefab: null, components: {} }, at, errs);
+    const comps = isObj(raw.components) ? raw.components : {};
+    for (const [type, c] of Object.entries(comps)) {
+      const p = at + '.components.' + type;
+      if (!COMPONENT_TYPES.includes(type)) { errs.push(p + ': 未知のコンポーネントです'); continue; }
+      if (!isObj(c)) { errs.push(p + ': { } が必要です'); continue; }
+      checkType(c, defaultComponent(type), p, errs);
+      const refs = [c.asset, c.physMaterial, c.props && c.props.map, c.props && c.props.normalMap, ...(type === 'Scripts' && Array.isArray(c.items) ? c.items.map(x => x && x.script) : [])];
+      for (const r of refs) if (r && !assets[r]) errs.push(p + ': 存在しないアセット ' + r);
+    }
+    const id = raw.id || uid('e');
+    if (next.entities[id]) return errs.push(at + ': id が重複しています（' + id + '）');
+    const e = createEntity({ ...raw, id, components: comps }); e.children = [];
+    for (const k of ['tag', 'layer', 'prefab']) if (raw[k] !== undefined) e[k] = raw[k];
+    next.entities[id] = e;
+  });
+  for (const e of Object.values(next.entities)) {
+    if (!e.parent) { next.roots.push(e.id); continue; }
+    if (!next.entities[e.parent]) { errs.push('「' + e.name + '」.parent: 親 ' + e.parent + ' がありません'); continue; }
+    next.entities[e.parent].children.push(e.id);
+    const seen = new Set([e.id]);
+    for (let p = e.parent; p && next.entities[p]; p = next.entities[p].parent) { if (seen.has(p)) { errs.push('「' + e.name + '」.parent: 親子関係が循環しています'); break; } seen.add(p); }
+  }
+  for (const k of SECTIONS) if (data[k] !== undefined) { checkType(data[k], current[k], k, errs); if (isObj(data[k])) next[k] = { ...clone(current[k]), ...data[k] }; }
+  if (errs.length) throw new Error(errs.slice(0, 12).join('\n') + (errs.length > 12 ? '\n…ほか ' + (errs.length - 12) + ' 件' : ''));
+  return next;
+}
+
+const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => k in b && same(a[k], b[k])));
+export function diffScenes(a, b) {
+  const d = { added: [], removed: [], changed: [], settings: ['name', ...SECTIONS].filter(k => !same(a[k], b[k])) };
+  for (const id in b.entities) if (!a.entities[id]) d.added.push(b.entities[id].name); else if (!same(a.entities[id], b.entities[id])) d.changed.push(b.entities[id].name);
+  for (const id in a.entities) if (!b.entities[id]) d.removed.push(a.entities[id].name);
+  d.orderChanged = !same(a.roots, b.roots);
+  d.total = d.added.length + d.removed.length + d.changed.length + d.settings.length + (d.orderChanged ? 1 : 0);
+  return d;
+}
+
+export function aiPrompt(code) {
+  return `これは MASSIVE ENGINE STUDIO のシーンコードです。
+【形式】JSON。entities は1件=1オブジェクト。position は [x,y,z]（m、Yが上）、rotation は度、scale は倍率。parent は親の id（なければ null）。components は ${COMPONENT_TYPES.join(' / ')}。
+【変えてよい】名前・位置・回転・スケール・色などの値、エンティティの追加と削除。追加するときは id を重複させない。
+【変えない】format と version、既存の id、アセット参照。コメントは書かない。
+【返し方】シーン全体を省略せず、\`\`\`json のコードブロック1つで返す。
+【やってほしいこと】（ここに書く）
+
+\`\`\`json
+${code}
+\`\`\``;
+}
