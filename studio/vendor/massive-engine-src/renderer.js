@@ -1,6 +1,7 @@
 import { mat4, vec3, Frustum } from './math.js';
 import { MassiveEngineError, now } from './util.js';
 import { vertexSource, fragmentSource, MAX_DIR, MAX_POINT } from './shaders.js';
+import { RendererBackend } from './render/interface.js';
 
 const WRAP = g => ({ repeat: g.REPEAT, clamp: g.CLAMP_TO_EDGE, mirror: g.MIRRORED_REPEAT });
 const _f32 = new Float32Array(16), _n9 = new Float32Array(9);
@@ -8,8 +9,9 @@ const _bmin = new Float64Array(3), _bmax = new Float64Array(3);
 const _lv = mat4.create(), _lp = mat4.create(), _lvp = mat4.create(), _sm = mat4.create();
 const _bias = new Float64Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1]);
 
-export class WebGL2Renderer {
+export class WebGL2Renderer extends RendererBackend {
   constructor(canvas, opts = {}) {
+    super();
     this.canvas = canvas; this.opts = opts;
     const gl = canvas.getContext('webgl2', { antialias: opts.antialias !== false, alpha: false, powerPreference: opts.powerPreference || 'high-performance', stencil: false, preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
     if (!gl) throw new MassiveEngineError('WebGL 2 を利用できません（ブラウザ/端末が非対応、またはキャンバスが別コンテキストで使用済み）。', 'E_WEBGL2_UNAVAILABLE');
@@ -22,7 +24,7 @@ export class WebGL2Renderer {
   _init() {
     const gl = this.gl;
     this.programs = new Map(); this._bytes = { geo: 0, tex: 0, inst: 0, shadow: 0 };
-    this._st = { prog: null, vao: null, depthTest: null, depthWrite: null, blend: null, additive: false, cull: null, tex0: null, tex1: null };
+    this._st = { prog: null, vao: null, depthTest: null, depthWrite: null, blend: null, additive: false, cull: null, tex0: null, tex1: null, tex2: null, tex3: null, tex4: null };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.vertexAttrib3f(1, 0, 1, 0); gl.vertexAttrib2f(2, 0, 0); gl.vertexAttrib3f(3, 1, 1, 1);
@@ -32,7 +34,13 @@ export class WebGL2Renderer {
     this._timer = ext ? { ext, pending: [], active: null } : null; this.stats.gpuTimer = !!ext; this.stats.gpuMs = null;
     this._dirL = new Float32Array(MAX_DIR * 3); this._dirC = new Float32Array(MAX_DIR * 3); this._ptP = new Float32Array(MAX_POINT * 3); this._ptC = new Float32Array(MAX_POINT * 4);
     this._ambient = new Float32Array(3); this._nDir = 0; this._nPt = 0;
-    this._postTarget = null; this._postProgram = null; this._postVao = null;
+    // P3: HDR 描画先（RGBA16F）は拡張が必要。無い場合は LDR で理由を公開する（偽装しない）。
+    this._hdrExt = gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float');
+    this.hdrSupported = !!this._hdrExt;
+    this.hdrFallbackReason = this.hdrSupported ? null : 'EXT_color_buffer_half_float / EXT_color_buffer_float が無いため RGBA16F へ描画できません';
+    this.stats.hdr = 'off'; this.stats.hdrReason = null;
+    this._postTarget = null; this._postProgram = null; this._postVao = null; this._postRevision = -1;
+    this._bloomA = null; this._bloomB = null; this._brightProgram = null; this._blurProgram = null;
   }
   /** コンテキスト消失時: すべてのGPUハンドルを無効化（CPU側データは保持）。 */
   handleContextLost() {
@@ -65,31 +73,169 @@ export class WebGL2Renderer {
   _use(p) { if (this._st.prog !== p) { this.gl.useProgram(p.program); this._st.prog = p; } }
   _bindVAO(v) { if (this._st.vao !== v) { this.gl.bindVertexArray(v); this._st.vao = v; } }
 
-  _ensurePostTarget(w, h) {
+  _ensurePostTarget(w, h, float = false) {
     const gl = this.gl; let t = this._postTarget;
-    if (t && t.w === w && t.h === h) return t;
+    if (t && t.w === w && t.h === h && t.float === float) return t;
     if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); }
-    t = { w, h, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
-    gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
-    if (!ok) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); this._postTarget = null; throw new MassiveEngineError('Post-process framebuffer is incomplete.', 'E_POSTPROCESS_FBO'); }
-    this._postTarget = t; return t;
+    const make = isFloat => {
+      const nt = { w, h, float: isFloat, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
+      gl.bindTexture(gl.TEXTURE_2D, nt.tex);
+      if (isFloat) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, nt.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, nt.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, nt.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, nt.depth);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+      if (!ok) { gl.deleteFramebuffer(nt.fbo); gl.deleteTexture(nt.tex); gl.deleteRenderbuffer(nt.depth); return null; }
+      return nt;
+    };
+    let nt = float ? make(true) : null;
+    if (float && !nt) { this.hdrSupported = false; if (!this.hdrFallbackReason) this.hdrFallbackReason = 'RGBA16F framebuffer is not renderable (no EXT_color_buffer_float / half_float)'; nt = make(false); }
+    if (!nt) nt = make(false);
+    if (!nt) throw new MassiveEngineError('Post-process framebuffer is incomplete.', 'E_POSTPROCESS_FBO');
+    this._postTarget = nt; return nt;
   }
-  _postPass(pipeline, w, h) {
+  /** 追加のフルスクリーン用ターゲット（Bloom など）。 */
+  _ensureFxTarget(name, w, h, float = false) {
+    const gl = this.gl; let t = this[name];
+    if (t && t.w === w && t.h === h && t.float === float) return t;
+    if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); }
+    t = { w, h, float, fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+    if (!ok) throw new MassiveEngineError('Bloom framebuffer is incomplete.', 'E_POSTPROCESS_FBO');
+    this[name] = t; return t;
+  }
+  _fullscreenProgram(key, fragSrc) {
+    if (this[key]) return this[key];
+    const gl = this.gl, vs = `#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}`;
+    const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new MassiveEngineError(gl.getShaderInfoLog(s) || 'post shader compile failed', 'E_SHADER'); return s; };
+    const a = compile(gl.VERTEX_SHADER, vs), b = compile(gl.FRAGMENT_SHADER, fragSrc), p = gl.createProgram();
+    gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); gl.deleteShader(a); gl.deleteShader(b);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new MassiveEngineError(gl.getProgramInfoLog(p) || 'post shader link failed', 'E_SHADER');
+    this[key] = { p, locs: {}, u(n) { if (!(n in this.locs)) this.locs[n] = gl.getUniformLocation(this.p, n); return this.locs[n]; } };
+    return this[key];
+  }
+  /** 明部抽出 → ガウスぼかし（反復）→ 合成用テクスチャを返す。 */
+  _renderBloom(srcTex, w, h, bloom, hdr) {
+    const gl = this.gl, w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1);
+    const A = this._ensureFxTarget('_bloomA', w2, h2, hdr), B = this._ensureFxTarget('_bloomB', w2, h2, hdr);
+    const bright = this._fullscreenProgram('_brightProgram', `#version 300 es
+precision highp float;
+uniform sampler2D uSource; uniform vec2 uResolution; uniform float uThreshold; uniform float uIntensity;
+out vec4 outColor;
+void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec3 c = texture(uSource, uv).rgb; float l = max(c.r, max(c.g, c.b)); float k = max(l - uThreshold, 0.0) / max(l, 1e-4); outColor = vec4(c * k * uIntensity, 1.0); }`);
+    const blur = this._fullscreenProgram('_blurProgram', `#version 300 es
+precision highp float;
+uniform sampler2D uSource; uniform vec2 uResolution; uniform vec2 uDir;
+out vec4 outColor;
+void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec2 t = uDir / uResolution;
+  vec3 s = texture(uSource, uv).rgb * 0.227027;
+  s += texture(uSource, uv + t * 1.3846).rgb * 0.316216;
+  s += texture(uSource, uv - t * 1.3846).rgb * 0.316216;
+  s += texture(uSource, uv + t * 3.2308).rgb * 0.070270;
+  s += texture(uSource, uv - t * 3.2308).rgb * 0.070270;
+  outColor = vec4(s, 1.0); }`);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.bindVertexArray(this._postVao);
+    // 明部抽出
+    gl.bindFramebuffer(gl.FRAMEBUFFER, A.fbo); gl.viewport(0, 0, w2, h2);
+    gl.useProgram(bright.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.uniform1i(bright.u('uSource'), 0); gl.uniform2f(bright.u('uResolution'), w2, h2); gl.uniform1f(bright.u('uThreshold'), bloom.threshold); gl.uniform1f(bright.u('uIntensity'), 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // 分離ガウスぼかし
+    gl.useProgram(blur.p); gl.uniform1i(blur.u('uSource'), 0); gl.uniform2f(blur.u('uResolution'), w2, h2);
+    for (let i = 0; i < bloom.iterations; i++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, B.fbo); gl.viewport(0, 0, w2, h2); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.tex); gl.uniform2f(blur.u('uDir'), 1, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fbo); gl.viewport(0, 0, w2, h2); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, B.tex); gl.uniform2f(blur.u('uDir'), 0, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    this._invalidateTexState();
+    return A.tex;
+  }
+  _postPass(pipeline, w, h, { hdr = false } = {}) {
     const gl = this.gl, t = this._postTarget;
-    const vs = `#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}`;
-    const custom=[...pipeline.customShaders].filter(([,s])=>s.enabled), decl=[], body=[], bindings=[];
-    for(const [name,s] of custom){if(!/^[A-Za-z_]\w*$/.test(name))throw new MassiveEngineError('Invalid custom shader name: '+name,'E_SHADER');body.push(`{ vec4 color=c; ${s.fragmentBody}\n c=color; }`);for(const [u,v] of Object.entries(s.uniforms)){if(!/^[A-Za-z_]\w*$/.test(u))throw new MassiveEngineError('Invalid uniform name: '+u,'E_SHADER');const len=Array.isArray(v)||ArrayBuffer.isView(v)?v.length:0,type=len>=2&&len<=4?'vec'+len:'float';decl.push(`uniform ${type} u_${name}_${u};`);bindings.push([`u_${name}_${u}`,v,type]);}}
-    let fs = `#version 300 es\nprecision highp float;uniform sampler2D uSource;uniform vec2 uResolution;uniform vec2 uOutputResolution;uniform int uPosterize;uniform float uLevels;uniform int uDither;uniform float uDitherStrength;uniform int uPixelate;uniform float uPixelSize;uniform int uOutline;uniform float uEdge;uniform vec3 uOutlineColor;out vec4 outColor;float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}void main(){vec2 uv=gl_FragCoord.xy/uOutputResolution;if(uPixelate==1){vec2 px=max(vec2(1.0),uResolution/uPixelSize);uv=(floor(uv*px)+.5)/px;}vec4 c=texture(uSource,uv);if(uPosterize==1)c.rgb=floor(c.rgb*uLevels+.5)/uLevels;if(uDither==1){float b[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);ivec2 q=ivec2(gl_FragCoord.xy)&ivec2(3);float d=(b[q.y*4+q.x]/16.-.5)*uDitherStrength;c.rgb+=d;}if(uOutline==1){vec2 t=1.0/uResolution;float e=abs(lum(texture(uSource,uv+vec2(t.x,0.)).rgb)-lum(texture(uSource,uv-vec2(t.x,0.)).rgb))+abs(lum(texture(uSource,uv+vec2(0.,t.y)).rgb)-lum(texture(uSource,uv-vec2(0.,t.y)).rgb));if(e>uEdge)c.rgb=uOutlineColor;}${body.join('\n')}outColor=vec4(clamp(c.rgb,0.,1.),c.a);}`;
-    fs=fs.replace('out vec4 outColor;',`${decl.join('\n')}\nout vec4 outColor;`);
-    if (!this._postProgram||this._postRevision!==pipeline.revision) {if(this._postProgram)gl.deleteProgram(this._postProgram);const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new MassiveEngineError(gl.getShaderInfoLog(s)||'post shader compile failed','E_SHADER');return s;};const a=compile(gl.VERTEX_SHADER,vs),b=compile(gl.FRAGMENT_SHADER,fs),p=gl.createProgram();gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);gl.deleteShader(a);gl.deleteShader(b);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new MassiveEngineError(gl.getProgramInfoLog(p)||'post shader link failed','E_SHADER');this._postProgram=p;this._postRevision=pipeline.revision;this._postVao=this._postVao||gl.createVertexArray(); }
-    const get=n=>gl.getUniformLocation(this._postProgram,n), effect=n=>pipeline.effects.get(n)||{};
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.useProgram(this._postProgram);gl.bindVertexArray(this._postVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);
-    gl.uniform1i(get('uSource'),0);gl.uniform2f(get('uResolution'),w,h);gl.uniform2f(get('uOutputResolution'),this.canvas.width,this.canvas.height);
-    const po=effect('posterize'),di=effect('dithering'),pi=effect('pixelation'),ou=effect('outline');
-    gl.uniform1i(get('uPosterize'),po.enabled?1:0);gl.uniform1f(get('uLevels'),po.levels||6);gl.uniform1i(get('uDither'),di.enabled?1:0);gl.uniform1f(get('uDitherStrength'),di.strength||0);gl.uniform1i(get('uPixelate'),pi.enabled?1:0);gl.uniform1f(get('uPixelSize'),pi.pixelSize||1);gl.uniform1i(get('uOutline'),ou.enabled?1:0);gl.uniform1f(get('uEdge'),ou.threshold||.12);gl.uniform3fv(get('uOutlineColor'),ou.color||[0,0,0]);for(const [n,v,type] of bindings){const loc=get(n);if(type==='float')gl.uniform1f(loc,v);else gl['uniform'+type.slice(-1)+'fv'](loc,v);}gl.drawArrays(gl.TRIANGLES,0,3);gl.bindVertexArray(null);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);this._st.prog=null;this._st.vao=null;this._st.depthTest=true;this._st.depthWrite=true;this._st.tex0=null;this.stats.drawCalls++;this.stats.triangles++;
+    const pipe = pipeline || { effects: new Map(), customShaders: new Map(), revision: 0 };
+    const effect = n => pipe.effects.get(n) || {};
+    const bloom = effect('bloom'), tone = effect('toneMapping');
+    let bloomTex = null;
+    if (bloom.enabled) bloomTex = this._renderBloom(t.tex, w, h, bloom, hdr);
+    const custom = [...pipe.customShaders].filter(([, s]) => s.enabled), decl = [], body = [], bindings = [];
+    for (const [name, s] of custom) {
+      if (!/^[A-Za-z_]\w*$/.test(name)) throw new MassiveEngineError('Invalid custom shader name: ' + name, 'E_SHADER');
+      body.push(`{ vec4 color=c; ${s.fragmentBody}\n c=color; }`);
+      for (const [u, v] of Object.entries(s.uniforms)) {
+        if (!/^[A-Za-z_]\w*$/.test(u)) throw new MassiveEngineError('Invalid uniform name: ' + u, 'E_SHADER');
+        const len = Array.isArray(v) || ArrayBuffer.isView(v) ? v.length : 0, type = len >= 2 && len <= 4 ? 'vec' + len : 'float';
+        decl.push(`uniform ${type} u_${name}_${u};`); bindings.push([`u_${name}_${u}`, v, type]);
+      }
+    }
+    let fs = `#version 300 es
+precision highp float;
+uniform sampler2D uSource;
+uniform sampler2D uBloom;
+uniform vec2 uResolution;
+uniform vec2 uOutputResolution;
+uniform int uPosterize; uniform float uLevels;
+uniform int uDither; uniform float uDitherStrength;
+uniform int uPixelate; uniform float uPixelSize;
+uniform int uOutline; uniform float uEdge; uniform vec3 uOutlineColor;
+uniform int uToneMap; uniform float uExposure; uniform int uToneMode;
+uniform float uBloomIntensity;
+${decl.join('\n')}
+out vec4 outColor;
+float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+vec3 toneMap(vec3 x, int mode){
+  x = max(x, vec3(0.0));
+  if (mode == 1) return x / (1.0 + x);
+  if (mode == 2) { vec3 t = x / (x + 2.2); return t * (t * 1.4 + 0.1) / (t * 1.4 + 0.25); }
+  vec3 q = x * 0.6; return clamp((q * (2.51 * q + 0.03)) / (q * (2.43 * q + 0.59) + 0.14), 0.0, 1.0);
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uOutputResolution;
+  if (uPixelate == 1) { vec2 px = max(vec2(1.0), uResolution / uPixelSize); uv = (floor(uv * px) + .5) / px; }
+  vec4 c = texture(uSource, uv);
+  if (uBloomIntensity > 0.0) c.rgb += texture(uBloom, uv).rgb * uBloomIntensity;
+  if (uToneMap == 1) c.rgb = toneMap(c.rgb * uExposure, uToneMode);
+  if (uPosterize == 1) c.rgb = floor(c.rgb * uLevels + .5) / uLevels;
+  if (uDither == 1) { float b[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); ivec2 q = ivec2(gl_FragCoord.xy) & ivec2(3); float d = (b[q.y * 4 + q.x] / 16. - .5) * uDitherStrength; c.rgb += d; }
+  if (uOutline == 1) { vec2 tt = 1.0 / uResolution; float ee = abs(lum(texture(uSource, uv + vec2(tt.x, 0.)).rgb) - lum(texture(uSource, uv - vec2(tt.x, 0.)).rgb)) + abs(lum(texture(uSource, uv + vec2(0., tt.y)).rgb) - lum(texture(uSource, uv - vec2(0., tt.y)).rgb)); if (ee > uEdge) c.rgb = uOutlineColor; }
+  ${body.join('\n')}
+  outColor = vec4(clamp(c.rgb, 0., 1.), c.a);
+}`;
+    if (!this._postProgram || this._postRevision !== pipe.revision) {
+      if (this._postProgram) gl.deleteProgram(this._postProgram);
+      const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new MassiveEngineError(gl.getShaderInfoLog(s) || 'post shader compile failed', 'E_SHADER'); return s; };
+      const a = compile(gl.VERTEX_SHADER, `#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}`), b = compile(gl.FRAGMENT_SHADER, fs), p = gl.createProgram();
+      gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); gl.deleteShader(a); gl.deleteShader(b);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new MassiveEngineError(gl.getProgramInfoLog(p) || 'post shader link failed', 'E_SHADER');
+      this._postProgram = p; this._postRevision = pipe.revision; this._postVao = this._postVao || gl.createVertexArray();
+    }
+    const get = n => gl.getUniformLocation(this._postProgram, n);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.useProgram(this._postProgram); gl.bindVertexArray(this._postVao);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.uniform1i(get('uSource'), 0); gl.uniform2f(get('uResolution'), w, h); gl.uniform2f(get('uOutputResolution'), this.canvas.width, this.canvas.height);
+    // Bloom は unit 3（unit 1 は影が使うため）
+    gl.uniform1i(get('uBloom'), 3); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, bloomTex || t.tex);
+    gl.uniform1f(get('uBloomIntensity'), bloom.enabled ? bloom.intensity : 0);
+    gl.uniform1i(get('uToneMap'), tone.enabled ? 1 : 0); gl.uniform1f(get('uExposure'), tone.exposure || 1); gl.uniform1i(get('uToneMode'), tone.mode === 'reinhard' ? 1 : tone.mode === 'filmic' ? 2 : 0);
+    const po = effect('posterize'), di = effect('dithering'), pi = effect('pixelation'), ou = effect('outline');
+    gl.uniform1i(get('uPosterize'), po.enabled ? 1 : 0); gl.uniform1f(get('uLevels'), po.levels || 6);
+    gl.uniform1i(get('uDither'), di.enabled ? 1 : 0); gl.uniform1f(get('uDitherStrength'), di.strength || 0);
+    gl.uniform1i(get('uPixelate'), pi.enabled ? 1 : 0); gl.uniform1f(get('uPixelSize'), pi.pixelSize || 1);
+    gl.uniform1i(get('uOutline'), ou.enabled ? 1 : 0); gl.uniform1f(get('uEdge'), ou.threshold || .12); gl.uniform3fv(get('uOutlineColor'), ou.color || [0, 0, 0]);
+    for (const [n, v, type] of bindings) { const loc = get(n); if (type === 'float') gl.uniform1f(loc, v); else gl['uniform' + type.slice(-1) + 'fv'](loc, v); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+    this._st.prog = null; this._st.vao = null; this._st.depthTest = true; this._st.depthWrite = true; this._invalidateTexState();
+    this.stats.drawCalls++; this.stats.triangles++;
   }
 
   /* ---------- ジオメトリ ---------- */
@@ -102,7 +248,7 @@ export class WebGL2Renderer {
     g = { version: geo.version, bytes: geo.byteSize, mode: geo.mode === 'lines' ? gl.LINES : gl.TRIANGLES, bufs: [], index: null, indexType: 0, count: geo.indexCount };
     const vao = g.vao = gl.createVertexArray(); gl.bindVertexArray(vao); this._st.vao = vao;
     const attr = (loc, data, size) => { if (!data) return; const b = this._buf(gl.ARRAY_BUFFER, data); g.bufs.push(b); g.attribBufs = g.attribBufs || {}; g.attribBufs[loc] = [b, size]; gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-    attr(0, geo.positions, 3); attr(1, geo.normals, 3); attr(2, geo.uvs, 2); attr(3, geo.colors, 3); if (geo.morph) attr(9, geo.morph, 1);
+    attr(0, geo.positions, 3); attr(1, geo.normals, 3); attr(2, geo.uvs, 2); attr(3, geo.colors, 3); attr(10, geo.tangents, 4); if (geo.morph) attr(9, geo.morph, 1);
     if (geo.indices) { g.index = this._buf(gl.ELEMENT_ARRAY_BUFFER, geo.indices); g.indexType = geo.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; }
     gl.bindVertexArray(null); this._st.vao = null;
     this._bytes.geo += g.bytes; geo._gpu.set(this, g); this._resources.add(geo); this.stats.geometries = this._countRes('geo');
@@ -117,18 +263,19 @@ export class WebGL2Renderer {
   /* ---------- テクスチャ ---------- */
   _whiteTex() {
     if (this._white) return this._white; const gl = this.gl, t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE2); // 作成・アップロード専用ユニット（描画用ユニット 0/1 の状態を壊さない）
+    gl.activeTexture(gl.TEXTURE5); // 作成・アップロード専用ユニット（描画用ユニット 0〜4 の状態を壊さない）
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this._st.tex0 = null; return (this._white = t);
+    this._invalidateTexState(); return (this._white = t);
   }
+  _invalidateTexState() { this._st.tex0 = this._st.tex1 = this._st.tex2 = this._st.tex3 = this._st.tex4 = null; }
   _tex(tex) {
     if (!tex.ready) return this._whiteTex();
     let g = tex._gpu.get(this);
     if (g && g.version === tex.version) return g.handle;
     const gl = this.gl, W = WRAP(gl);
     if (!g) { g = { handle: gl.createTexture(), version: -1, bytes: 0 }; tex._gpu.set(this, g); this._resources.add(tex); }
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, g.handle);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, g.handle);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, tex.flipY ? 1 : 0);
     const s = tex.source;
     if (s.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tex.width, tex.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, s.data instanceof Uint8Array ? s.data : new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.length));
@@ -140,10 +287,11 @@ export class WebGL2Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, W[tex.wrapS] || gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, W[tex.wrapT] || gl.REPEAT);
     if (this._aniso && mip) gl.texParameterf(gl.TEXTURE_2D, this._aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(this._aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     this._bytes.tex += tex.byteSize - g.bytes; g.bytes = tex.byteSize; g.version = tex.version; this.stats.textures = this._countRes('tex');
+    this._invalidateTexState();
     return g.handle;
   }
-  _freeTexture(tex) { const g = tex._gpu.get(this); if (g) { if (!this.gl.isContextLost()) this.gl.deleteTexture(g.handle); this._bytes.tex -= g.bytes; tex._gpu.delete(this); this._resources.delete(tex); this.stats.textures = this._countRes('tex'); this._st.tex0 = null; } }
-  _bindTex(unit, handle) { const k = unit ? 'tex1' : 'tex0'; if (this._st[k] !== handle) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, handle); this._st[k] = handle; } }
+  _freeTexture(tex) { const g = tex._gpu.get(this); if (g) { if (!this.gl.isContextLost()) this.gl.deleteTexture(g.handle); this._bytes.tex -= g.bytes; tex._gpu.delete(this); this._resources.delete(tex); this.stats.textures = this._countRes('tex'); this._invalidateTexState(); } }
+  _bindTex(unit, handle) { const k = 'tex' + unit; if (this._st[k] !== handle) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, handle); this._st[k] = handle; } }
 
   /* ---------- インスタンスメッシュ ---------- */
   _inst(mesh) {
@@ -288,7 +436,8 @@ export class WebGL2Renderer {
     if (st.cull !== cu) { cu ? gl.enable(gl.CULL_FACE) : gl.disable(gl.CULL_FACE); st.cull = cu; }
   }
   _flagsFor(mesh, geo, mat, instanced, shadowRecv) {
-    return { INSTANCED: instanced, MAP: !!(mat.map), VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === 'lines', ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== undefined && mesh.fade !== null && !mat.transparent, FOG: !!(this._fog && !mesh.skipFog) };
+    const normalMap = !!(mat.normalMap && !mat.unlit);
+    return { INSTANCED: instanced, MAP: !!(mat.map), VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === 'lines', ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== undefined && mesh.fade !== null && !mat.transparent, FOG: !!(this._fog && !mesh.skipFog), PBR: !!(mat.pbr && !mat.unlit), NORMALMAP: normalMap, TANGENT: !!(normalMap && geo.tangents), IBL: !!(this._env && mat.pbr && !mat.unlit) };
   }
   _setFrame(p, ctx) {
     if (p.pass === this._pass) return; p.pass = this._pass; const gl = this.gl, L = (n) => this._loc(p, n);
@@ -298,6 +447,10 @@ export class WebGL2Renderer {
     if(p.flags.FOG){gl.uniform3fv(L('u_fogColor'),this._fog.color);gl.uniform2f(L('u_fogRange'),this._fog.near,this._fog.far);gl.uniform1f(L('u_fogDensity'),this._fog.density);gl.uniform1f(L('u_fogHeightFalloff'),this._fog.heightFalloff||0);gl.uniform1f(L('u_fogBaseHeight'),this._fog.baseHeight||0);}
     gl.uniform1i(L('u_numDir'), this._nDir); gl.uniform3fv(L('u_dirDir'), this._dirL); gl.uniform3fv(L('u_dirColor'), this._dirC);
     gl.uniform1i(L('u_numPoint'), this._nPt); gl.uniform3fv(L('u_pointPos'), this._ptP); gl.uniform4fv(L('u_pointColor'), this._ptC);
+    if (p.flags.IBL && this._env) {
+      gl.uniform1i(L('u_envMap'), 4); this._bindTex(4, this._tex(this._env.texture));
+      gl.uniform3fv(L('u_envSh'), this._env.sh); gl.uniform1f(L('u_envIntensity'), this._env.intensity); gl.uniform1f(L('u_envMipCount'), this._env.mipCount);
+    }
     if (p.flags.SHADOW_RECV) {
       gl.uniform1f(L('u_normalBias'), ctx.normalBias); gl.uniform1f(L('u_shadowTexel'), 1 / ctx.shadowSize); gl.uniform1f(L('u_shadowBias'), ctx.shadowBias);
       if (p.flags.CSM) {
@@ -311,6 +464,8 @@ export class WebGL2Renderer {
     gl.uniform3f(L('u_color'), mat.color[0], mat.color[1], mat.color[2]); gl.uniform1f(L('u_opacity'), mat.opacity);
     gl.uniform3f(L('u_emissive'), mat.emissive[0], mat.emissive[1], mat.emissive[2]);
     gl.uniform1f(L('u_specular'), mat.specular); gl.uniform1f(L('u_shininess'), mat.shininess); gl.uniform1f(L('u_alphaTest'), mat.alphaTest);
+    if (p.flags.PBR) { gl.uniform1f(L('u_metallic'), mat.metallic); gl.uniform1f(L('u_roughness'), mat.roughness); }
+    if (p.flags.NORMALMAP) { gl.uniform1i(L('u_normalMap'), 2); gl.uniform1f(L('u_normalScale'), mat.normalScale); this._bindTex(2, this._tex(mat.normalMap)); }
     if (mat.map) { gl.uniform1i(L('u_map'), 0); this._bindTex(0, this._tex(mat.map)); }
   }
   _drawMesh(mesh, ctx, depth) {
@@ -366,6 +521,7 @@ export class WebGL2Renderer {
     if (this.lost || gl.isContextLost()) return false;
     const st = this.stats; st.drawCalls = 0; st.triangles = 0; st.instances = 0; st.visibleObjects = 0; st.culledObjects = 0; st.visibleChunks = 0; st.culledChunks = 0; st.shadowDrawCalls = 0; st.uploadMs = 0; st.uploadBytes = 0; st.vertices = 0; st.visibilityCulled = 0;
     this._fog=scene.fog&&scene.fog.enabled?scene.fog:null;
+    this._env = scene.environment || null;
     this._frame++;
     scene.updateMatrices();
     const W = this.canvas.width, H = this.canvas.height;
@@ -427,9 +583,11 @@ export class WebGL2Renderer {
     st.shadows = base.shadowOn;
 
     // 本パス
+    const wantHdr = !!ctx.hdr; let hdr = wantHdr && this.hdrSupported;
     const post = ctx.postProcessing && ctx.postProcessing.active ? ctx.postProcessing : null;
+    const needPost = !!(post || hdr);
     let postW=W,postH=H;
-    if(post){const scale=post.resolutionScale||1;postW=Math.max(1,Math.round(W*scale));postH=Math.max(1,Math.round(H*scale));this._ensurePostTarget(postW,postH);gl.bindFramebuffer(gl.FRAMEBUFFER,this._postTarget.fbo);gl.viewport(0,0,postW,postH);}
+    if(needPost){const scale=post?(post.resolutionScale||1):1;postW=Math.max(1,Math.round(W*scale));postH=Math.max(1,Math.round(H*scale));const t=this._ensurePostTarget(postW,postH,hdr);if(hdr&&!t.float){hdr=false;this.stats.hdrReason=this.hdrFallbackReason||'RGBA16F target unavailable';}gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);gl.viewport(0,0,postW,postH);}
     else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0, 0, postW, postH); this._pass++;
     base.vpF = Float32Array.from(camera.viewProjection);
@@ -449,7 +607,8 @@ export class WebGL2Renderer {
     transp.sort((a, b) => ((a.renderOrder || 0) - (b.renderOrder || 0)) || (b._sortKey - a._sortKey));
     for (const o of opaque) { this._renderState(o.material, false); o.type === 'Mesh' ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false); }
     for (const o of transp) { this._renderState(o.material, true); o.type === 'Mesh' ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false); }
-    if(post)this._postPass(post,postW,postH);
+    if(needPost)this._postPass(post,postW,postH,{hdr});
+    st.hdr = hdr ? 'on' : (wantHdr ? 'unsupported' : 'off');
     this._bindVAO(null);
     this._timerEnd();
     st.textureBytes = this._bytes.tex; st.gpuBytes = this._bytes.geo + this._bytes.tex + this._bytes.inst + this._bytes.shadow + W * H * 8;
@@ -461,6 +620,17 @@ export class WebGL2Renderer {
     const out = new Uint8Array(w * h * 4); this.gl.readPixels(x, y, w, h, this.gl.RGBA, this.gl.UNSIGNED_BYTE, out); return out;
   }
   get gpuBytesBreakdown() { return Object.assign({}, this._bytes); }
+  get statistics() { return this.stats; }
+
+  /** キャンバスの実ピクセルサイズとビューポートを設定する（Engine.resize とは独立に使える）。 */
+  resize(width, height, pixelRatio = 1) {
+    if (this.disposed) throw new MassiveEngineError('レンダラは破棄済みです。', 'E_DISPOSED');
+    const w = Math.max(1, Math.round(width * pixelRatio)), h = Math.max(1, Math.round(height * pixelRatio));
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+    this.gl.viewport(0, 0, w, h);
+    return { width: w, height: h, pixelRatio };
+  }
 
   dispose() {
     if (this.disposed) return; this.disposed = true; const gl = this.gl;
@@ -468,9 +638,12 @@ export class WebGL2Renderer {
       for (const r of Array.from(this._resources)) { if (r.positions) this._freeGeometry(r); else if (r.wrapS) this._freeTexture(r); else this._freeInstanced(r); }
       this._freeShadow(); if (this._white) gl.deleteTexture(this._white);
       if(this._postTarget){gl.deleteFramebuffer(this._postTarget.fbo);gl.deleteTexture(this._postTarget.tex);gl.deleteRenderbuffer(this._postTarget.depth);this._postTarget=null;}if(this._postProgram)gl.deleteProgram(this._postProgram);if(this._postVao)gl.deleteVertexArray(this._postVao);
+      for (const t of [this._bloomA, this._bloomB]) if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); }
+      if (this._brightProgram) gl.deleteProgram(this._brightProgram.p); if (this._blurProgram) gl.deleteProgram(this._blurProgram.p);
       for (const p of this.programs.values()) gl.deleteProgram(p.program);
       if (this._timer) for (const q of this._timer.pending) gl.deleteQuery(q);
     } else for (const r of this._resources) if (r._gpu) r._gpu.delete(this);
     this._resources.clear(); this.programs.clear();
+    super.dispose();
   }
 }

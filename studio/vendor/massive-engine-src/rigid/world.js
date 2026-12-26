@@ -17,7 +17,7 @@ import { FixedTimestep } from '../timestep.js';
 import { now, MassiveEngineError } from '../util.js';
 import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE, SHAPE_HEIGHTFIELD, quatToAxes, computeAABB, HUGE } from '../collision/shapes.js';
 import { HeightfieldData } from '../collision/heightfield.js';
-import { BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase } from '../collision/broadphase.js';
+import { BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, SAPBroadphase } from '../collision/broadphase.js';
 import { F_ENABLED, F_STATIC } from '../collision/flags.js';
 import { sweepSphere, Contact, rayShape, RayHit } from '../collision/narrowphase.js';
 import { generateManifold, ContactOut, isPairSupported } from './manifold.js';
@@ -95,7 +95,7 @@ export class RigidBodyWorld {
     this.awake = new Int32Array(256); this.nAwake = 0; this.statList = new Int32Array(256); this.nStat = 0; this.planes = new Int32Array(16); this.nPlanes = 0;
     this._listsDirty = true; this.bp = null; this._bpKind = ''; this._cell = 0; this._cellN = 0;
     this.cur = new ManifoldSet(); this.prev = new ManifoldSet(); this.ptab = new PairTable();
-    this._sleepStay = [];
+    this._sleepStay = []; this._sleepPairs = []; // 永続的なスリープ接触（5 要素/件: i, j, sensor, genI, genJ）
     this.pairBuf = new Int32Array(2048); this.nPairs = 0; this.constraints = [];
     this.corr = new Int32Array(256); this.nCorr = 0;
     this._onPair = (i, j) => { this._rawPairs++; if (this.nPairs * 2 + 2 > this.pairBuf.length) { const p = new Int32Array(this.pairBuf.length * 2); p.set(this.pairBuf); this.pairBuf = p; } this.pairBuf[this.nPairs * 2] = i; this.pairBuf[this.nPairs * 2 + 1] = j; this.nPairs++; };
@@ -217,7 +217,7 @@ export class RigidBodyWorld {
   /** すべての剛体・拘束を削除（発行済みハンドルはすべて無効になる）。 */
   clear() {
     for (let i = 0; i < this.count; i++) if (this.live[i]) { this.live[i] = 0; this.flags[i] = 0; this.userData[i] = null; this.node[i] = null; this.hf[i] = null; }
-    this.alloc.clear(); this.count = 0; this.constraints.length = 0; this.cur.n = 0; this.prev.n = 0; this.timestep.reset(); this.alpha = 0;
+    this.alloc.clear(); this.count = 0; this.constraints.length = 0; this.cur.n = 0; this.prev.n = 0; this._sleepPairs.length = 0; this.timestep.reset(); this.alpha = 0;
     this.bp = null; this._bpKind = ''; this._cell = 0; this._listsDirty = true; this.nAwake = 0; this.nStat = 0; this.nPlanes = 0; return this;
   }
   dispose() { if (this.disposed) return; this.clear(); this.disposed = true; this.options.onContactBegin = null; this.options.onContactStay = null; this.options.onContactEnd = null; }
@@ -451,8 +451,8 @@ export class RigidBodyWorld {
     const o = this.options; let kind = o.broadphase; if (kind === 'auto') kind = (nA + nS) <= o.bruteForceThreshold ? 'brute' : 'hash';
     if (kind !== this._bpKind || !this.bp) {
       this._bpKind = kind;
-      if (kind === 'brute') this.bp = new BruteForceBroadphase(this); else if (kind === 'tree') this.bp = new TreeBroadphase(this, { fatMargin: o.treeFatMargin }); else if (kind === 'hash') this.bp = new SpatialHashBroadphase(this, { cellSize: o.cellSize > 0 ? o.cellSize : 0 });
-      else throw new RangeError('RigidBodyWorld: broadphase は auto/hash/tree/brute のいずれか。');
+      if (kind === 'brute') this.bp = new BruteForceBroadphase(this); else if (kind === 'tree') this.bp = new TreeBroadphase(this, { fatMargin: o.treeFatMargin }); else if (kind === 'sap') this.bp = new SAPBroadphase(this); else if (kind === 'hash') this.bp = new SpatialHashBroadphase(this, { cellSize: o.cellSize > 0 ? o.cellSize : 0 });
+      else throw new RangeError('RigidBodyWorld: broadphase は auto/hash/tree/brute/sap のいずれか。');
       this._cell = 0;
     }
     if (kind === 'hash' && !(o.cellSize > 0)) { // セル幅は動的物体数が 2 倍/半分になるまで固定（スリープ入れ替えのたびに静的グリッドを作り直さない）
@@ -530,7 +530,17 @@ export class RigidBodyWorld {
   /* ================================================================== ナローフェーズ（マニフォールド生成・前フレームとの対応付け） */
   _narrowphase(dt) {
     const o = this.options, margin = o.contactMargin, cur = this.prev, prev = this.cur; // swap: 直前の cur が prev になる
-    this.cur = cur; this.prev = prev; cur.n = 0; this._sleepStay.length = 0; prev.matched.fill(0, 0, prev.n);
+    this.cur = cur; this.prev = prev; cur.n = 0; prev.matched.fill(0, 0, prev.n);
+    // スリープ接触の永続リスト: 生存・世代・スリープ状態を確認して詰める
+    const sp = this._sleepPairs;
+    let spw = 0;
+    for (let r = 0; r < sp.length; r += 5) {
+      const a = sp[r], b = sp[r + 1];
+      if (!this.live[a] || !this.live[b] || this.gen[a] !== sp[r + 3] || this.gen[b] !== sp[r + 4] || (!this.sleepState[a] && !this.sleepState[b])) continue;
+      if (spw !== r) for (let c = 0; c < 5; c++) sp[spw + c] = sp[r + c];
+      spw += 5;
+    }
+    sp.length = spw;
     const pt = this.ptab; pt.reset(prev.n); for (let m = 0; m < prev.n; m++) pt.put(prev.a[m], prev.b[m], m);
     this._begin.length = 0; this._ended.length = 0; this._unsupported = 0;
     const pb = this.pairBuf, np = this.nPairs;
@@ -552,7 +562,9 @@ export class RigidBodyWorld {
     for (let m = 0; m < prev.n; m++) if (!prev.matched[m]) {
       const a = prev.a[m], b = prev.b[m];
       if (this.live[a] && this.live[b] && this.gen[a] === prev.ga[m] && this.gen[b] === prev.gb[m] && (this.sleepState[a] || this.sleepState[b])) {
-        prev.matched[m] = 1; this._sleepStay.push(this._handleOf(a), this._handleOf(b), prev.fl[m] & MF_SENSOR);
+        prev.matched[m] = 1;
+        let found = false; for (let r = 0; r < sp.length; r += 5) if (sp[r] === a && sp[r + 1] === b) { found = true; break; }
+        if (!found) sp.push(a, b, prev.fl[m] & MF_SENSOR, this.gen[a], this.gen[b]);
       }
     }
     // 終了イベント
@@ -809,7 +821,7 @@ export class RigidBodyWorld {
     if (o.onContactBegin && this._begin.length) for (let k = 0; k < this._begin.length; k += 3) { const a = this._begin[k], b = this._begin[k + 1]; if (this.live[a] && this.live[b]) o.onContactBegin(this._handleOf(a), this._handleOf(b), this._begin[k + 2] === 1); }
     if (o.onContactEnd && this._ended.length) for (let k = 0; k < this._ended.length; k += 3) { const a = this._ended[k], b = this._ended[k + 1]; if (this.live[a] && this.live[b]) o.onContactEnd(this._handleOf(a), this._handleOf(b), this._ended[k + 2] === 1); }
     if (o.onContactStay) { const cs = this.cur; for (let m = 0; m < cs.n; m++) if (cs.matched[m]) { const a = cs.a[m], b = cs.b[m]; if (this.live[a] && this.live[b]) o.onContactStay(this._handleOf(a), this._handleOf(b), (cs.fl[m] & MF_SENSOR) !== 0); } }
-    if (o.onContactStay) for (let k = 0; k < this._sleepStay.length; k += 3) if (this.isValid(this._sleepStay[k]) && this.isValid(this._sleepStay[k + 1])) o.onContactStay(this._sleepStay[k], this._sleepStay[k + 1], this._sleepStay[k + 2] !== 0);
+    if (o.onContactStay) { const sp = this._sleepPairs; for (let k = 0; k < sp.length; k += 5) { const a = sp[k], b = sp[k + 1]; if (this.live[a] && this.live[b]) o.onContactStay(this._handleOf(a), this._handleOf(b), sp[k + 2] !== 0); } }
   }
 
   /* ================================================================== クエリ */

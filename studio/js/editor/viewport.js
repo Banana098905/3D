@@ -6,6 +6,7 @@
  *  描画: 3D はエンジン（グリッド・軸も 3D ノード）、ギズモ・選択枠・アイコン・コライダー表示は 2D オーバーレイ canvas。
  *  編集ビューには物理世界を作らない（コライダーはデータから描画するだけ）。物理は Play で動く。
  */
+import { touchPointer } from './viewport-touch.js';
 import { ME } from '../core/engine-loader.js';
 import { SceneInstance } from '../core/scene-builder.js';
 import { EnvironmentController } from '../core/environment.js';
@@ -163,7 +164,8 @@ export class Viewport {
   /* ---------------- 入力 ---------------- */
   _bind() {
     const h = this.host, on = (t, ty, fn, o) => t.addEventListener(ty, fn, o);
-    on(h, 'pointerdown', e => this._down(e)); on(h, 'pointermove', e => this._move(e)); on(h, 'pointerup', e => this._up(e)); on(h, 'pointercancel', e => this._up(e, true));
+    const via = (type, mouse) => e => { if (e.pointerType === 'touch') touchPointer(this, e, type); else { if (type === 'down' || type === 'move') this.gizmo.touch = false; mouse(e); } };
+    on(h, 'pointerdown', via('down', e => this._down(e))); on(h, 'pointermove', via('move', e => this._move(e))); on(h, 'pointerup', via('up', e => this._up(e))); on(h, 'pointercancel', via('cancel', e => this._up(e, true)));
     on(h, 'wheel', e => { e.preventDefault(); if (this.cameraView) return; this.controls.zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12); this.controls.update(); this.requestOverlay(); }, { passive: false });
     on(h, 'contextmenu', e => e.preventDefault());
     on(h, 'dragover', e => { const t = e.dataTransfer && e.dataTransfer.types; if (t && (t.includes('application/x-studio-create') || t.includes('application/x-studio-asset'))) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
@@ -288,7 +290,7 @@ export class Viewport {
   _updateStats() {
     if (!this.show.stats) { this.statsEl.style.display = 'none'; return; } this.statsEl.style.display = '';
     const s = this.engine.getStats(), st = this.studio, tw = this.terrain.active ? this.terrain.stats() : null;
-    this.statsEl.textContent = 'FPS ' + s.fps.toFixed(0) + '  描画 ' + s.drawCalls + '  三角形 ' + s.triangles + '  オブジェクト ' + Object.keys(st.scene.entities).length + (tw ? '  チャンク ' + (tw.loadedChunks !== undefined ? tw.loadedChunks : (tw.chunks || '?')) : '');
+    this.statsEl.textContent = 'FPS ' + s.fps.toFixed(0) + '  描画 ' + s.drawCalls + '  三角形 ' + s.triangles + '  オブジェクト ' + Object.keys(st.scene.entities).length + (tw ? '  チャンク ' + ((tw.chunks && tw.chunks.loaded) ?? '?'): '');
   }
   _beforeRender() {
     const cam = this.engine.camera;

@@ -2,9 +2,10 @@ import { Emitter, JobQueue, RingStat, MassiveEngineError, now, clamp, parseColor
 import { vec3 } from './math.js';
 import { Geometry } from './geometry.js';
 import { Material } from './material.js';
-import { Scene, Mesh, PerspectiveCamera, AmbientLight, DirectionalLight, createGridHelper } from './node.js';
+import { Scene, Mesh, Camera, PerspectiveCamera, AmbientLight, DirectionalLight, createGridHelper } from './node.js';
 import { OrbitControls } from './controls.js';
-import { WebGL2Renderer } from './renderer.js';
+import { ModuleManager, Config, Logger } from './core/index.js';
+import { BackendManager } from './render/index.js';
 import { PhysicsWorld } from './physics.js';
 import { PhysicsWorkerClient } from './physics-worker-client.js';
 import { AssetManager } from './assets.js';
@@ -21,6 +22,17 @@ import { ResourceManager } from './resources.js';
 import { DebugDraw } from './debug.js';
 import { RigidBodyWorld } from './rigid/world.js';
 import { PostProcessPipeline } from './postprocessing.js';
+import { SoftwareOcclusionCuller } from './occlusion.js';
+import { ParticleManager } from './gpu-particles.js';
+import { CullingManager } from './gpu-culling.js';
+import { SkinningManager } from './gpu-skinning.js';
+import { MeshletManager } from './meshlet.js';
+import { GPUDrivenManager } from './gpu-driven.js';
+import { AdvancedRenderingManager } from './advanced-rendering.js';
+import { GPUPhysicsManager } from './gpu-physics.js';
+import { SoftBodyManager } from './soft-body.js';
+import { FluidSimulationManager } from './fluid.js';
+import { PhysicsSimulation } from './physics-integration.js';
 
 export const VERSION = '3.0.0';
 const LIVE = new WeakMap(); // canvas -> 使用中のエンジン（同一キャンバスの二重利用を防ぐ）
@@ -43,6 +55,8 @@ export class Engine extends Emitter {
    *  quality('high'|'low'|'medium'|'ultra')  renderScale  shadows(bool)  adaptiveQuality(bool|{targetFps,minScale})
    *  controls(true|false|{...})  defaultLights(true)  background  physics(false|{...})  keyboard(true)
    *  maxFrameDt(0.05)  jobBudgetMs(3)  onStats  onError
+   *  backend('auto'|'webgl2'|'webgpu'|'native')  allowBackendFallback(false; true は未実装/利用不可時に別バックエンドへ明示フォールバック)
+   *  backendPreference(['webgl2','webgpu','native'] など auto の優先順)  gpu(navigator.gpu の差し替え・テスト用)
    *  互換: count / gridCellSize / speed / cubeRotation を指定すると試作版と同じ粒子シーンを自動生成する。
    */
   constructor(options) {
@@ -55,20 +69,50 @@ export class Engine extends Emitter {
     if (prior && !prior.disposed) throw new MassiveEngineError('このキャンバスは別の MassiveEngine インスタンスが使用中です。先に dispose() するか、別のキャンバスを使ってください。', 'E_CANVAS_IN_USE');
     this.canvas = canvas; this.disposed = false; this.running = false; this._contextLost = false; this._resumeAfterHidden = false; this._resumeAfterLost = false;
     this.postProcessing = new PostProcessPipeline(o.postProcessing || {});
+    /** P3: HDR（RGBA16F）描画。未対応環境では LDR に落ち、理由を stats に出す（偽装しない）。 */
+    this.hdr = !!o.hdr;
     this._errorHandler = (e, src) => this._reportError(e, src);
     this._onStats = typeof o.onStats === 'function' ? o.onStats : null;
     if (typeof o.onError === 'function') this.on('error', o.onError);
-    this.renderer = new WebGL2Renderer(canvas, { antialias: o.antialias !== false, powerPreference: o.powerPreference, preserveDrawingBuffer: !!o.preserveDrawingBuffer });
+    this.backendManager = new BackendManager({ canvas, options: { antialias: o.antialias !== false, powerPreference: o.powerPreference, preserveDrawingBuffer: !!o.preserveDrawingBuffer, gpu: o.gpu, requiredFeatures: o.requiredFeatures || null, requiredLimits: o.requiredLimits || null }, preference: o.backendPreference || null });
+    this.backendManager.on('fallback', e => this.emit('warning', { message: e.reason + ' ' + e.used + ' にフォールバックしました。', requested: e.requested, used: e.used }));
+    this.renderer = this.backendManager.create({ backend: o.backend || 'auto', allowFallback: !!o.allowBackendFallback, preference: o.backendPreference || null });
+    /** GPU Particle のファクトリ（WebGPU のみ。WebGL2 では create() が E_BACKEND_UNSUPPORTED）。 */
+    this.particles = new ParticleManager(this);
+    /** GPU / CPU Frustum Culling の管理（engine.culling.setMode('gpu') で InstancedMesh 描画へ反映）。 */
+    this.culling = new CullingManager(this);
+    /** GPU Skinning の管理（engine.skinning.create({ mesh, skeleton, binding, mode })）。 */
+    this.skinning = new SkinningManager(this);
+    /** Meshlet / Cluster Culling の管理（engine.meshlets.attach(mesh, hierarchy)）。 */
+    this.meshlets = new MeshletManager(this);
+    /** GPU Driven Rendering の管理（engine.gpuDriven.initialize() → addInstances → commit）。 */
+    this.gpuDriven = new GPUDrivenManager(this);
+    /** Advanced Rendering（P4-A〜C + P3）の統合設定・能力・統計。 */
+    this.advanced = new AdvancedRenderingManager(this);
+    /** GPU Physics（P5-A）。WebGPU は Compute、WebGL2 は CPU ミラー。 */
+    this.gpuPhysics = new GPUPhysicsManager(this);
+    /** Soft Body（P5-D）。CPU XPBD。 */
+    this.softBodies = new SoftBodyManager(this);
+    /** Fluid（P5-F）。SPH CPU ソルバ。 */
+    this.fluids = new FluidSimulationManager(this);
+    /** 統一 Physics Simulation（P5-G）。各システムを attach して駆動する。 */
+    this.physicsSimulation = new PhysicsSimulation(this);
     LIVE.set(canvas, this);
-    this.gl = this.renderer.gl;
-    this.scene = new Scene(); if (o.background) this.setBackground(o.background);
+    this.gl = this.renderer.gl || null;
+    this._initPromise = null; this._startWhenReady = false;
+    this._pendingBackend = this.renderer && this.renderer.ready === false && typeof this.renderer.initializeAsync === 'function' ? this.renderer : null;
+    if (this.renderer && 'onDeviceLost' in this.renderer) {
+      const prior = this.renderer.onDeviceLost;
+      this.renderer.onDeviceLost = info => { if (prior) prior(info); this._halt(); this.emit('devicelost', info || {}); };
+    }
+    this.scene = new Scene(); if (o.background !== undefined) this.setBackground(o.background);
     this.camera = new PerspectiveCamera(o.fov || 50, 0.1, 5000); this.camera.setPosition(8, 6, 10);
     this.controls = null;
     if (o.controls !== false) { this.controls = new OrbitControls(this.camera, Object.assign({ distance: 14, yaw: 0.68, pitch: 0.45 }, typeof o.controls === 'object' ? o.controls : {})); this.controls.attach(canvas); }
     else this.camera.lookAt(0, 0, 0);
     this.assets = new AssetManager(); this.jobs = new JobQueue(); this.physics = null; this.particleField = null;
     // 1.1 追加（すべて opt-in。有効化するまで既存の挙動・コストは変わらない）
-    this.rigid = null; this.collision = null; this.collisionStep = null; this.profiler = null; this.inputManager = null; this.audio = null; this.debug = null; this._resources = null; this._animators = []; this._systems = [];
+    this.rigid = null; this.collision = null; this.collisionStep = null; this.profiler = null; this.inputManager = null; this.audio = null; this.debug = null; this.occlusion = null; this._resources = null; this._animators = []; this._systems = [];
     this._updates = []; this._tweens = []; this._time = 0; this._lastStamp = 0; this._raf = 0;
     this.input = { keys: new Set(), pointer: { x: 0, y: 0, down: false }, isKeyDown: c => this.input.keys.has(c) };
     // 品質
@@ -80,6 +124,11 @@ export class Engine extends Emitter {
     if (o.lodBias !== undefined) this.quality.lodBias = o.lodBias;
     this.adaptive = new AdaptiveQuality(typeof o.adaptiveQuality === 'object' ? o.adaptiveQuality : { enabled: !!o.adaptiveQuality });
     this.adaptive.enabled = !!o.adaptiveQuality;
+    // Core Foundation: 設定・ログ・モジュール/プラグイン管理
+    this.config = new Config({ quality: this.qualityName, shadows: this.quality.shadows, adaptiveQuality: this.adaptive.enabled });
+    this.log = new Logger({ level: o.logLevel || 'warn', scope: 'massive' });
+    this.modules = new ModuleManager({ engine: this, config: this.config, logger: this.log });
+    this._registerCoreModules();
     // 統計
     this._maxFrameDt = o.maxFrameDt || 0.05; this._jobBudget = o.jobBudgetMs === undefined ? 3 : o.jobBudgetMs; this._pauseWhenHidden = o.pauseWhenHidden !== false;
     this._frameStat = new RingStat(240); this._cpuStat = new RingStat(240); this._updStat = new RingStat(240); this._rndStat = new RingStat(240);
@@ -139,6 +188,25 @@ export class Engine extends Emitter {
     c.removeEventListener('pointerdown', h.pd); c.removeEventListener('pointermove', h.pm); c.removeEventListener('pointerup', h.pu); c.removeEventListener('pointercancel', h.pu); c.removeEventListener('wheel', h.wh);
     if (h.kd) { window.removeEventListener('keydown', h.kd); window.removeEventListener('keyup', h.ku); window.removeEventListener('blur', h.blur); }
   }
+  /* ---------------- モジュール / プラグイン ---------------- */
+  /** 既存サブシステムを ModuleManager にファサードとして登録する（二重破棄を避けるためライフサイクルなし）。 */
+  _registerCoreModules() {
+    const m = this.modules;
+    m.register('renderer', this.renderer, { version: VERSION, description: 'WebGL2 renderer', lifecycle: false });
+    m.register('scene', this.scene, { version: VERSION, description: 'default scene', lifecycle: false });
+    m.register('camera', this.camera, { version: VERSION, description: 'default camera', lifecycle: false });
+    m.register('assets', this.assets, { version: VERSION, description: 'asset manager', lifecycle: false });
+    m.register('jobs', this.jobs, { version: VERSION, description: 'time-budgeted job queue', lifecycle: false });
+  }
+  /** 登録されたモジュールを依存順に初期化する（プラグイン導入後に呼ぶ）。 */
+  async initialize() { this._assertAlive(); await this.modules.initialize(); this.emit('initialized', {}); return this; }
+  /** プラグインを導入する（plugin.install(manager, options) または関数）。 */
+  use(plugin, options) { this._assertAlive(); this.modules.use(plugin, options); return this; }
+  getModule(name) { return this.modules.get(name); }
+  /** 使用するシーンを差し替える。 */
+  setScene(scene) { this._assertAlive(); if (!(scene instanceof Scene)) throw new TypeError('setScene: Scene が必要です。'); this.scene = scene; this.emit('scene', { scene }); return this; }
+  /** 使用するカメラを差し替える。 */
+  setCamera(camera) { this._assertAlive(); if (!(camera instanceof Camera)) throw new TypeError('setCamera: Camera が必要です。'); this.camera = camera; this.emit('camera', { camera }); return this; }
   _reportError(e, source) {
     const err = e instanceof Error ? e : new Error(String(e)); if (source && !err.source) err.source = source;
     if (!this.emit('error', err) && typeof console !== 'undefined') console.error('MassiveEngine error' + (source ? ' [' + source + ']' : '') + ':', err);
@@ -149,6 +217,7 @@ export class Engine extends Emitter {
   get isRunning() { return this.running; }
   start() {
     this._assertAlive();
+    if (this._pendingBackend) { this._startWhenReady = true; return this; } // WebGPU 初期化後に開始する
     if (this._contextLost) throw new MassiveEngineError('WebGL コンテキストが利用できません。復帰を待つか、dispose() して再作成してください。', 'E_CONTEXT_LOST');
     if (this.running) return this;
     if (this._pauseWhenHidden && typeof document !== 'undefined' && document.hidden) { this._resumeAfterHidden = true; return this; }
@@ -156,19 +225,58 @@ export class Engine extends Emitter {
     this._raf = requestAnimationFrame(t => this._tick(t)); this.emit('start', {}); return this;
   }
   resume() { return this.start(); }
+  /**
+   * 非同期バックエンド（WebGPU）の初期化を完了してから開始する。WebGL2 では即座に完了する。
+   * 例: new Engine({ canvas, backend:'webgpu' }); await engine.initializeAsync();
+   */
+  async initializeAsync() {
+    this._assertAlive();
+    if (this._initPromise) { await this._initPromise; return this; }
+    this._initPromise = (async () => {
+      if (this._pendingBackend) {
+        await this.renderer.initializeAsync({ canvas: this.canvas, options: this.options });
+        if (this.disposed) return;
+        this._pendingBackend = null;
+        this.gl = this.renderer.gl || null;
+        this.resize(true);
+        this.emit('backendready', { backend: this.backendName });
+        if (this._startWhenReady || (this.options.autoStart !== false && !this.running)) { this._startWhenReady = false; this.start(); }
+      }
+      await this.modules.initialize();
+    })();
+    try { await this._initPromise; } finally { this._initPromise = null; }
+    return this;
+  }
   _halt() { this.running = false; if (this._raf) cancelAnimationFrame(this._raf); this._raf = 0; }
   stop() { if (this.disposed) return this; const was = this.running; this._resumeAfterHidden = false; this._resumeAfterLost = false; this._halt(); if (was) this.emit('stop', {}); return this; }
   dispose() {
     if (this.disposed) return;
     this.stop(); this.disposed = true; this.emit('dispose', {});
     this._unbind(); if (this.controls) this.controls.dispose();
+    if (this.physicsSimulation) { this.physicsSimulation.dispose(); this.physicsSimulation = null; }
+    if (this.fluids) { this.fluids.dispose(); this.fluids = null; }
+    if (this.softBodies) { this.softBodies.dispose(); this.softBodies = null; }
+    if (this.gpuPhysics) { this.gpuPhysics.dispose(); this.gpuPhysics = null; }
+    if (this.advanced) { this.advanced.dispose(); this.advanced = null; }
+    if (this.gpuDriven) { this.gpuDriven.dispose(); this.gpuDriven = null; }
+    if (this.meshlets) { this.meshlets.dispose(); this.meshlets = null; }
+    if (this.skinning) { this.skinning.dispose(); this.skinning = null; }
+    if (this.culling) { this.culling.dispose(); this.culling = null; }
+    if (this.particles) { this.particles.dispose(); this.particles = null; }
     if (this.particleField) this.particleField.dispose();
     if (this.physics) this.physics.dispose ? this.physics.dispose() : 0;
     this.physics = null; if (this.rigid) { this.rigid.dispose(); this.rigid = null; } if (this.collision) { this.collision.dispose(); this.collision = null; } if (this.inputManager) this.inputManager.dispose(); if (this.audio) this.audio.dispose(); if (this.debug) { this.debug.dispose(); this.debug = null; } if (this._resources) this._resources.dispose(); this._animators.length = 0; this._systems.length = 0;
+    if (this.occlusion) { this.occlusion.detach(); this.occlusion = null; }
     this.assets.dispose(); this.jobs.clear(); this._updates.length = 0; this._tweens.length = 0;
-    this.renderer.dispose(); if (LIVE.get(this.canvas) === this) LIVE.delete(this.canvas);
+    this._pendingBackend = null; this._startWhenReady = false;
+    this.renderer.dispose(); if (this.backendManager) this.backendManager.dispose(); if (LIVE.get(this.canvas) === this) LIVE.delete(this.canvas);
+    // プラグインモジュールの非同期 teardown。組み込みファサードはライフサイクルを持たないので二重破棄しない。
+    this._modulesDisposal = this.modules.dispose();
+    if (this._modulesDisposal && this._modulesDisposal.catch) this._modulesDisposal.catch(e => this._reportError(e, 'modules-dispose'));
     this.clearListeners(); this._onStats = null;
   }
+  /** dispose() に加え、プラグインモジュールの非同期 teardown を待つ。 */
+  async disposeAsync() { this.dispose(); if (this._modulesDisposal) await this._modulesDisposal; return this; }
 
   /* ---------------- ループ ---------------- */
   _tick(stamp) {
@@ -224,17 +332,23 @@ export class Engine extends Emitter {
   }
   _shadowsOn() { const s = ADAPTIVE_STEPS[this.adaptive.enabled ? this.adaptive.level : 0]; return this.quality.shadows && s.shadow > 0 && this.renderer.shadowSupported; }
   _renderFrame() {
+    if (this._pendingBackend) throw new MassiveEngineError('WebGPU バックエンドの初期化が完了していません。await engine.initializeAsync() を先に呼んでください。', 'E_BACKEND_NOT_READY');
     this.resize(); this.emit('beforeRender', {});
     const st = ADAPTIVE_STEPS[this.adaptive.enabled ? this.adaptive.level : 0];
-    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null, postProcessing: this.postProcessing };
+    const ctx = { time: this._time, shadows: this._shadowsOn(), shadowMapSize: Math.max(256, Math.round(this.quality.shadowMapSize * (st.shadow || 1))), lodBias: this.quality.lodBias * st.lod, shadowCenter: this.controls ? Array.from(this.controls.target) : null, postProcessing: this.postProcessing, hdr: this.hdr };
     this.renderer.render(this.scene, this.camera, ctx); this.emit('afterRender', {});
   }
   /** 1フレームだけ手動で描画する（stop 中のスクリーンショット等）。 */
   renderOnce() { this._assertAlive(); if (this._contextLost) return false; this._renderFrame(); this._publishStats(); return true; }
   /** 1.3: 外部ループ（Game）から「更新だけ」を 1 フレーム進める（ジョブ・addUpdate・tween・アニメ・システム・Engine 側の物理）。描画は renderOnce()。 */
   stepFrame(dt) { this._assertAlive(); this._step(dt); return this; }
-  /** 描画して RGBA ピクセルを返す（検証・サムネイル用）。 */
-  capture() { this.renderOnce(); return this.renderer.readPixels(); }
+  /** 描画して RGBA ピクセルを返す（検証・サムネイル用）。WebGPU では captureAsync() を使う。 */
+  capture() {
+    if (this.backendName === 'webgpu') throw new MassiveEngineError('WebGPU の読み戻しは非同期です。captureAsync() を使ってください。', 'E_BACKEND_UNSUPPORTED');
+    this.renderOnce(); return this.renderer.readPixels();
+  }
+  /** 非同期の読み戻し（WebGPU 対応）。 */
+  async captureAsync() { this.renderOnce(); return this.renderer.readPixelsAsync ? this.renderer.readPixelsAsync() : this.renderer.readPixels(); }
   _applyAdaptive() { this.resize(true); this.emit('quality', { level: this.adaptive.level, step: this.adaptive.step }); }
 
   resize(force) {
@@ -243,11 +357,31 @@ export class Engine extends Emitter {
     const scale = Math.max(this.adaptive.minScale || 0.25, this.quality.renderScale * st.scale);
     const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, this._maxPixelRatio) * scale;
     const cssW = c.clientWidth || (c.parentElement && c.parentElement.clientWidth) || c.width || 300, cssH = c.clientHeight || (c.parentElement && c.parentElement.clientHeight) || c.height || 150;
-    const gl = this.gl, maxDim = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
+    const gl = this.gl;
+    if (!gl) { // WebGPU など GL コンテキストを持たないバックエンド
+      const w = Math.max(1, Math.floor(cssW * dpr)), h = Math.max(1, Math.floor(cssH * dpr));
+      if (force || c.width !== w || c.height !== h) {
+        c.width = w; c.height = h;
+        if (this.renderer && this.renderer.resize) this.renderer.resize(w, h);
+        this.emit('resize', { width: w, height: h, cssWidth: cssW, cssHeight: cssH, pixelRatio: dpr }); return true;
+      }
+      return false;
+    }
+    const maxDim = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
     const w = Math.min(maxDim, Math.max(1, Math.floor(cssW * dpr))), h = Math.min(maxDim, Math.max(1, Math.floor(cssH * dpr)));
     if (force || c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, w, h); this.emit('resize', { width: w, height: h, cssWidth: cssW, cssHeight: cssH, pixelRatio: dpr }); return true; }
     return false;
   }
+
+  /* ---------------- 描画バックエンド ---------------- */
+  /** 使用中のバックエンド名（'webgl2' | 'webgpu'）。Native は未実装。 */
+  get backendName() { return this.backendManager ? this.backendManager.backendName : null; }
+  /** 非同期バックエンドの初期化が完了しているか。 */
+  get isBackendReady() { return !this._pendingBackend && !!this.renderer; }
+  /** バックエンドの能力レポート（limits / extensions / core・enhanced・optional の分類）。 */
+  get capabilities() { return this.backendManager ? this.backendManager.capabilities : null; }
+  /** GPU Compute（ComputePipeline / StorageBuffer）をこのバックエンドで実行できるか。WebGL2 は false。 */
+  get isComputeSupported() { return !!(this.renderer && this.renderer.computeSupported); }
 
   /* ---------------- 統計 ---------------- */
   _publishStats() {
@@ -274,6 +408,8 @@ export class Engine extends Emitter {
   add(...nodes) { this._assertAlive(); this.scene.add(...nodes); return this; }
   remove(...nodes) { this._assertAlive(); this.scene.remove(...nodes); return this; }
   setBackground(c) { parseColor(c, this.scene.background); return this; }
+  /** P3: IBL 用の環境マップを設定する（null で解除）。 */
+  setEnvironment(env) { this._assertAlive(); this.scene.environment = env || null; return this; }
   addDefaultLights() {
     if (this._defaultLights) return this;
     this._defaultLights = [new AmbientLight(0xffffff, 0.35), new DirectionalLight(0xffffff, 0.85, { direction: [-0.45, -0.85, -0.55] })];
@@ -398,6 +534,17 @@ export class Engine extends Emitter {
   disableProfiler() { if (this.profiler) this.profiler.enabled = false; return this; }
   enableInput(options = {}) { this._assertAlive(); if (!this.inputManager) this.inputManager = new InputManager(Object.assign({ element: this.canvas }, options)); return this.inputManager; }
   enableAudio(options = {}) { this._assertAlive(); if (!this.audio) this.audio = new AudioSystem(options); return this.audio; }
+  /**
+   * ソフトウェア・オクルージョンカリングを有効化し、renderer.visibilityFilter へ接続する。
+   * options: { width, height, marginPixels, minRadius, auto, occluders, includeDynamic, refreshEvery }
+   */
+  enableOcclusionCulling(options = {}) {
+    this._assertAlive();
+    if (!this.occlusion) this.occlusion = new SoftwareOcclusionCuller(options);
+    this.occlusion.attach(this, options);
+    return this.occlusion;
+  }
+  disableOcclusionCulling() { if (this.occlusion) { this.occlusion.detach(); this.occlusion = null; } return this; }
   /** デバッグ描画（別の 2D オーバーレイ canvas。既定 OFF: debug.enabled = true で表示）。 */
   enableDebugDraw(options = {}) { this._assertAlive(); if (!this.debug) { this.debug = new DebugDraw(Object.assign({ canvas: this.canvas, camera: this.camera }, options)); this.on('afterRender', () => { if (this.debug) this.debug.flush(); }); } return this.debug; }
   /** リソースマネージャ（this.assets 互換 + 重複排除・OBJ・マテリアル共有）。初回アクセスで作られる。 */
