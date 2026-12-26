@@ -43,7 +43,7 @@ export function codeImportDialog(studio) {
     } catch (e) { next = null; out.textContent = '⚠ 取り込めません（シーンは変更していません）\n' + e.message; }
   };
   box.addEventListener('input', reset);
-  box.placeholder = 'AIの返事をそのまま貼り付けてください（説明文や ``` が混ざっていてもOK）';
+  box.placeholder = 'AIの返事をそのまま貼り付けてください（説明文や ``` が混ざっていてもOK）。単体 HTML の中身を貼っても取り込めます';
   return dialog({ title: 'AIの返事を取り込む／コード読み込み', width: 760, buttons: [{ label: 'キャンセル', value: null }], onOpen: (_, done) => { close = done; }, body: h('div', box,
-    bar(h('button', { onclick: async () => { const [f] = await pickFiles({ accept: '.json,.txt' }); if (f) { box.value = await f.text(); check(); } } }, 'ファイルから読み込む'), h('button', { onclick: check }, '差分を確認'), apply), out) });
+    bar(h('button', { onclick: async () => { const [f] = await pickFiles({ accept: '.json,.txt,.html,.htm' }); if (f) { box.value = await f.text(); check(); } } }, 'ファイルから読み込む'), h('button', { onclick: check }, '差分を確認'), apply), out) });
 }

@@ -135,3 +135,4 @@ studio/vendor/massive-engine-src/world/terrain.js
 studio/vendor/massive-engine-src/world/worker-pool.js
 studio/js/core/scene-code.js
 studio/js/ui/code-io-dialog.js
+studio/js/core/html-bundle.js

@@ -8,6 +8,8 @@ import { ZipWriter, readZip } from '../core/zip.js';
 import { download, sanitizeFileName, uid, clone, extOf } from '../core/util.js';
 import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.js';
 import { ME } from './engine-info.js';
+import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js';
+import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js';
 
 function projectForExport(studio) {
   if (studio.viewport) studio.viewport.storeCameraInScene();
@@ -40,6 +42,22 @@ export function exportEngineSceneJSON(studio) {
 
 export async function importProjectFile(studio, file) {
   const name = file.name.toLowerCase();
+  if (name.endsWith('.html') || name.endsWith('.htm')) {
+    // 単体 HTML 書き出しの再取り込み。HTML 内のコードは実行せず、埋め込み JSON だけを読む。
+    const data = parseHtmlExportData(await file.text());
+    const p = data.project; checkProject(p);
+    const blobs = new Map();
+    for (const [id, a] of Object.entries(data.assets || {})) {
+      if (!a || typeof a.data !== 'string') continue;
+      const bin = atob(a.data), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blobs.set(id, new Blob([bytes], { type: a.mime || '' }));
+    }
+    p.id = uid('p'); p.name = p.name + ' (imported)'; studio._attach(p, blobs);
+    for (const id of blobs.keys()) studio.assets.dirty.add(id);
+    studio.dirty = true; studio.emit('dirty');
+    studio.log.info('単体 HTML から「' + p.name + '」をインポートしました（アセット ' + blobs.size + ' 個）。', 'import'); return;
+  }
   if (name.endsWith('.zip')) {
     const z = await readZip(await file.arrayBuffer()); const txt = await z.text('project.json'); if (!txt) throw new Error('project.json が見つかりません（Studio のプロジェクト ZIP ではありません）。');
     const p = JSON.parse(txt); checkProject(p); const blobs = new Map();
@@ -79,6 +97,98 @@ function relPath(fromDir, toPath) {
   const a = fromDir.split('/').filter(Boolean), b = toPath.split('/'); let i = 0;
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
   return '../'.repeat(a.length - i) + b.slice(i).join('/');
+}
+
+/* ---------------- 単体 HTML 出力 ---------------- */
+const ENGINE_KEY = '__engine__';
+const ENGINE_LOADER_STUB = [
+  'const __ns = __require(' + JSON.stringify(ENGINE_KEY) + ');',
+  'function ME() { return __ns; }',
+  'async function loadEngine() { return { ME: __ns, version: __ns.version, kind: "embedded", label: "単体 HTML 埋め込みエンジン", url: "" }; }',
+  'function engineInfo() { return { ME: __ns, version: __ns.version, kind: "embedded", label: "単体 HTML 埋め込みエンジン", url: "" }; }',
+  'exports.ME = ME; exports.loadEngine = loadEngine; exports.engineInfo = engineInfo;',
+  'exports.ENGINE_CANDIDATES = [];'
+].join('\n');
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * 単体 HTML 出力。エンジンとランタイム、プロジェクト、アセット（base64）を
+ * 1 ファイルに埋め込む。開くとクリックでシーンが実行でき、Studio の
+ * File > インポート（.html）やコード取り込みで戻すこともできる。
+ */
+export async function exportHtml(studio) {
+  const info = studio.engineInfo();
+  if (!info) throw new Error('エンジンが読み込まれていません。');
+  const studioRoot = new URL('../../', import.meta.url).href;
+  const keyOf = url => url.startsWith(studioRoot) ? url.slice(studioRoot.length) : url;
+
+  // ランタイムモジュールを import からたどって収集（engine-loader は埋め込み用スタブに差し替え）
+  const files = new Map();
+  await crawl(new URL('../runtime/play-session.js', import.meta.url).href, files);
+  await crawl(new URL('../core/assets.js', import.meta.url).href, files);
+  const loaderUrl = new URL('../core/engine-loader.js', import.meta.url).href;
+  const modules = [];
+  for (const [url, text] of files) {
+    if (url === loaderUrl) { modules.push({ key: keyOf(url), code: ENGINE_LOADER_STUB }); continue; }
+    const { code } = transformModule(text, spec => keyOf(new URL(spec, url).href));
+    modules.push({ key: keyOf(url), code });
+  }
+
+  // エンジン単一ファイル（esm 経路ならそれ自体、そうでなければ同梱 dist）
+  const engineUrl = info.kind === 'esm' ? info.url : new URL('../../vendor/massive-engine-dist/massive-engine.mjs', import.meta.url).href;
+  const er = await fetch(engineUrl);
+  if (!er.ok) throw new Error('エンジン単一ファイルを取得できません (' + er.status + '): ' + engineUrl);
+  const engine = transformModule(await er.text(), spec => { throw new Error('エンジン単一ファイルに import が含まれています: ' + spec); });
+  if (!/exports|defineProperties\(exports/.test(engine.code)) throw new Error('エンジン単一ファイルの export を変換できませんでした。');
+  modules.unshift({ key: ENGINE_KEY, code: engine.code });
+
+  const p = projectForExport(studio);
+  p.settings.startScene = studio.scene.id;
+  const assets = {};
+  for (const a of Object.values(p.assets)) if (a.storage === 'blob') {
+    const b = studio.assets.blob(a.id);
+    if (b) assets[a.id] = { name: a.name, mime: a.mime || '', data: await blobToBase64(b) };
+    else studio.log.warn('アセット「' + a.name + '」の実データが無いため単体 HTML に収録できません。', 'export');
+  }
+  const data = { format: HTML_FORMAT, version: HTML_VERSION, exportedAt: Date.now(), project: p, assets, sceneCode: sceneToCode(studio.scene) };
+  const boot = [
+    'const __data = JSON.parse(document.getElementById("massive-studio-scene-data").textContent);',
+    'const __start = document.getElementById("start"), __game = document.getElementById("game");',
+    'try {',
+    '  const AssetLibrary = __require("js/core/assets.js").AssetLibrary;',
+    '  const PlaySession = __require("js/runtime/play-session.js").PlaySession;',
+    '  __start.addEventListener("click", async () => {',
+    '    try {',
+    '      const blobs = new Map();',
+    '      for (const [id, a] of Object.entries(__data.assets || {})) {',
+    '        const bin = atob(a.data), bytes = new Uint8Array(bin.length);',
+    '        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);',
+    '        blobs.set(id, new Blob([bytes], { type: a.mime || "" }));',
+    '      }',
+    '      const assets = new AssetLibrary(); assets.setProject(__data.project, blobs);',
+    '      __start.remove();',
+    '      const session = new PlaySession({ container: __game, project: __data.project,',
+    '        sceneId: __data.project.settings.startScene || __data.project.sceneOrder[0], assets, standalone: true,',
+    '        onLog: (lv, t, s) => (console[lv === "info" ? "log" : lv] || console.log)("[" + s + "] " + t) });',
+    '      await session.start(); window.massivePlayer = session;',
+    '    } catch (e) { __start.textContent = "起動に失敗しました:\\n" + e.message; console.error(e); }',
+    '  }, { once: true });',
+    '} catch (e) { __start.textContent = "起動に失敗しました:\\n" + e.message; console.error(e); }'
+  ].join('\n');
+  const html = buildStandaloneHtml({
+    title: p.settings.playerTitle || p.name,
+    background: p.settings.playerBackground || '#000',
+    data, modules, boot
+  });
+  download(sanitizeFileName(p.name) + '.html', html, 'text/html');
+  studio.log.info('単体 HTML を出力しました（モジュール ' + modules.length + ' 個、アセット ' + Object.keys(assets).length + ' 個、' + (new Blob([html]).size / 1048576).toFixed(2) + ' MB）。', 'export');
+  return html;
 }
 
 /**

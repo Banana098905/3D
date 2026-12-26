@@ -1,6 +1,7 @@
 /* シーン ⇔ コード(JSON)。eval は使わず JSON.parse のみ。 */
 import { createEntity, defaultComponent, COMPONENT_TYPES, SCENE_FORMAT } from './document.js';
 import { clone, uid } from './util.js';
+import { HTML_FORMAT, HTML_VERSION, HTML_DATA_ID } from './html-bundle.js';
 
 export const CODE_FORMAT = 'massive-engine-studio-code';
 export const CODE_VERSION = 1;
@@ -17,7 +18,26 @@ export function sceneToCode(scene) {
   return JSON.stringify(data, null, 2).replace(/\[\s+(-?[\d.e+-]+(?:,\s+-?[\d.e+-]+)*)\s+\]/g, (_, a) => '[' + a.replace(/\s+/g, ' ') + ']');
 }
 
+/**
+ * 単体 HTML 書き出しに埋め込まれたデータを取り出す。
+ * HTML 内のコードは一切実行せず、JSON ブロックだけを JSON.parse する。
+ */
+export function parseHtmlExportData(text) {
+  const m = new RegExp('<script[^>]*id=["\']' + HTML_DATA_ID + '["\'][^>]*>([\\s\\S]*?)</script>', 'i').exec(String(text));
+  if (!m) throw new Error('Studio の単体 HTML ではありません（埋め込みデータ ' + HTML_DATA_ID + ' が見つかりません）。');
+  let data;
+  try { data = JSON.parse(m[1]); } catch (e) { throw new Error('単体 HTML の埋め込みデータが壊れています: ' + e.message); }
+  if (!data || data.format !== HTML_FORMAT) throw new Error('単体 HTML の形式が違います（format: ' + JSON.stringify(data && data.format) + '）。');
+  if (data.version !== HTML_VERSION) throw new Error('未対応の単体 HTML バージョンです: ' + JSON.stringify(data.version));
+  return data;
+}
+
 export function extractCode(text) {
+  if (String(text).includes(HTML_DATA_ID)) {
+    const data = parseHtmlExportData(text);
+    if (typeof data.sceneCode !== 'string') throw new Error('単体 HTML にシーンコードが含まれていません。File > インポートでプロジェクトとして取り込んでください。');
+    return data.sceneCode;
+  }
   const blocks = [...text.matchAll(/```[a-zA-Z]*\r?\n([\s\S]*?)```/g)].map(m => m[1]);
   const hit = blocks.find(b => b.includes(CODE_FORMAT) || b.includes(SCENE_FORMAT));
   if (hit) return hit.trim();

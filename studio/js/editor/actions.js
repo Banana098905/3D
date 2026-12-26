@@ -4,7 +4,7 @@
  */
 import { PRIMITIVE_KINDS } from '../core/document.js';
 import { PRIM_INFO } from '../core/primitives.js';
-import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer } from './project-io.js';
+import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js';
 import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js';
 import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js';
 import { promptDialog, confirmDialog, toast } from '../ui/dom.js';
@@ -29,7 +29,8 @@ export function registerActions(app) {
   A('file.exportScene', 'シーンを JSON で出力（Studio 形式）', 'File', () => exportSceneJSON(st));
   A('file.exportEngineScene', 'シーンを JSON で出力（エンジン形式）', 'File', () => exportEngineSceneJSON(st));
   A('file.exportWeb', 'Web プレイヤーを出力（ZIP）', 'File', async () => { toast('Web プレイヤーを生成中…'); try { await exportWebPlayer(st); toast('Web プレイヤーを出力しました'); } catch (e) { st.log.error('Web プレイヤー出力に失敗: ' + e.message, 'export'); toast(e.message, 'error', 6000); } });
-  A('file.import', 'インポート（.zip / .json）…', 'File', async () => { const [f] = await pickFiles({ accept: '.zip,.json' }); if (f) { try { await importProjectFile(st, f); } catch (e) { st.log.error('インポート失敗: ' + e.message, 'import'); toast(e.message, 'error', 5000); } } });
+  A('file.exportHtml', 'シーンを単体 HTML で出力', 'File', async () => { toast('単体 HTML を生成中…'); try { await exportHtml(st); toast('単体 HTML を出力しました'); } catch (e) { st.log.error('単体 HTML 出力に失敗: ' + e.message, 'export'); toast(e.message, 'error', 6000); } });
+  A('file.import', 'インポート（.zip / .json / .html）…', 'File', async () => { const [f] = await pickFiles({ accept: '.zip,.json,.html,.htm' }); if (f) { try { await importProjectFile(st, f); } catch (e) { st.log.error('インポート失敗: ' + e.message, 'import'); toast(e.message, 'error', 5000); } } });
   A('file.importAssets', 'アセットを取り込む…', 'File', () => app.assetsPanel.importDialog());
   A('file.prefs', '環境設定…', 'File', () => preferencesDialog(st, app.shortcuts));
   /* ---- Edit ---- */
@@ -100,7 +101,7 @@ export function buildMenus(app) {
   const vp = () => st.viewport && st.viewport.show;
   const base = [
     { label: 'File', items: [act('file.new'), act('file.open'), act('file.save'), { separator: true }, act('file.newScene'), act('file.renameScene'), act('file.rename'), act('file.settings'), { separator: true },
-      { label: 'エクスポート', items: [act('file.exportZip'), act('file.exportScene'), act('file.exportEngineScene'), act('file.exportWeb')] }, act('file.import'), act('file.codeExport'), act('file.codeImport'), act('file.importAssets'), { separator: true }, act('file.prefs')] },
+      { label: 'エクスポート', items: [act('file.exportZip'), act('file.exportScene'), act('file.exportEngineScene'), act('file.exportWeb'), act('file.exportHtml')] }, act('file.import'), act('file.codeExport'), act('file.codeImport'), act('file.importAssets'), { separator: true }, act('file.prefs')] },
     { label: 'Edit', items: [Object.assign(act('edit.undo'), { label: '元に戻す' + (st.undo.undoName ? '：' + st.undo.undoName : '') }), Object.assign(act('edit.redo'), { label: 'やり直し' + (st.undo.redoName ? '：' + st.undo.redoName : '') }), { separator: true }, act('edit.copy'), act('edit.paste'), act('edit.duplicate'), act('edit.delete'), { separator: true }, act('edit.selectAll'), act('edit.deselect'), act('edit.rename'), { separator: true }, act('edit.group'), act('edit.ungroup'), act('edit.prefab')] },
     { label: 'View', items: [act('view.focus'), act('view.maximize'), act('view.cameraView'), { separator: true },
       { label: '視点', items: [act('view.persp'), act('view.top'), act('view.front'), act('view.right')] }, chk('view.wireframe', 'ワイヤーフレーム', () => vp() && vp().wireframe), chk('view.toggle.sceneLights', 'シーンのライトを使う', () => vp() && vp().sceneLights), { separator: true },
