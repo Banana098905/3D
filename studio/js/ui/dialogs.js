@@ -3,6 +3,7 @@ import { h, dialog, confirmDialog, promptDialog, toast, clear } from './dom.js';
 import { numberInput, checkbox, selectInput, colorInput, textInput, row } from './fields.js';
 import { fmtDate, fmtBytes, pickFiles } from '../core/util.js';
 import { prettyCombo } from '../editor/shortcuts.js';
+import { icon } from './icons.js';
 
 export async function newProjectDialog(studio) {
   const name = h('input', { type: 'text', value: 'My Project', style: { width: '100%' } });
@@ -23,7 +24,7 @@ export async function openProjectDialog(studio, importFn) {
   };
   fill();
   const est = await studio.store.estimate(); const usage = est && est.usage ? 'ブラウザ保存の使用量: ' + fmtBytes(est.usage) + (est.quota ? ' / ' + fmtBytes(est.quota) : '') : '';
-  await dialog({ title: 'プロジェクトを開く', body: h('div', body, h('div.small.dim', usage), h('div.row', h('button', { onclick: async () => { const [f] = await pickFiles({ accept: '.zip,.json' }); if (f) { try { await importFn(f); if (closeDlg) closeDlg(true); } catch (e) { studio.log.error('インポート失敗: ' + e.message, 'import'); toast(e.message, 'error', 5000); } } } }, '📂 ファイルから開く（.zip / .json）'))), buttons: [{ label: '閉じる', primary: true, value: true }], width: 560, onOpen: (box, done) => { closeDlg = done; } });
+  await dialog({ title: 'プロジェクトを開く', body: h('div', body, h('div.small.dim', usage), h('div.row', h('button', { onclick: async () => { const [f] = await pickFiles({ accept: '.zip,.json' }); if (f) { try { await importFn(f); if (closeDlg) closeDlg(true); } catch (e) { studio.log.error('インポート失敗: ' + e.message, 'import'); toast(e.message, 'error', 5000); } } } }, icon('folder-open'), ' ファイルから開く（.zip / .json）'))), buttons: [{ label: '閉じる', primary: true, value: true }], width: 560, onOpen: (box, done) => { closeDlg = done; } });
 }
 
 export async function projectSettingsDialog(studio) {

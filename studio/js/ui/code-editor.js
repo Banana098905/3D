@@ -5,6 +5,7 @@
  * 制限: 補完候補・複数カーソル・折りたたみ・minimap は無し。非常に大きいファイル（数万行）では入力が重くなる。
  */
 import { h } from './dom.js';
+import { icon } from './icons.js';
 
 const KEYWORDS = new Set('break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return super switch this throw try typeof var void while with yield async await static get set null true false undefined'.split(' '));
 const BUILTIN = new Set(['game', 'self', 'console', 'Math', 'JSON', 'Array', 'Object', 'Number', 'String', 'Date', 'Map', 'Set', 'Promise', 'Float32Array']);
@@ -107,7 +108,7 @@ export class CodeEditor {
     this.q = q; this.r = r; this.cs = cs.firstChild; this.cnt = cnt; this.rrow = h('span.rrow', r, h('button', { onclick: () => this.replaceOne() }, '置換'), h('button', { onclick: () => this.replaceAll() }, 'すべて置換'));
     for (const i of [q, r]) i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (i === q) this.findNext(e.shiftKey ? -1 : 1); else this.replaceOne(); } if (e.key === 'Escape') { this.bar.style.display = 'none'; this.ta.focus(); } });
     q.addEventListener('input', () => { this.findState.idx = -1; this.findNext(1, true); });
-    const bar = h('div.ce-find', { style: { display: 'none' } }, q, h('button', { title: '前へ (Shift+F3)', onclick: () => this.findNext(-1) }, '↑'), h('button', { title: '次へ (F3)', onclick: () => this.findNext(1) }, '↓'), cs, cnt, this.rrow, h('button.icon', { onclick: () => { bar.style.display = 'none'; this.ta.focus(); } }, '✕'));
+    const bar = h('div.ce-find', { style: { display: 'none' } }, q, h('button', { title: '前へ (Shift+F3)', onclick: () => this.findNext(-1) }, icon('arrow-up')), h('button', { title: '次へ (F3)', onclick: () => this.findNext(1) }, icon('arrow-down')), cs, cnt, this.rrow, h('button.icon', { title: '閉じる', onclick: () => { bar.style.display = 'none'; this.ta.focus(); } }, icon('x')));
     return bar;
   }
   showFind(replace) { this.bar.style.display = ''; this.rrow.style.display = replace ? '' : 'none'; const sel = this.ta.value.slice(this.ta.selectionStart, this.ta.selectionEnd); if (sel && !sel.includes('\n')) this.q.value = sel; this.q.focus(); this.q.select(); this._count(); }

@@ -4,6 +4,7 @@
  *   onChange(value, live): ユーザー操作の通知。live=true はドラッグ/スライダー操作中（履歴は呼び出し側でまとめる）。
  */
 import { h } from './dom.js';
+import { icon } from './icons.js';
 
 const fmt = (v, p) => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * Math.pow(10, p)) / Math.pow(10, p)) : '');
 
@@ -73,7 +74,7 @@ export function sliderInput({ value = 0, min = 0, max = 1, step = 0.01, onChange
 /** アセット/エンティティ参照の選択（ドロップダウン + ドラッグ＆ドロップ受け入れ）。 */
 export function refInput({ value = null, options = () => [], onChange = () => {}, noneLabel = '(なし)', dropType = null, dropAssetTypes = null } = {}) {
   const sel = h('select'); let cur = value;
-  const fill = () => { sel.innerHTML = ''; sel.appendChild(h('option', { value: '' }, noneLabel)); for (const [v, l] of options()) sel.appendChild(h('option', { value: v }, l)); sel.value = cur || ''; if (cur && sel.value !== cur) { const o = h('option', { value: cur }, '⚠ 見つかりません (' + cur + ')'); sel.appendChild(o); sel.value = cur; } };
+  const fill = () => { sel.innerHTML = ''; sel.appendChild(h('option', { value: '' }, noneLabel)); for (const [v, l] of options()) sel.appendChild(h('option', { value: v }, l)); sel.value = cur || ''; if (cur && sel.value !== cur) { const o = h('option', { value: cur }, '見つかりません (' + cur + ')'); sel.appendChild(o); sel.value = cur; } };
   fill(); sel.addEventListener('focus', fill); sel.addEventListener('change', () => { cur = sel.value || null; onChange(cur, false); });
   const el = h('div.ref', sel);
   if (dropAssetTypes) {
@@ -90,8 +91,8 @@ export function row(label, control, { tip = '', cls = '' } = {}) {
   const lab = h('label.flabel', { title: tip }, label); return { el: h('div.field' + (cls ? '.' + cls : ''), lab, h('div.fctl', control.el || control)), label: lab };
 }
 export function section(title, body, { collapsed = false, actions = null, key = '' } = {}) {
-  const head = h('div.sec-head', h('span.sec-arrow', collapsed ? '▸' : '▾'), h('span.sec-title', title), h('span.sec-actions', actions)), content = h('div.sec-body', body); if (collapsed) content.style.display = 'none';
+  const head = h('div.sec-head', h('span.sec-arrow', icon(collapsed ? 'chevron-right' : 'chevron-down')), h('span.sec-title', title), h('span.sec-actions', actions)), content = h('div.sec-body', body); if (collapsed) content.style.display = 'none';
   const el = h('div.section', { dataset: { key } }, head, content);
-  head.addEventListener('click', e => { if (e.target.closest('.sec-actions')) return; const c = content.style.display === 'none'; content.style.display = c ? '' : 'none'; head.firstChild.textContent = c ? '▾' : '▸'; });
+  head.addEventListener('click', e => { if (e.target.closest('.sec-actions')) return; const c = content.style.display === 'none'; content.style.display = c ? '' : 'none'; head.firstChild.replaceChildren(icon(c ? 'chevron-down' : 'chevron-right')); });
   return el;
 }

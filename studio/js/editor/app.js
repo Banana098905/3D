@@ -18,6 +18,7 @@ import { ShortcutManager, prettyCombo } from './shortcuts.js';
 import { registerActions, buildMenus } from './actions.js';
 import { PluginManager } from './plugins.js';
 import { PlaySession } from '../runtime/play-session.js';
+import { icon, iconLabel } from '../ui/icons.js';
 
 export class App {
   constructor(root) { this.root = root; this.session = null; this.playPending = false; this.studio = new Studio(); }
@@ -54,19 +55,19 @@ export class App {
   buildPanels() {
     const st = this.studio, L = this.layout, mk = (cls) => h('div.' + cls);
     const hEl = mk('panel-hier'), iEl = mk('panel-insp'), aEl = mk('panel-assets'), cEl = mk('panel-console'), tEl = mk('panel-form'), eEl = mk('panel-form'), pEl = mk('panel-form'), sEl = mk('panel-script');
-    this.vpHost = h('div.vp-host'); this.vpPanel = h('div.panel-vp', this.vpHost); this.gameHost = h('div.game-host'); this.gamePanel = h('div.panel-game', this.gameHost, h('div.game-empty', h('div.empty-ico', '▶'), h('div', 'Play を押すとここでゲームが実行されます。'), h('div.small', '実行用のシーンは編集中のシーンとは別に作られ、Stop で破棄されます。')));
+    this.vpHost = h('div.vp-host'); this.vpPanel = h('div.panel-vp', this.vpHost); this.gameHost = h('div.game-host'); this.gamePanel = h('div.panel-game', this.gameHost, h('div.game-empty', h('div.empty-ico', icon('play')), h('div', 'Play を押すとここでゲームが実行されます。'), h('div.small', '実行用のシーンは編集中のシーンとは別に作られ、Stop で破棄されます。')));
     this.hierarchy = new HierarchyPanel(st, hEl); this.inspector = new InspectorPanel(st, iEl); this.assetsPanel = new AssetsPanel(st, aEl); this.consolePanel = new ConsolePanel(st, cEl); this.scriptPanel = new ScriptPanel(st, sEl);
     this.terrainPanel = new TerrainPanel(st, tEl); this.envPanel = new EnvironmentPanel(st, eEl); this.physPanel = new PhysicsPanel(st, pEl);
-    L.register({ id: 'hierarchy', title: 'Hierarchy', icon: '🌲', el: hEl, dock: 'left' });
-    L.register({ id: 'viewport', title: 'Scene', icon: '🎥', el: this.vpPanel, dock: 'center', closable: false, onShow: () => { if (this.viewport && !this.session) this.viewport.resume(); }, onHide: () => { if (this.viewport) this.viewport.suspend(); } });
-    L.register({ id: 'game', title: 'Game', icon: '🎮', el: this.gamePanel, dock: 'center' });
-    L.register({ id: 'script', title: 'Script', icon: '📜', el: sEl, dock: 'center' });
-    L.register({ id: 'inspector', title: 'Inspector', icon: '🔍', el: iEl, dock: 'right' });
-    L.register({ id: 'terrain', title: 'Terrain', icon: '⛰', el: tEl, dock: 'right' });
-    L.register({ id: 'environment', title: 'Environment', icon: '🌤', el: eEl, dock: 'right' });
-    L.register({ id: 'physics', title: 'Physics', icon: '⚙', el: pEl, dock: 'right' });
-    L.register({ id: 'assets', title: 'Project', icon: '🗂', el: aEl, dock: 'bottom' });
-    L.register({ id: 'console', title: 'Console', icon: '🖥', el: cEl, dock: 'bottom' });
+    L.register({ id: 'hierarchy', title: 'Hierarchy', icon: 'hierarchy', el: hEl, dock: 'left' });
+    L.register({ id: 'viewport', title: 'Scene', icon: 'scene', el: this.vpPanel, dock: 'center', closable: false, onShow: () => { if (this.viewport && !this.session) this.viewport.resume(); }, onHide: () => { if (this.viewport) this.viewport.suspend(); } });
+    L.register({ id: 'game', title: 'Game', icon: 'game', el: this.gamePanel, dock: 'center' });
+    L.register({ id: 'script', title: 'Script', icon: 'script', el: sEl, dock: 'center' });
+    L.register({ id: 'inspector', title: 'Inspector', icon: 'inspector', el: iEl, dock: 'right' });
+    L.register({ id: 'terrain', title: 'Terrain', icon: 'terrain', el: tEl, dock: 'right' });
+    L.register({ id: 'environment', title: 'Environment', icon: 'environment', el: eEl, dock: 'right' });
+    L.register({ id: 'physics', title: 'Physics', icon: 'physics', el: pEl, dock: 'right' });
+    L.register({ id: 'assets', title: 'Project', icon: 'assets', el: aEl, dock: 'bottom' });
+    L.register({ id: 'console', title: 'Console', icon: 'console', el: cEl, dock: 'bottom' });
     st.on('showPanel', id => L.show(id));
   }
 
@@ -90,24 +91,24 @@ export class App {
   rebuildToolbar() { if (this.toolbar) this.buildToolbar(); }
   buildToolbar() {
     const st = this.studio, tb = this.toolbar; tb.innerHTML = '';
-    const tools = [['select', '⬚', '選択 (Q)'], ['move', '✥', '移動 (W)'], ['rotate', '⟳', '回転 (E)'], ['scale', '⤢', '拡大縮小 (R)'], ['transform', '⊞', 'Transform: 移動+回転+拡縮 (T)'], ['terrain', '🖌', '地形ブラシ (B)']];
+    const tools = [['select', 'select', '選択 (Q)'], ['move', 'move', '移動 (W)'], ['rotate', 'rotate', '回転 (E)'], ['scale', 'scale', '拡大縮小 (R)'], ['transform', 'transform', 'Transform: 移動+回転+拡縮 (T)'], ['terrain', 'brush', '地形ブラシ (B)']];
     this.toolBtns = {}; const g1 = h('div.tgroup');
-    for (const [id, ic, tip] of tools) { const b = h('button.tbtn.tool', { title: tip, onclick: () => st.runAction('tool.' + id) }, ic); this.toolBtns[id] = b; g1.appendChild(b); }
-    for (const t of this.plugins ? this.plugins.tools.values() : []) { const b = h('button.tbtn.tool', { title: t.label, onclick: () => st.setTool('plugin:' + t.id) }, t.icon || '🔧'); this.toolBtns['plugin:' + t.id] = b; g1.appendChild(b); }
+    for (const [id, ic, tip] of tools) { const b = h('button.tbtn.tool', { title: tip, onclick: () => st.runAction('tool.' + id) }, icon(ic)); this.toolBtns[id] = b; g1.appendChild(b); }
+    for (const t of this.plugins ? this.plugins.tools.values() : []) { const b = h('button.tbtn.tool', { title: t.label, onclick: () => st.setTool('plugin:' + t.id) }, icon(t.icon || 'wrench')); this.toolBtns['plugin:' + t.id] = b; g1.appendChild(b); }
     this.spaceBtn = h('button.tbtn.wide', { title: '座標系: World / Local (X)', onclick: () => st.runAction('tool.space') }); this.snapBtn = h('button.tbtn.wide', { title: 'スナップ ON/OFF (Shift+G)。値は環境設定で変更', onclick: () => st.runAction('tool.snap') });
     const g2 = h('div.tgroup', this.spaceBtn, this.snapBtn);
     const pal = h('div.tgroup.palette', { title: 'クリックで作成 / ビューポートへドラッグして配置' });
     for (const k of ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus', 'point', 'camera']) {
-      const b = h('button.tbtn.pal', { title: k + ' を作成（ドラッグで配置）', draggable: true, onclick: () => st.create(k) }, CREATE_ICONS[k]);
+      const b = h('button.tbtn.pal', { title: k + ' を作成（ドラッグで配置）', draggable: true, onclick: () => st.create(k) }, icon(CREATE_ICONS[k]));
       b.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-studio-create', k); e.dataTransfer.effectAllowed = 'copy'; }); pal.appendChild(b);
     }
-    pal.appendChild(h('button.tbtn.pal', { title: 'その他の作成', onclick: e => showMenu(createMenuItems(st), e.currentTarget) }, '＋'));
-    this.playBtn = h('button.tbtn.play', { title: 'Play / Stop (Ctrl+Enter)', onclick: () => this.togglePlay() }, '▶'); this.pauseBtn = h('button.tbtn.play', { title: '一時停止 / 再開 (Ctrl+Shift+Enter)', onclick: () => this.togglePause() }, '⏸'); this.stopBtn = h('button.tbtn.play', { title: 'Stop', onclick: () => this.stopPlay() }, '⏹');
+    pal.appendChild(h('button.tbtn.pal', { title: 'その他の作成', onclick: e => showMenu(createMenuItems(st), e.currentTarget) }, icon('plus')));
+    this.playBtn = h('button.tbtn.play', { title: 'Play / Stop (Ctrl+Enter)', onclick: () => this.togglePlay() }, icon('play')); this.pauseBtn = h('button.tbtn.play', { title: '一時停止 / 再開 (Ctrl+Shift+Enter)', onclick: () => this.togglePause() }, icon('pause')); this.stopBtn = h('button.tbtn.play', { title: 'Stop', onclick: () => this.stopPlay() }, icon('stop'));
     const g3 = h('div.tgroup.playgroup', this.playBtn, this.pauseBtn, this.stopBtn);
-    this.undoBtn = h('button.tbtn', { title: '元に戻す (Ctrl+Z)', onclick: () => st.doUndo() }, '↶'); this.redoBtn = h('button.tbtn', { title: 'やり直し (Ctrl+Shift+Z)', onclick: () => st.doRedo() }, '↷');
-    const viewBtn = h('button.tbtn.wide', { title: 'ビュー設定', onclick: e => showMenu(this.viewMenu(), e.currentTarget) }, '👁 View ▾');
+    this.undoBtn = h('button.tbtn', { title: '元に戻す (Ctrl+Z)', onclick: () => st.doUndo() }, icon('undo')); this.redoBtn = h('button.tbtn', { title: 'やり直し (Ctrl+Shift+Z)', onclick: () => st.doRedo() }, icon('redo'));
+    const viewBtn = h('button.tbtn.wide', { title: 'ビュー設定', onclick: e => showMenu(this.viewMenu(), e.currentTarget) }, icon('eye'), ' View ', icon('chevron-down'));
     this.sceneSel = h('select.scene-sel', { title: '編集中のシーン', onchange: e => st.openScene(e.target.value) });
-    this.saveBtn = h('button.tbtn.wide', { title: '保存 (Ctrl+S)', onclick: () => st.saveProject() }, '💾');
+    this.saveBtn = h('button.tbtn.wide', { title: '保存 (Ctrl+S)', onclick: () => st.saveProject() }, icon('save'));
     tb.append(g1, g2, pal, h('div.tspacer'), g3, h('div.tspacer'), this.undoBtn, this.redoBtn, viewBtn, this.sceneSel, this.saveBtn);
     this.updateToolbar(); this.updatePlayUi();
   }
@@ -121,11 +122,11 @@ export class App {
   updateToolbar() {
     const st = this.studio; if (!this.toolBtns) return;
     for (const [id, b] of Object.entries(this.toolBtns)) b.classList.toggle('on', st.tool === id);
-    this.spaceBtn.textContent = st.space === 'world' ? '🌐 World' : '🧭 Local'; const s = st.prefs.snap; this.snapBtn.textContent = '🧲 ' + (s.enabled ? 'Snap ON' : 'Snap OFF'); this.snapBtn.classList.toggle('on', s.enabled);
+    iconLabel(this.spaceBtn, st.space === 'world' ? 'globe' : 'compass', st.space === 'world' ? ' World' : ' Local'); const s = st.prefs.snap; iconLabel(this.snapBtn, 'magnet', ' ' + (s.enabled ? 'Snap ON' : 'Snap OFF')); this.snapBtn.classList.toggle('on', s.enabled);
     this.snapBtn.title = 'スナップ: 移動 ' + s.move + ' m / 回転 ' + s.rotate + '° / 拡縮 ' + s.scale + '（Shift+G で切替、ドラッグ中 Ctrl で一時反転）';
     this.undoBtn.disabled = !st.undo.canUndo; this.redoBtn.disabled = !st.undo.canRedo; this.undoBtn.title = '元に戻す (Ctrl+Z) ' + st.undo.undoName; this.redoBtn.title = 'やり直し (Ctrl+Shift+Z) ' + st.undo.redoName;
     const p = st.project; if (p) { this.sceneSel.innerHTML = ''; for (const id of p.sceneOrder) this.sceneSel.appendChild(h('option', { value: id, selected: id === st.scene.id }, p.scenes[id].name)); this.sceneSel.value = st.scene.id; }
-    this.saveBtn.classList.toggle('dirty', st.dirty); this.saveBtn.textContent = st.dirty ? '💾 ●' : '💾';
+    this.saveBtn.classList.toggle('dirty', st.dirty); iconLabel(this.saveBtn, 'save', st.dirty ? ' ●' : '');
   }
 
   /* ---------------- ステータスバー ---------------- */
@@ -133,9 +134,9 @@ export class App {
   updateStatus() {
     const st = this.studio; if (!st.scene) return;
     const sel = st.selection.length ? st.selection.length + ' 個選択' + (st.primary ? '（' + st.scene.entities[st.primary].name + '）' : '') : '選択なし';
-    this.stLeft.textContent = (this.session ? '▶ Play 中（編集内容は実行中のシーンへ反映されません） | ' : '') + sel;
+    this.stLeft.textContent = (this.session ? 'Play 中（編集内容は実行中のシーンへ反映されません） | ' : '') + sel;
     this.stMid.textContent = 'ツール: ' + st.tool + ' | ' + st.space + ' | オブジェクト ' + Object.keys(st.scene.entities).length;
-    const c = st.log.counts; this.stRight.textContent = 'ℹ ' + c.info + '  ⚠ ' + c.warn + '  ⛔ ' + c.error + '  |  ' + (st.engineVersion ? 'Engine ' + st.engineVersion : '') + '  |  ' + (st.dirty ? '未保存' : '保存済み');
+    const c = st.log.counts; this.stRight.textContent = '情報 ' + c.info + '  警告 ' + c.warn + '  エラー ' + c.error + '  |  ' + (st.engineVersion ? 'Engine ' + st.engineVersion : '') + '  |  ' + (st.dirty ? '未保存' : '保存済み');
     this.stRight.classList.toggle('has-error', c.error > 0); this.statusbar.classList.toggle('playing', !!this.session);
   }
   updateTitle() { const st = this.studio; document.title = (st.dirty ? '● ' : '') + (st.project ? st.project.name : '') + ' — MASSIVE ENGINE STUDIO'; }
@@ -177,7 +178,7 @@ export class App {
   }
   updatePlayUi() {
     if (!this.playBtn) return; const s = this.session, running = !!s;
-    this.playBtn.classList.toggle('on', running); this.playBtn.textContent = running ? '⏹' : '▶'; this.playBtn.title = running ? 'Stop (Ctrl+Enter)' : 'Play (Ctrl+Enter)';
+    this.playBtn.classList.toggle('on', running); iconLabel(this.playBtn, running ? 'stop' : 'play'); this.playBtn.title = running ? 'Stop (Ctrl+Enter)' : 'Play (Ctrl+Enter)';
     this.pauseBtn.disabled = !running; this.pauseBtn.classList.toggle('on', !!s && s.state === 'paused'); this.stopBtn.disabled = !running && !this.playPending;
     this.playBtn.disabled = this.playPending; this.toolbar.classList.toggle('playing', running);
   }

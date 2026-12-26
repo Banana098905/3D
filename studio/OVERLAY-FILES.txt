@@ -50,6 +50,7 @@ studio/js/ui/dialogs.js
 studio/js/ui/dom.js
 studio/js/ui/fields.js
 studio/js/ui/hierarchy.js
+studio/js/ui/icons.js
 studio/js/ui/inspector.js
 studio/js/ui/layout.js
 studio/js/ui/scene-panels.js

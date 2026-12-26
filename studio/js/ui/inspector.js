@@ -11,6 +11,7 @@ import { PRIM_INFO } from '../core/primitives.js';
 import { mDecompose, quatToEuler } from '../core/mathx.js';
 import { probeScript } from '../runtime/script-host.js';
 import { SCRIPT_TEMPLATE } from '../editor/templates.js';
+import { icon } from './icons.js';
 
 const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: 'Audio Source', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）' };
 const SHAPES = [['auto', '自動（メッシュに合わせる）'], ['box', 'Box'], ['sphere', 'Sphere'], ['capsule', 'Capsule'], ['plane', 'Plane（無限平面・静的）']];
@@ -113,11 +114,11 @@ export class InspectorPanel {
     if (ids.length > 1) root.appendChild(h('div.note', ids.length + ' 個を選択中。コンポーネントの値は同じ種類を持つ全オブジェクトへ反映されます（Transform は最後に選んだオブジェクトのみ）。'));
     root.appendChild(this._header(e)); root.appendChild(this._transform(e, ids));
     for (const type of COMPONENT_TYPES) if (e.components[type]) root.appendChild(this._component(type, e, ids));
-    const add = h('button.add-comp', { onclick: ev => this._addMenu(ev.currentTarget) }, '＋ コンポーネントを追加');
+    const add = h('button.add-comp', { onclick: ev => this._addMenu(ev.currentTarget) }, icon('plus'), ' コンポーネントを追加');
     root.append(h('div.add-wrap', add), h('div.note.small', '未対応（エンジン側に存在しない）: Spot ライト、metallic/roughness、アニメーション/スケルトン、Joint の一般拘束。詳細は STUDIO_LIMITATIONS.md'));
     root.scrollTop = scroll;
   }
-  _emptyState() { return h('div.empty', h('div.empty-ico', '🧩'), h('div', 'オブジェクトを選択すると、ここに設定が表示されます。'), h('div.small', 'Hierarchy で選ぶか、ビューポートをクリックしてください。')); }
+  _emptyState() { return h('div.empty', h('div.empty-ico', icon('puzzle')), h('div', 'オブジェクトを選択すると、ここに設定が表示されます。'), h('div.small', 'Hierarchy で選ぶか、ビューポートをクリックしてください。')); }
 
   _bind(get, ctl) { const f = () => ctl.set(get()); this.refreshers.push(f); return ctl; }
 
@@ -177,7 +178,7 @@ export class InspectorPanel {
     return this._wrap(type, body, targets);
   }
   _wrap(type, body, targets, extraActions) {
-    const st = this.studio, rm = h('button.icon', { title: 'コンポーネントを削除', onclick: () => st.removeComponent(type, targets) }, '✕');
+    const st = this.studio, rm = h('button.icon', { title: 'コンポーネントを削除', onclick: () => st.removeComponent(type, targets) }, icon('x'));
     return section(COMP_LABEL[type] || type, body, { key: type, actions: [extraActions, rm] });
   }
   _meshParams(body, e, C, targets, edit) {
@@ -228,13 +229,13 @@ export class InspectorPanel {
       const a = st.assets.get(it.script), card = h('div.script-item');
       const en = checkbox({ value: it.enabled !== false, onChange: v => this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items.' + i + '.enabled', v, { name: 'スクリプトの有効/無効' })) });
       const sel = refInput({ value: it.script, options: () => st.assets.list('script').map(s => [s.id, s.name]), dropAssetTypes: ['script'], onChange: v => { this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items.' + i + '.script', v, { name: 'スクリプト変更' }), true); } });
-      card.append(h('div.si-head', en.el, sel.el, h('button.icon', { title: 'エディターで開く', onclick: () => a && st.emit('openScript', { id: a.id }) }, '✎'), h('button.icon', { title: '外す', onclick: () => this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items', C.items.filter((_, k) => k !== i), { name: 'スクリプトを外す' }), true) }, '✕')));
+      card.append(h('div.si-head', en.el, sel.el, h('button.icon', { title: 'エディターで開く', onclick: () => a && st.emit('openScript', { id: a.id }) }, icon('pencil')), h('button.icon', { title: '外す', onclick: () => this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items', C.items.filter((_, k) => k !== i), { name: 'スクリプトを外す' }), true) }, icon('x'))));
       if (!a) card.append(h('div.note.err', 'スクリプトアセットが見つかりません。'));
       else { const pc = h('div.si-props', h('div.small.dim', 'プロパティを解析中…')); card.append(pc); this._fillProps(pc, e, i, it, a); }
       body.push(card);
     });
-    const menu = ev => showMenu([...st.assets.list('script').map(a => ({ label: a.name, run: () => this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items', C.items.concat([{ script: a.id, enabled: true, props: {} }]), { name: 'スクリプトを追加' }), true) })), st.assets.list('script').length ? { separator: true } : null, { label: '＋ 新規スクリプトを作成', run: () => this._newScript(e) }].filter(Boolean), ev.currentTarget);
-    body.push(h('button', { onclick: menu }, '＋ スクリプトを割り当て'));
+    const menu = ev => showMenu([...st.assets.list('script').map(a => ({ label: a.name, run: () => this._edit(() => st.setEntityPath([e.id], 'components.Scripts.items', C.items.concat([{ script: a.id, enabled: true, props: {} }]), { name: 'スクリプトを追加' }), true) })), st.assets.list('script').length ? { separator: true } : null, { label: '新規スクリプトを作成', run: () => this._newScript(e) }].filter(Boolean), ev.currentTarget);
+    body.push(h('button', { onclick: menu }, icon('plus'), ' スクリプトを割り当て'));
     return this._wrap('Scripts', body, targets);
   }
   _newScript(e) {

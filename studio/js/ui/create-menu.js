@@ -1,7 +1,8 @@
 /* 「作成」メニューの項目（メニューバー GameObject と Hierarchy の「＋」、右クリックで共用）。 */
 import { PRIM_INFO } from '../core/primitives.js';
 
-export const CREATE_ICONS = { cube: '🧊', sphere: '⚪', plane: '▭', cylinder: '🛢', cone: '🔺', capsule: '💊', torus: '🍩', empty: '⬜', group: '📁', directional: '☀', point: '💡', camera: '🎥', audio: '🔊', particles: '✨', scatter: '🌲' };
+/* 値は icons.js のアイコン名（絵文字ではない）。表示側は icon(CREATE_ICONS[k]) で SVG 化する。 */
+export const CREATE_ICONS = { cube: 'cube', sphere: 'sphere', plane: 'plane', cylinder: 'cylinder', cone: 'cone', capsule: 'capsule', torus: 'torus', empty: 'empty', group: 'folder', directional: 'sun', point: 'bulb', camera: 'camera', audio: 'audio', particles: 'sparkles', scatter: 'tree' };
 
 export function createMenuItems(studio, parent = null) {
   const mk = (label, kind) => ({ label, run: () => studio.create(kind, { parent }) });

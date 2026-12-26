@@ -4,17 +4,18 @@
  */
 import { h, showMenu, promptDialog } from './dom.js';
 import { createMenuItems, CREATE_ICONS } from './create-menu.js';
+import { icon } from './icons.js';
 
 const rowH = () => (window.matchMedia('(max-width:760px)').matches ? 40 : 22);
 
 export class HierarchyPanel {
   constructor(studio, el) {
     this.studio = studio; this.el = el; this.search = ''; this.anchor = null; this.rows = []; this._raf = 0; this.renaming = null;
-    this.input = h('input.search', { type: 'search', placeholder: '🔍 名前・タグで検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
-    const plus = h('button', { title: 'オブジェクトを作成', onclick: ev => showMenu(createMenuItems(studio), ev.currentTarget) }, '＋');
+    this.input = h('input.search', { type: 'search', placeholder: '名前・タグで検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
+    const plus = h('button', { title: 'オブジェクトを作成', onclick: ev => showMenu(createMenuItems(studio), ev.currentTarget) }, icon('plus'));
     this.head = h('div.panel-toolbar', plus, this.input);
     this.scroller = h('div.tree-scroll', { tabIndex: 0 }); this.spacer = h('div.tree-spacer'); this.scroller.appendChild(this.spacer);
-    this.empty = h('div.empty', h('div.empty-ico', '🌱'), h('div', 'オブジェクトがありません。'), h('div.small', '「＋」または GameObject メニューから作成できます。'));
+    this.empty = h('div.empty', h('div.empty-ico', icon('sprout')), h('div', 'オブジェクトがありません。'), h('div.small', '「＋」ボタンまたは GameObject メニューから作成できます。'));
     el.append(this.head, this.scroller);
     this.scroller.addEventListener('scroll', () => this.paint());
     window.matchMedia('(max-width:760px)').addEventListener('change', () => this.schedule());
@@ -57,17 +58,17 @@ export class HierarchyPanel {
   }
   _icon(e) {
     const C = e.components; if (C.Camera) return CREATE_ICONS.camera; if (C.Light) return C.Light.kind === 'directional' ? CREATE_ICONS.directional : CREATE_ICONS.point; if (C.Audio) return CREATE_ICONS.audio; if (C.Particles) return CREATE_ICONS.particles; if (C.Scatter) return CREATE_ICONS.scatter;
-    if (C.Mesh) return C.Mesh.primitive === 'model' ? '📦' : (CREATE_ICONS[C.Mesh.primitive] || '🧊'); return e.children.length ? '📁' : '⬜';
+    if (C.Mesh) return C.Mesh.primitive === 'model' ? 'box' : (CREATE_ICONS[C.Mesh.primitive] || 'cube'); return e.children.length ? 'folder' : 'empty';
   }
   _row(r, i) {
     const st = this.studio, e = r.e, sel = st.selection.includes(e.id), locked = st.isLocked(e.id);
     const cls = 'tree-row' + (sel ? '.sel' : '') + (e.id === st.primary ? '.primary' : '') + (!e.visible ? '.hidden' : '') + (locked ? '.locked' : '');
-    const arrow = h('span.tw' + (e.children.length && !this.search ? '' : '.none'), e.expanded !== false ? '▾' : '▸');
+    const arrow = h('span.tw' + (e.children.length && !this.search ? '' : '.none'), icon(e.expanded !== false ? 'chevron-down' : 'chevron-right'));
     arrow.addEventListener('pointerdown', ev => { ev.stopPropagation(); }); arrow.addEventListener('click', ev => { ev.stopPropagation(); e.expanded = !(e.expanded !== false); this.schedule(); });
     const nameEl = this.renaming === e.id ? this._renameInput(e) : h('span.tname', e.name);
-    const eye = h('span.tbtn' + (e.visible ? '' : '.off'), { title: e.visible ? '非表示にする' : '表示する', onclick: ev => { ev.stopPropagation(); st.toggleVisible(e.id); } }, e.visible ? '👁' : '·');
-    const lock = h('span.tbtn' + (e.locked ? '.on' : '.dim'), { title: e.locked ? 'ロック解除' : 'ロック', onclick: ev => { ev.stopPropagation(); st.toggleLocked(e.id); } }, e.locked ? '🔒' : '🔓');
-    const row = h('div.' + cls.split('.').filter(Boolean).join('.'), { style: { top: i * rowH() + 'px', paddingLeft: 6 + r.depth * 14 + 'px' }, draggable: true, dataset: { id: e.id } }, arrow, h('span.ticon', this._icon(e)), nameEl, h('span.tspacer'), e.components.Scripts && e.components.Scripts.items.length ? h('span.tbadge', { title: 'スクリプトあり' }, '📜') : null, eye, lock);
+    const eye = h('span.tbtn' + (e.visible ? '' : '.off'), { title: e.visible ? '非表示にする' : '表示する', onclick: ev => { ev.stopPropagation(); st.toggleVisible(e.id); } }, icon(e.visible ? 'eye' : 'eye-off'));
+    const lock = h('span.tbtn' + (e.locked ? '.on' : '.dim'), { title: e.locked ? 'ロック解除' : 'ロック', onclick: ev => { ev.stopPropagation(); st.toggleLocked(e.id); } }, icon(e.locked ? 'lock' : 'unlock'));
+    const row = h('div.' + cls.split('.').filter(Boolean).join('.'), { style: { top: i * rowH() + 'px', paddingLeft: 6 + r.depth * 14 + 'px' }, draggable: true, dataset: { id: e.id } }, arrow, h('span.ticon', icon(this._icon(e))), nameEl, h('span.tspacer'), e.components.Scripts && e.components.Scripts.items.length ? h('span.tbadge', { title: 'スクリプトあり' }, icon('script')) : null, eye, lock);
     row.addEventListener('pointerdown', ev => { if (ev.button !== 0 || ev.target.closest('.tbtn,.tw')) return; this._select(ev, r, i); });
     row.addEventListener('dblclick', ev => { if (ev.target.closest('.tbtn,.tw')) return; this.beginRename(e.id); });
     row.addEventListener('contextmenu', ev => { ev.preventDefault(); if (!st.selection.includes(e.id)) st.select([e.id]); this.context(ev.clientX, ev.clientY); });

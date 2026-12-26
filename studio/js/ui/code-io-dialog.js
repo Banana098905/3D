@@ -40,7 +40,7 @@ export function codeImportDialog(studio) {
       const d = diffScenes(studio.scene, next), names = l => l.length ? '（' + l.slice(0, 8).join('、') + (l.length > 8 ? '…' : '') + '）' : '';
       out.textContent = '追加 ' + d.added.length + names(d.added) + '\n削除 ' + d.removed.length + names(d.removed) + '\n変更 ' + d.changed.length + names(d.changed) + '\nシーン設定: ' + (d.settings.join(', ') || '変更なし') + (d.total ? '' : '\n差分はありません');
       apply.disabled = !d.total;
-    } catch (e) { next = null; out.textContent = '⚠ 取り込めません（シーンは変更していません）\n' + e.message; }
+    } catch (e) { next = null; out.textContent = '取り込めません（シーンは変更していません）\n' + e.message; }
   };
   box.addEventListener('input', reset);
   box.placeholder = 'AIの返事をそのまま貼り付けてください（説明文や ``` が混ざっていてもOK）。単体 HTML の中身を貼っても取り込めます';

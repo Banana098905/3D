@@ -8,6 +8,7 @@ import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sl
 import { getPath, download, pickFiles, clone, sanitizeFileName } from '../core/util.js';
 import { FnCommand } from '../core/commands.js';
 import { defaultTerrain } from '../core/document.js';
+import { icon } from './icons.js';
 
 class SceneForm {
   constructor(studio, el, build) { this.studio = studio; this.el = el; this.build = build; this.refreshers = []; this._busy = false; this._raf = 0;
@@ -48,18 +49,18 @@ export class TerrainPanel {
     const st = this.studio, el = f.el, T = st.scene.terrain, P = 'terrain.';
     const head = h('div.panel-pad');
     if (!T.enabled) {
-      head.append(h('div.empty', h('div.empty-ico', '⛰'), h('div', 'このシーンには地形がありません。'), h('div.small', 'MASSIVE ENGINE の無限ストリーミング地形（チャンク・LOD・高さ場物理）を使えます。'),
+      head.append(h('div.empty', h('div.empty-ico', icon('mountain')), h('div', 'このシーンには地形がありません。'), h('div.small', 'MASSIVE ENGINE の無限ストリーミング地形（チャンク・LOD・高さ場物理）を使えます。'),
         h('button.primary', { onclick: () => { st.setScenePath('terrain.enabled', true, { name: '地形を作成' }); f.render(); } }, '地形を作成')));
       el.appendChild(head); return;
     }
     head.append(h('div.row', h('button', { onclick: async () => { if (await confirmDialog('地形を無効化', '地形を無効にします（編集履歴・設定は保持されます。元に戻せます）。', { okLabel: '無効化' })) { st.setScenePath('terrain.enabled', false, { name: '地形を無効化' }); f.render(); } } }, '地形を無効化'),
-      h('button', { onclick: () => st.setTool('terrain'), title: 'ビューポートで左ドラッグして編集' }, '🖌 ブラシツールを使う'), h('button', { onclick: () => st.viewport && st.viewport.rebuildScatters(), title: 'Scatter を地形に合わせて再配置' }, '🌲 Scatter 再配置')));
+      h('button', { onclick: () => st.setTool('terrain'), title: 'ビューポートで左ドラッグして編集' }, icon('brush'), ' ブラシツールを使う'), h('button', { onclick: () => st.viewport && st.viewport.rebuildScatters(), title: 'Scatter を地形に合わせて再配置' }, icon('tree'), ' Scatter 再配置')));
     el.appendChild(head);
     const brush = h('div.sec-body-pad'); f.fields(brush, [
       { path: P + 'brush.mode', label: 'モード', t: 'select', options: [['raise', '盛り上げ (Raise)'], ['lower', '掘り下げ (Lower)'], ['flatten', '平坦化 (Flatten)']], rebuild: true },
       { path: P + 'brush.radius', label: '半径 (m)', t: 'num', min: 0.5, max: 200, step: 0.5 }, { path: P + 'brush.strength', label: '強さ', t: 'range', min: 0.01, max: 3, step: 0.01 },
       { path: P + 'brush.targetHeight', label: '平坦化の高さ (m)', t: 'num', step: 0.5, show: s => s.terrain.brush.mode === 'flatten' }]);
-    brush.append(note('ツール選択後、ビューポートで左ドラッグ。Shift 押下で盛り上げ⇄掘り下げを反転。操作は 1 ストロークごとに Undo できます。'));
+    brush.append(note('ツール選択後、ビューポートで左ドラッグ。Shift 押下で盛り上げ／掘り下げを反転。操作は 1 ストロークごとに Undo できます。'));
     el.appendChild(section('ブラシ（地形編集）', brush, { key: 'tbrush' }));
     const gen = h('div.sec-body-pad'); f.fields(gen, [
       { path: P + 'seed', label: 'シード', t: 'text' }, { path: P + 'heightScale', label: '高さスケール (m)', t: 'num', min: 0, step: 1 }, { path: P + 'frequency', label: '周波数', t: 'num', min: 0.00005, step: 0.0001, precision: 5, tip: '小さいほどなだらか（波長 = 1/周波数 m）' },
@@ -135,7 +136,7 @@ export class PhysicsPanel {
     for (const [k, l] of [['colliders', 'コライダー'], ['contacts', '接触点'], ['normals', '接触法線'], ['velocity', '速度ベクトル'], ['angularVelocity', '角速度ベクトル'], ['centerOfMass', '重心'], ['aabb', 'AABB'], ['joints', 'Joint']]) tog(l, () => !!pd[k], v => setPD(k, v));
     dbg.append(note('Play 画面の色: 緑=動作中 / 灰=スリープ / 青=静的 / 黄=キネマティック / 紫=センサー。'));
     el.appendChild(section('物理デバッグ表示', dbg, { key: 'pd' }));
-    const mat = h('div.sec-body-pad', h('button', { onclick: () => { const a = st.assets.addPhysMaterial('New Physics Material'); toast('物理マテリアル「' + a.name + '」を作成しました（Project > Materials）'); } }, '＋ 物理マテリアル（摩擦・反発）を作成'), note('Collider の「物理マテリアル」に割り当てると、RigidBody の摩擦・反発より優先されます。'));
+    const mat = h('div.sec-body-pad', h('button', { onclick: () => { const a = st.assets.addPhysMaterial('New Physics Material'); toast('物理マテリアル「' + a.name + '」を作成しました（Project > Materials）'); } }, icon('plus'), ' 物理マテリアル（摩擦・反発）を作成'), note('Collider の「物理マテリアル」に割り当てると、RigidBody の摩擦・反発より優先されます。'));
     el.appendChild(section('物理マテリアル', mat, { key: 'pm' }));
     el.appendChild(section('対応状況', h('div.sec-body-pad', note('対応: 剛体(Dynamic/Kinematic/Static)、Box/Sphere/Capsule/Plane コライダー、トリガー、衝突グループ/マスク、CCD、スリープ、拘束 Fixed/Hinge/Spring/Ball Socket/Distance/Slider/Cone、地形の高さ場コライダー。\n未対応: 複合コライダー、コライダーのオフセット、メッシュコライダー、ソフトボディ、ロープ、車両、ラグドール、Joint の一般拘束 UI。')), { key: 'ps', collapsed: true }));
   }

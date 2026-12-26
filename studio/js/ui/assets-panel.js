@@ -10,6 +10,7 @@ import { pickFiles, download, sanitizeFileName, fmtBytes, clone } from '../core/
 import { SCRIPT_TEMPLATE, SCRIPT_EXAMPLES } from '../editor/templates.js';
 import { MATERIAL_ASSET_FORMAT, PREFAB_ASSET_FORMAT } from '../core/assets.js';
 import { FnCommand } from '../core/commands.js';
+import { icon, iconLabel } from './icons.js';
 
 /** 表示順 ids の中で anchorId から targetId まで（両端含む）の範囲を返す。anchor が無ければ [targetId]。 */
 export function rangeIds(ids, anchorId, targetId) {
@@ -19,19 +20,20 @@ export function rangeIds(ids, anchorId, targetId) {
   return ids.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
-const ICON = { model: '📦', material: '🎨', physmaterial: '⚙', texture: '🖼', script: '📜', audio: '🔊', prefab: '🧩', other: '📄', scene: '🎬' };
+/* 値は icons.js のアイコン名。 */
+const ICON = { model: 'box', material: 'palette', physmaterial: 'gear', texture: 'image', script: 'script', audio: 'audio', prefab: 'puzzle', other: 'file', scene: 'film' };
 const ACCEPT = '.glb,.gltf,.obj,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.ogg,.wav,.m4a,.flac,.js,.mjs,.json';
 
 export class AssetsPanel {
   constructor(studio, el) {
     this.studio = studio; this.el = el; this.folder = 'Models'; this.search = ''; this.selected = new Set(); this._anchorId = null; this._visibleIds = []; this._raf = 0; this.thumbCache = new Map();
     this.tree = h('div.asset-tree'); this.grid = h('div.asset-grid', { tabIndex: 0, title: 'クリックで選択 / Shift+クリックで範囲選択 / Ctrl(⌘)+クリックで追加選択 / Delete で一括削除' });
-    const imp = h('button', { title: 'ファイルを取り込む', onclick: () => this.importDialog() }, '⤓ インポート');
-    const add = h('button', { onclick: ev => this.createMenu(ev.currentTarget) }, '＋ 作成');
-    this.delBtn = h('button', { title: '選択中のアセットをまとめて削除 (Delete)', disabled: true, onclick: () => this.deleteSelected() }, '🗑 削除');
+    const imp = h('button', { title: 'ファイルを取り込む', onclick: () => this.importDialog() }, icon('download'), ' インポート');
+    const add = h('button', { onclick: ev => this.createMenu(ev.currentTarget) }, icon('plus'), ' 作成');
+    this.delBtn = h('button', { title: '選択中のアセットをまとめて削除 (Delete)', disabled: true, onclick: () => this.deleteSelected() }, icon('trash'), ' 削除');
     this.selInfo = h('span.crumb');
     this.crumb = h('span.crumb');
-    this.input = h('input.search', { type: 'search', placeholder: '🔍 検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
+    this.input = h('input.search', { type: 'search', placeholder: '検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
     el.append(h('div.panel-toolbar', imp, add, this.delBtn, this.selInfo, this.crumb, h('span.tspacer'), this.input), h('div.asset-body', this.tree, this.grid));
     this.grid.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); this.grid.classList.add('drop'); } });
     this.grid.addEventListener('dragleave', () => this.grid.classList.remove('drop'));
@@ -61,7 +63,7 @@ export class AssetsPanel {
     this.tree.innerHTML = '';
     for (const f of all) {
       const depth = f.split('/').length - 1, name = f.split('/').pop(), n = f === 'Scenes' ? st.project.sceneOrder.length : st.assets.list().filter(a => a.folder === f).length;
-      const r = h('div.folder' + (f === this.folder ? '.sel' : ''), { style: { paddingLeft: 6 + depth * 12 + 'px' }, dataset: { path: f } }, h('span', depth ? '📂' : '📁'), h('span.fname', name), h('span.fcount', n ? String(n) : ''));
+      const r = h('div.folder' + (f === this.folder ? '.sel' : ''), { style: { paddingLeft: 6 + depth * 12 + 'px' }, dataset: { path: f } }, icon(depth ? 'folder-open' : 'folder'), h('span.fname', name), h('span.fcount', n ? String(n) : ''));
       r.addEventListener('click', () => { this.folder = f; this.selected.clear(); this._anchorId = null; this.schedule(); });
       r.addEventListener('contextmenu', e => { e.preventDefault(); this.folderMenu(f, { x: e.clientX, y: e.clientY }); });
       r.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('application/x-studio-asset') || e.dataTransfer.types.includes('Files')) { e.preventDefault(); r.classList.add('drop'); } });
@@ -75,11 +77,11 @@ export class AssetsPanel {
     if (this.search) items = st.assets.list().filter(a => a.name.toLowerCase().includes(this.search)).map(a => ({ kind: 'asset', a }));
     else if (this.folder === 'Scenes') items = st.project.sceneOrder.map(id => ({ kind: 'scene', s: st.project.scenes[id] }));
     else items = st.assets.list().filter(a => a.folder === this.folder).map(a => ({ kind: 'asset', a }));
-    if (!items.length) this.grid.appendChild(h('div.empty', h('div.empty-ico', '📂'), h('div', this.search ? '一致するアセットがありません。' : 'このフォルダは空です。'), h('div.small', 'ファイルをここへドロップするか、「インポート」「作成」を使ってください。')));
+    if (!items.length) this.grid.appendChild(h('div.empty', h('div.empty-ico', icon('folder-open')), h('div', this.search ? '一致するアセットがありません。' : 'このフォルダは空です。'), h('div.small', 'ファイルをここへドロップするか、「インポート」「作成」を使ってください。')));
     this._visibleIds = items.filter(it => it.kind === 'asset').map(it => it.a.id);
     for (const id of Array.from(this.selected)) if (!st.assets.get(id)) this.selected.delete(id);
     this.delBtn.disabled = !this.selected.size;
-    this.delBtn.textContent = this.selected.size ? '🗑 削除 (' + this.selected.size + ')' : '🗑 削除';
+    iconLabel(this.delBtn, 'trash', this.selected.size ? ' 削除 (' + this.selected.size + ')' : ' 削除');
     this.selInfo.textContent = this.selected.size ? this.selected.size + ' 個選択中' : '';
     for (const it of items) this.grid.appendChild(it.kind === 'scene' ? this.sceneItem(it.s) : this.assetItem(it.a));
   }
@@ -87,7 +89,7 @@ export class AssetsPanel {
   thumb(a) {
     if (a.type === 'texture') { const url = this.studio.assets.objectUrl(a.id); if (url) return h('img', { src: url, draggable: false }); }
     if (a.type === 'material' && a.data) return h('div.swatch', { style: { background: a.data.color } });
-    return h('span.big', ICON[a.type] || '📄');
+    return h('span.big', icon(ICON[a.type] || 'file'));
   }
   assetItem(a) {
     const st = this.studio, sel = this.selected.has(a.id), el = h('div.asset' + (sel ? '.sel' : ''), { draggable: true, title: a.name + '\n' + a.type + (a.size ? ' · ' + fmtBytes(a.size) : '') + (a.info ? ' · ' + a.info.triangles + ' tris' : '') }, h('div.athumb', this.thumb(a)), h('div.aname', a.name));
@@ -110,7 +112,7 @@ export class AssetsPanel {
   }
   sceneItem(s) {
     const st = this.studio, cur = st.scene.id === s.id, start = st.project.settings.startScene === s.id;
-    const el = h('div.asset' + (cur ? '.sel' : ''), { title: s.name }, h('div.athumb', h('span.big', ICON.scene)), h('div.aname', s.name + (start ? ' ★' : '') + (cur ? ' (編集中)' : '')));
+    const el = h('div.asset' + (cur ? '.sel' : ''), { title: s.name }, h('div.athumb', h('span.big', icon(ICON.scene))), h('div.aname', s.name + (start ? ' (開始)' : '') + (cur ? ' (編集中)' : '')));
     el.addEventListener('dblclick', () => st.openScene(s.id));
     el.addEventListener('contextmenu', e => { e.preventDefault(); showMenu([{ label: '開く', run: () => st.openScene(s.id) }, { label: '名前を変更', run: async () => { const n = await promptDialog('シーン名', '新しい名前', s.name); if (n) st.renameScene(s.id, n); } }, { label: '複製', run: () => st.duplicateScene(s.id) }, { label: '開始シーンに設定', run: () => { st.project.settings.startScene = s.id; st.markDirty(); st.emit('project'); } }, { separator: true }, { label: '削除', run: async () => { if (await confirmDialog('シーンを削除', '「' + s.name + '」を削除しますか？（元に戻せません）', { danger: true, okLabel: '削除' })) st.deleteScene(s.id); } }], { x: e.clientX, y: e.clientY }); });
     return el;

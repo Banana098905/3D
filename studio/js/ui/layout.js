@@ -5,6 +5,7 @@
  *   - 配置は設定（localStorage）に保存し、次回起動時に復元。Window > レイアウトをリセット で初期化
  */
 import { h, showMenu } from './dom.js';
+import { icon } from './icons.js';
 import { isSmall } from './touch.js';
 
 const DOCKS = ['left', 'center', 'right', 'bottom'], DEFAULT_SIZES = { left: 260, right: 330, bottom: 240 };
@@ -63,7 +64,7 @@ export class Layout {
     d.tabs.innerHTML = '';
     for (const p of d.list) {
       if (!p.visible) { p.el.style.display = 'none'; continue; }
-      const t = h('div.dtab' + (d.active === p.id ? '.sel' : ''), { title: p.title, onclick: () => this.activate(p.id) }, p.icon ? h('span.ico', p.icon) : null, p.title);
+      const t = h('div.dtab' + (d.active === p.id ? '.sel' : ''), { title: p.title, onclick: () => this.activate(p.id) }, p.icon ? icon(p.icon) : null, p.title);
       t.addEventListener('contextmenu', e => { e.preventDefault(); this.tabMenu(p, { x: e.clientX, y: e.clientY }); }); d.tabs.appendChild(t);
       const show = d.active === p.id; if (show && p.el.style.display === 'none' && p.onShow) setTimeout(() => p.onShow(), 0); if (!show && p.el.style.display !== 'none' && p.onHide) p.onHide(); p.el.style.display = show ? '' : 'none';
     }

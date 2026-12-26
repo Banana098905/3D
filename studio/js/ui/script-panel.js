@@ -5,6 +5,7 @@
 import { h, confirmDialog } from './dom.js';
 import { CodeEditor } from './code-editor.js';
 import { debounce } from '../core/util.js';
+import { icon } from './icons.js';
 
 export function checkSyntax(src) {
   const s = String(src).replace(/(^|\n)\s*export\s+default\b/, '$1module.exports =');
@@ -17,8 +18,8 @@ export class ScriptPanel {
   constructor(studio, el) {
     this.studio = studio; this.el = el; this.tabs = new Map(); this.active = null;
     this.tabBar = h('div.stabs'); this.host = h('div.shost');
-    this.empty = h('div.empty', h('div.empty-ico', '📜'), h('div', 'スクリプトを開いていません。'), h('div.small', 'Project パネルでスクリプトをダブルクリックするか、Inspector の Scripts から「＋ 新規スクリプト」を作成してください。'));
-    this.toolbar = h('div.panel-toolbar', h('button', { onclick: () => this.save(), title: 'Ctrl+S' }, '💾 保存'), h('button', { onclick: () => studio.runAction('play'), title: 'Play で実行して確認' }, '▶ 実行'), h('span.tspacer'), h('span.dim', 'Ctrl+F 検索 / Ctrl+H 置換 / Ctrl+/ コメント'));
+    this.empty = h('div.empty', h('div.empty-ico', icon('script')), h('div', 'スクリプトを開いていません。'), h('div.small', 'Project パネルでスクリプトをダブルクリックするか、Inspector の Scripts から「新規スクリプト」を作成してください。'));
+    this.toolbar = h('div.panel-toolbar', h('button', { onclick: () => this.save(), title: 'Ctrl+S' }, icon('save'), ' 保存'), h('button', { onclick: () => studio.runAction('play'), title: 'Play で実行して確認' }, icon('play'), ' 実行'), h('span.tspacer'), h('span.dim', 'Ctrl+F 検索 / Ctrl+H 置換 / Ctrl+/ コメント'));
     el.append(this.toolbar, this.tabBar, this.host, this.empty);
     studio.on('openScript', d => this.open(d.id, d.line, d.col)); studio.on('assets', () => this.sync()); studio.on('project', () => this.sync());
     this.render();
@@ -46,7 +47,7 @@ export class ScriptPanel {
     this.tabBar.innerHTML = '';
     for (const t of this.tabs.values()) {
       const a = this.studio.assets.get(t.id); if (!a) continue; const err = t.ed._msg;
-      const tab = h('div.stab' + (t.id === this.active ? '.sel' : '') + (err ? '.err' : ''), { onclick: () => { this.active = t.id; this.render(); } }, h('span', (err ? '⚠ ' : '') + a.name + (t.dirty ? ' ●' : '')), h('button.icon', { title: '閉じる', onclick: e => { e.stopPropagation(); this.close(t.id); } }, '✕'));
+      const tab = h('div.stab' + (t.id === this.active ? '.sel' : '') + (err ? '.err' : ''), { onclick: () => { this.active = t.id; this.render(); } }, err ? icon('warn') : null, h('span', a.name + (t.dirty ? ' ●' : '')), h('button.icon', { title: '閉じる', onclick: e => { e.stopPropagation(); this.close(t.id); } }, icon('x')));
       this.tabBar.appendChild(tab);
     }
   }

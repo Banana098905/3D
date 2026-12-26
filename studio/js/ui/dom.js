@@ -1,4 +1,5 @@
 /* UI の基本部品: DOM ヘルパ h()、ポップアップメニュー、モーダルダイアログ、トースト。フレームワーク不使用。 */
+import { icon, hasIcon } from './icons.js';
 
 /** h('div.cls#id', {onclick, style:{}, title}, ...children) */
 export function h(spec, attrs, ...children) {
@@ -47,7 +48,7 @@ function buildMenu(items, close) {
     if (!it) continue;
     if (it.separator) { root.appendChild(h('div.menu-sep')); continue; }
     const enabled = it.disabled ? false : it.enabled ? it.enabled() : true;
-    const row = h('div.menu-item' + (enabled ? '' : '.disabled'), { role: 'menuitem' }, h('span.menu-check', it.checked && it.checked() ? '✓' : ''), h('span.menu-label', it.label), h('span.menu-key', it.shortcut || (it.items ? '▸' : '')));
+    const row = h('div.menu-item' + (enabled ? '' : '.disabled'), { role: 'menuitem' }, h('span.menu-check', it.checked && it.checked() ? icon('check') : null), h('span.menu-label', it.label), it.items ? h('span.menu-key', icon('chevron-right')) : h('span.menu-key', it.shortcut || ''));
     if (it.items) {
       let sub = null;
       row.addEventListener('pointerenter', () => { if (sub && sub.isConnected) return; sub = buildMenu(it.items, close); sub.classList.add('submenu'); document.body.appendChild(sub); const r = row.getBoundingClientRect(); sub.style.left = Math.min(r.right - 2, window.innerWidth - sub.offsetWidth - 4) + 'px'; sub.style.top = Math.min(r.top - 4, window.innerHeight - sub.offsetHeight - 4) + 'px'; row._sub = sub; });
@@ -92,4 +93,4 @@ export function toast(msg, kind = 'info', ms = 3200) {
 }
 
 /* ---------------- ツールチップ（title 属性をそのまま利用） ---------------- */
-export function btn(label, onclick, { title = '', cls = '', icon = '' } = {}) { return h('button' + (cls ? '.' + cls.split(' ').join('.') : ''), { onclick, title }, icon ? h('span.ico', icon) : null, label); }
+export function btn(label, onclick, { title = '', cls = '', icon: iconName = '' } = {}) { return h('button' + (cls ? '.' + cls.split(' ').join('.') : ''), { onclick, title }, iconName && hasIcon(iconName) ? icon(iconName) : null, label); }
