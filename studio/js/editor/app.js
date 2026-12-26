@@ -45,7 +45,14 @@ export class App {
   }
 
   /* ---------------- テーマ ---------------- */
-  applyTheme() { const p = this.studio.prefs; document.documentElement.dataset.theme = p.theme; document.documentElement.style.setProperty('--fs', p.fontSize + 'px'); }
+  applyTheme() {
+    const p = this.studio.prefs;
+    const themes = ['dark', 'darker', 'light', 'glass', 'mono', 'frutiger'];
+    const theme = themes.includes(p.theme) ? p.theme : 'dark';
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = ['light', 'glass', 'frutiger'].includes(theme) ? 'light' : 'dark';
+    document.documentElement.style.setProperty('--fs', p.fontSize + 'px');
+  }
 
   /* ---------------- シェル ---------------- */
   buildShell() {

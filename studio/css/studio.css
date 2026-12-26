@@ -5,7 +5,6 @@
  * テーマを足すときは :root[data-theme="名前"] の変数セットを 1 ブロック追加し、
  * 環境設定の選択肢（js/ui/dialogs.js）に 1 行足すだけ。既定は dark。
  * 用意済みの変数セット: dark（標準）/ darker / light / glass（淡い水色ガラス）/ mono（モノクロ）/ frutiger（Frutiger Aero）
- * glass・mono・frutiger は変数だけ先に置いてある（選択肢に出すのは見た目を確認してから）。
  */
 :root, :root[data-theme="dark"] {
   --fs: 13px;
@@ -38,11 +37,15 @@
   --fg: #1c2330; --fg2: #4a5566; --fg3: #7a8494;
   --accent-bg: rgba(47,127,224,.14); --sel: #cfe0ff; --hover: rgba(30,45,70,.06); --active: rgba(47,127,224,.16);
   --input-bg: #ffffff; --vp-bg: #b9c9dc;
+  --ok: #15803d; --warn: #b45309; --err: #dc2626;
+  --danger-bg: #dc2626; --danger-line: #b91c1c;
+  --play-bg: #bbf7d0; --play-line: #22c55e; --playing-bg: #dcfce7; --playing-fg: #166534;
+  --warn-bg: rgba(180,83,9,.1); --err-bg: rgba(220,38,38,.08);
   --warn-fg: #854d0e; --err-fg: #991b1b; --overlay: rgba(30,45,70,.35);
   --shadow: 0 12px 36px rgba(30,45,70,.25); --shadow-s: 0 4px 16px rgba(30,45,70,.18);
   --code-k: #7c3aed; --code-s: #15803d; --code-n: #c2410c; --code-b: #0e7490;
 }
-/* 淡い水色ガラス（変数のみ用意。選択肢には未追加） */
+/* 淡い水色ガラス */
 :root[data-theme="glass"] {
   --bg0: #cfe4f2; --bg1: rgba(240,248,253,.82); --bg2: rgba(255,255,255,.78); --bg3: rgba(226,240,250,.85); --bg4: rgba(198,224,243,.9);
   --panel: rgba(238,247,252,.8); --panel2: rgba(255,255,255,.72);
@@ -51,12 +54,16 @@
   --accent: #1f8fd0; --accent2: #1477b3; --accent-bg: rgba(31,143,208,.16);
   --sel: rgba(31,143,208,.24); --hover: rgba(70,150,200,.1); --active: rgba(31,143,208,.2);
   --input-bg: rgba(255,255,255,.85); --vp-bg: #a8cbe4;
+  --ok: #15803d; --warn: #b45309; --err: #dc2626;
+  --danger-bg: #dc2626; --danger-line: #b91c1c;
+  --play-bg: #bbf7d0; --play-line: #22c55e; --playing-bg: #dcfce7; --playing-fg: #166534;
+  --warn-bg: rgba(180,83,9,.1); --err-bg: rgba(220,38,38,.08);
   --warn-fg: #854d0e; --err-fg: #991b1b; --overlay: rgba(70,130,175,.3);
   --shadow: 0 12px 36px rgba(50,110,160,.28); --shadow-s: 0 4px 16px rgba(50,110,160,.2);
   --radius: 14px; --radius-s: 9px; --blur: 18px;
   --code-k: #7c3aed; --code-s: #15803d; --code-n: #c2410c; --code-b: #0e7490;
 }
-/* モノクロ（変数のみ用意。選択肢には未追加） */
+/* モノクロ */
 :root[data-theme="mono"] {
   --bg0: #0c0c0c; --bg1: #121212; --bg2: #181818; --bg3: #202020; --bg4: #2b2b2b;
   --panel: #111111; --panel2: #171717;
@@ -65,18 +72,27 @@
   --accent: #f2f2f2; --accent2: #d9d9d9; --accent-bg: rgba(255,255,255,.14); --on-accent: #111111;
   --sel: rgba(255,255,255,.2); --hover: rgba(255,255,255,.07); --active: rgba(255,255,255,.16);
   --input-bg: #0a0a0a; --vp-bg: #1c1c1c;
-  --radius: 6px; --radius-s: 4px;
+  --ok: #d4d4d4; --warn: #e5e5e5; --err: #ffffff;
+  --danger-bg: #f2f2f2; --danger-line: #ffffff;
+  --play-bg: #2b2b2b; --play-line: #f2f2f2; --playing-bg: #1a1a1a; --playing-fg: #f2f2f2;
+  --warn-bg: rgba(255,255,255,.07); --warn-fg: #e5e5e5; --err-bg: rgba(255,255,255,.12); --err-fg: #ffffff;
+  --overlay: rgba(0,0,0,.6); --shadow: 0 12px 36px rgba(0,0,0,.65); --shadow-s: 0 4px 16px rgba(0,0,0,.55);
+  --radius: 6px; --radius-s: 4px; --blur: 0px;
   --code-k: #e5e5e5; --code-s: #bdbdbd; --code-n: #d4d4d4; --code-b: #a3a3a3;
 }
-/* Frutiger Aero（変数のみ用意。選択肢には未追加） */
+/* Frutiger Aero */
 :root[data-theme="frutiger"] {
   --bg0: #9fd3e8; --bg1: rgba(232,248,252,.88); --bg2: rgba(255,255,255,.85); --bg3: rgba(205,238,248,.9); --bg4: rgba(170,225,242,.92);
   --panel: rgba(236,250,252,.86); --panel2: rgba(255,255,255,.8);
   --line: rgba(20,120,150,.2); --line2: rgba(20,120,150,.34);
   --fg: #0c3446; --fg2: #2c5d74; --fg3: #5b8a9e;
   --accent: #0ea5c6; --accent2: #0787a8; --accent-bg: rgba(14,165,198,.18);
-  --ok: #22b573; --sel: rgba(14,165,198,.26); --hover: rgba(20,150,180,.1); --active: rgba(14,165,198,.22);
+  --ok: #14965e; --sel: rgba(14,165,198,.26); --hover: rgba(20,150,180,.1); --active: rgba(14,165,198,.22);
   --input-bg: rgba(255,255,255,.9); --vp-bg: #7fc4de;
+  --warn: #b45309; --err: #dc2626;
+  --danger-bg: #dc2626; --danger-line: #b91c1c;
+  --play-bg: #bbf7d0; --play-line: #22c55e; --playing-bg: #dcfce7; --playing-fg: #166534;
+  --warn-bg: rgba(180,83,9,.1); --err-bg: rgba(220,38,38,.08);
   --warn-fg: #854d0e; --err-fg: #991b1b; --overlay: rgba(20,120,150,.3);
   --shadow: 0 12px 36px rgba(10,100,140,.3); --shadow-s: 0 4px 16px rgba(10,100,140,.22);
   --radius: 16px; --radius-s: 10px; --blur: 16px;
@@ -236,6 +252,27 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 5px; }
 @media (prefers-reduced-motion: reduce) { .mb, .tbtn, .dtab, button, .asset { transition: none; } }
+
+/* ---- 他テーマの仕上げ ---- */
+/* 淡い水色ガラス: 背景グラデーションを半透明パネル越しに見せ、ぼかしを効かせる */
+:root[data-theme="glass"] body { background: linear-gradient(160deg, #e8f4fb 0%, #cfe4f2 45%, #a9cfe8 100%); }
+:root[data-theme="glass"] #menubar, :root[data-theme="glass"] #toolbar, :root[data-theme="glass"] #statusbar,
+:root[data-theme="glass"] .dock, :root[data-theme="glass"] .modal { backdrop-filter: blur(var(--blur)) saturate(1.3); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.3); }
+:root[data-theme="glass"] button.primary { background: linear-gradient(180deg, #35a8dd, var(--accent2)); }
+/* モノクロ: ぼかしと色を排し、境界線と明暗だけで分ける */
+:root[data-theme="mono"] .menu, :root[data-theme="mono"] .toast, :root[data-theme="mono"] .vp-stats { backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme="mono"] button.primary { box-shadow: none; }
+:root[data-theme="mono"] .dtab.sel, :root[data-theme="mono"] .stab.sel { box-shadow: inset 0 2px 0 var(--fg); }
+:root[data-theme="mono"] .tbtn.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--fg); }
+/* Frutiger Aero: 空から水面へのグラデーション＋つやのあるボタン・パネル上端の光 */
+:root[data-theme="frutiger"] body { background: linear-gradient(165deg, #d9f4fb 0%, #9fd3e8 42%, #6fb9d8 72%, #8fd0b8 100%); }
+:root[data-theme="frutiger"] #menubar, :root[data-theme="frutiger"] #toolbar, :root[data-theme="frutiger"] #statusbar,
+:root[data-theme="frutiger"] .dock, :root[data-theme="frutiger"] .modal { backdrop-filter: blur(var(--blur)) saturate(1.45); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.45); }
+:root[data-theme="frutiger"] button { background: linear-gradient(180deg, rgba(255,255,255,.95), var(--bg3)); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 3px rgba(10,100,140,.18); }
+:root[data-theme="frutiger"] button:hover:not(:disabled) { background: linear-gradient(180deg, #ffffff, var(--bg4)); }
+:root[data-theme="frutiger"] button.primary { background: linear-gradient(180deg, #4fd2e8, var(--accent2)); }
+:root[data-theme="frutiger"] button.danger { background: linear-gradient(180deg, #f87171, var(--danger-bg)); }
+:root[data-theme="frutiger"] .menu, :root[data-theme="frutiger"] .toast { box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.85); }
 
 /* ---------------- タッチ・小画面 ---------------- */
 #app { height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

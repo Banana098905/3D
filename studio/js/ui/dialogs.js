@@ -38,7 +38,7 @@ export async function preferencesDialog(studio, shortcuts) {
   const P = studio.prefs, tabs = h('div.ptabs'), pane = h('div.ppane'), pages = {};
   const page = (id, label, build) => { pages[id] = { label, build }; };
   page('general', '一般', el => {
-    el.append(row('テーマ', selectInput({ value: P.theme, options: [['dark', 'ダーク（標準）'], ['darker', 'ブラック'], ['light', 'ライト']], onChange: v => studio.setPref('theme', v) })).el,
+    el.append(row('テーマ', selectInput({ value: P.theme, options: [['dark', 'ダーク（標準）'], ['darker', 'ブラック'], ['light', 'ライト'], ['glass', '淡い水色ガラス'], ['mono', 'モノクロ'], ['frutiger', 'Frutiger Aero']], onChange: v => studio.setPref('theme', v) })).el,
       row('フォントサイズ', numberInput({ value: P.fontSize, min: 10, max: 20, step: 1, precision: 0, int: true, onChange: v => studio.setPref('fontSize', v) })).el,
       row('自動保存（ブラウザ内）', checkbox({ value: P.autosave, onChange: v => studio.setPref('autosave', v) })).el,
       row('削除前に確認', checkbox({ value: P.confirmDelete, onChange: v => studio.setPref('confirmDelete', v) })).el);
