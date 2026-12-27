@@ -163,6 +163,7 @@ export function workerMain() {
 
   function dispatchEvents(events) {
     for (const ev of events || []) {
+      if (ev.type === 'ui') { const target = ents.get(ev.id); for (const inst of instances) if (inst.started) call(inst, 'onUIButton', target || null); continue; }
       const A = ents.get(ev.a), B = ents.get(ev.b), name = ev.sensor ? (ev.type === 'enter' ? 'onTriggerEnter' : 'onTriggerExit') : (ev.type === 'enter' ? 'onCollisionEnter' : 'onCollisionExit');
       for (const inst of instances) { if (inst.ent === A && B) call(inst, name, B); else if (inst.ent === B && A) call(inst, name, A); }
     }

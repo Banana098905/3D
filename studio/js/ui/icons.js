@@ -78,7 +78,34 @@ const PATHS = {
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 18 5-5 3 3 2.5-2.5L20 18"/>',
   puzzle: '<path d="M10 4.5a2.2 2.2 0 1 1 4 0V7h6.5v6.5H18a2.2 2.2 0 1 0 0 4h2.5V20H14v-2.5a2.2 2.2 0 1 0-4 0V20H3.5v-6.5H6a2.2 2.2 0 1 0 0-4H3.5V7H10Z"/>',
+  bubbles: '<circle cx="8" cy="14" r="4.5"/><circle cx="16.5" cy="9" r="3.2"/><circle cx="17.5" cy="16.5" r="2.2"/><path d="M6.5 12.2a2.6 2.6 0 0 1 1.6-1.5"/>',
+  droplet: '<path d="M12 3.5c2.8 3.6 5.5 7.2 5.5 10.3a5.5 5.5 0 0 1-11 0C6.5 10.7 9.2 7.1 12 3.5Z"/><path d="M9.5 14a2.6 2.6 0 0 0 1.8 3"/>',
+  glow: '<circle cx="12" cy="12" r="3"/><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2M6.7 6.7l1.4 1.4M15.9 15.9l1.4 1.4M17.3 6.7l-1.4 1.4M8.1 15.9l-1.4 1.4"/>',
   film: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>',
+  // アニメーション
+  animation: '<path d="M3 12c2.5-5 5-5 7.5 0s5 5 7.5 0 2.2-3.4 3-4.5"/><circle cx="5.5" cy="8.6" r="1.4"/>',
+  'anim-float': '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M9.8 3.8 12 1.6l2.2 2.2M12 18.5v3M9.8 20.2 12 22.4l2.2-2.2"/>',
+  'anim-sway': '<path d="M12 3v3"/><path d="M12 6 6.5 16"/><circle cx="6" cy="17.5" r="2.6"/><path d="M15.5 13.5a7 7 0 0 1 2 4.5M18.8 12.6a10 10 0 0 1 2.4 6.2"/>',
+  'anim-breathe': '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2.6M9.9 4.2 12 2l2.1 2.2M12 18.4V21M9.9 19.8 12 22l2.1-2.2M3 12h2.6M4.2 9.9 2 12l2.2 2.1M18.4 12H21M19.8 9.9 22 12l-2.2 2.1"/>',
+  'anim-patrol': '<circle cx="12" cy="12" r="3.6"/><path d="M5.5 12H2.8M4.6 9.9 2.4 12l2.2 2.1M18.5 12h2.7M19.4 9.9 21.6 12l-2.2 2.1"/>',
+  'anim-bounce': '<circle cx="12" cy="7" r="3.2"/><path d="M4 20.5h16M7.5 16.5a6.5 6.5 0 0 0 9 0"/>',
+  // 画面UI
+  'screen-ui': '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01M7 13h6M7 16.5h10"/>',
+  'ui-text': '<path d="M5 6.5V4.5h14v2M12 4.5v15M9 19.5h6"/>',
+  'ui-button': '<rect x="3.5" y="8" width="17" height="8" rx="4"/><path d="M8.5 12h7"/>',
+  'ui-bar': '<rect x="3" y="9.5" width="18" height="5" rx="2.5"/><path d="M3 12h11"/>',
+  // ゲームのルール
+  rule: '<path d="M5 4v16M5 5h11l-2.5 3.5L16 12H5"/>',
+  'rule-touch': '<circle cx="8" cy="12" r="4"/><circle cx="17" cy="12" r="4"/><path d="M12 8.5v7"/>',
+  'rule-timer': '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 2.5h5M12 2.5v3"/>',
+  'rule-score': '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9Z"/>',
+  'rule-door': '<path d="M6 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M3.5 21h17"/><circle cx="13.5" cy="12" r=".9" fill="currentColor"/>',
+  // 置ける地形の筆
+  'terrain-raise': '<path d="M3 19h18"/><path d="M6 19c2-6 4-9 6-9s4 3 6 9"/><path d="M12 6.5v-3M10.2 5.2 12 3.4l1.8 1.8"/>',
+  'terrain-lower': '<path d="M3 8h18"/><path d="M6 8c2 6 4 9 6 9s4-3 6-9"/><path d="M12 20.5v-3M10.2 19.2l1.8 1.8 1.8-1.8"/>',
+  'terrain-flatten': '<path d="M3 15h18"/><path d="M6 15c1.5-3 3.5-4 6-4s4.5 1 6 4"/><path d="M12 7.5v-3M10.2 6.2 12 4.4l1.8 1.8"/>',
+  'terrain-smooth': '<path d="M3 16c3-5 6-5 9 0s6 5 9 0"/><path d="M3 20.5h18"/>',
+  'ui-panel': '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9.5h16M7.5 13h9M7.5 16h6"/>',
 };
 
 export const hasIcon = name => Object.prototype.hasOwnProperty.call(PATHS, name);

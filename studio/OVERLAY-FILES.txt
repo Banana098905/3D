@@ -139,3 +139,10 @@ studio/js/ui/code-io-dialog.js
 studio/js/core/html-bundle.js
 studio/js/core/openai.js
 studio/js/ui/ai-chat-dialog.js
+studio/js/core/material-presets.js
+studio/js/core/effects.js
+studio/js/core/animations.js
+studio/js/core/screen-ui.js
+studio/js/core/sounds.js
+studio/js/core/rules.js
+studio/js/core/terrain-patch.js

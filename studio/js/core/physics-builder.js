@@ -12,6 +12,7 @@ import { ME } from './engine-loader.js';
 import { eulerToQuat, quatMul, quatInv, rotateVec, mDecompose, DEG, v3 } from './mathx.js';
 import { worldMatrix } from './document.js';
 import { primitiveHalfExtents } from './primitives.js';
+import { normalizeTerrainComponent } from './terrain-patch.js';
 
 export class PhysicsBinding {
   constructor({ engine, instance, doc, assets, onEvent = () => {}, onWarn = () => {} }) {
@@ -28,13 +29,13 @@ export class PhysicsBinding {
   }
   buildAll() {
     const ids = Object.keys(this.doc.entities);
-    for (const id of ids) { const C = this.doc.entities[id].components; if (C.RigidBody || C.Collider) this._addBody(id); }
+    for (const id of ids) { const C = this.doc.entities[id].components; if (C.RigidBody || C.Collider || C.Terrain) this._addBody(id); }
     for (const id of ids) if (this.doc.entities[id].components.Joint) this._addJoint(id);
   }
   addEntity(id) { this.addEntities([id]); }
   /** 複数エンティティを 2 パスで登録（先に全ボディ、次に Joint）。実行中の spawn 用。 */
   addEntities(ids) {
-    for (const id of ids) { const e = this.doc.entities[id]; if (e && (e.components.RigidBody || e.components.Collider)) this._addBody(id); }
+    for (const id of ids) { const e = this.doc.entities[id]; if (e && (e.components.RigidBody || e.components.Collider || e.components.Terrain)) this._addBody(id); }
     for (const id of ids) { const e = this.doc.entities[id]; if (e && e.components.Joint) this._addJoint(id); }
   }
   handleOf(id) { return this.handles.has(id) ? this.handles.get(id) : null; }
@@ -42,6 +43,14 @@ export class PhysicsBinding {
   /** コライダー記述（addBody に渡す shape 部分）と本体の種別を返す。 */
   shapeFor(e) {
     const C = e.components, col = C.Collider || { shape: 'auto' }, W = mDecompose(worldMatrix(this.doc, e.id)), s = W.s.map(Math.abs), q = W.q;
+    if (C.Terrain) {
+      // 置ける地形は高さ場コライダー（静的・軸平行）。高さはワールド Y、原点は格子の左下。
+      const T = normalizeTerrainComponent(C.Terrain), cellX = T.size * s[0] / T.resolution, cellZ = T.size * s[2] / T.resolution;
+      if (Math.abs(cellX - cellZ) > 1e-6 || Math.abs(q[0]) > 1e-4 || Math.abs(q[1]) > 1e-4 || Math.abs(q[2]) > 1e-4)
+        if (this.onWarn) this.onWarn('地形「' + e.name + '」: 回転・縦横で違う拡大では当たり判定が見た目とずれます（高さ場は軸平行のみ）。');
+      return { shape: 'heightfield', heightfield: { heights: T.heights.map(h => W.p[1] + h * s[1]), nx: T.resolution, nz: T.resolution, cell: (cellX + cellZ) / 2 },
+        position: [W.p[0] - T.size * s[0] / 2, 0, W.p[2] - T.size * s[2] / 2] };
+    }
     const maxS = Math.max(s[0], s[1], s[2]);
     if (col.shape === 'sphere') return { shape: 'sphere', radius: Math.max(0.01, col.radius * maxS) };
     if (col.shape === 'capsule') return { shape: 'capsule', radius: Math.max(0.01, col.radius * Math.max(s[0], s[2])), halfLength: Math.max(0, col.halfLength * s[1]) };
@@ -60,7 +69,7 @@ export class PhysicsBinding {
     const e = this.doc.entities[id]; if (!e || this.handles.has(id)) return null;
     const C = e.components, rb = C.RigidBody, col = C.Collider, W = mDecompose(worldMatrix(this.doc, id));
     let type = rb ? rb.type : 'static'; const sh = this.shapeFor(e);
-    if (sh.shape === 'plane') type = 'static';
+    if (sh.shape === 'plane' || sh.shape === 'heightfield') type = 'static';
     const d = Object.assign({ type, position: W.p, orientation: W.q, userData: { entityId: id } }, sh);
     let friction = rb ? rb.friction : 0.5, restitution = rb ? rb.restitution : 0;
     if (col && col.physMaterial) { const pm = this.assets.physMaterial(col.physMaterial); if (pm) { friction = pm.friction; restitution = pm.restitution; } }

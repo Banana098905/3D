@@ -12,10 +12,15 @@ import { SceneInstance } from '../core/scene-builder.js';
 import { EnvironmentController } from '../core/environment.js';
 import { TerrainSystem } from '../core/terrain-system.js';
 import { PhysicsBinding } from '../core/physics-builder.js';
-import { TerrainEditCommand } from '../core/commands.js';
+import { TerrainEditCommand, SetPathCommand } from '../core/commands.js';
+import { clone } from '../core/util.js';
+import { normalizeTerrainComponent, applyTerrainBrush, sampleTerrainHeight } from '../core/terrain-patch.js';
 import { worldMatrix, forEachEntity, PRIMITIVE_KINDS } from '../core/document.js';
-import { mDecompose, mPoint, rotateVec, v3, rayPlane, DEG, snap as snapv } from '../core/mathx.js';
+import { mDecompose, mPoint, mDir, mInvert, rotateVec, v3, rayPlane, DEG, snap as snapv } from '../core/mathx.js';
 import { Gizmo } from './gizmo.js';
+import { EffectEmitters } from '../core/effects.js';
+import { AnimationPlayer } from '../core/animations.js';
+import { ScreenUIOverlay } from '../core/screen-ui.js';
 
 const SHOW_DEFAULT = { grid: true, axes: true, icons: true, localAxes: true, colliders: false, joints: false, bodyInfo: false, wireframe: false, sceneLights: true, stats: true };
 
@@ -23,8 +28,8 @@ export class Viewport {
   constructor(studio, host) {
     this.studio = studio; this.host = host; this.show = Object.assign({}, SHOW_DEFAULT, studio.prefs.viewShow || {});
     this.engine = null; this.instance = null; this.env = null; this.terrain = null; this.gizmo = new Gizmo(this); this.cameraView = null;
-    this.markers = []; this.keys = new Set(); this._overlayDirty = true; this._lightsDirty = true; this._lastCamKey = ''; this._drag = null; this._brush = null; this.hoverBrush = null; this._scatterQueue = new Set();
-    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false;
+    this.markers = []; this.keys = new Set(); this._overlayDirty = true; this._lightsDirty = true; this._lastCamKey = ''; this._drag = null; this._brush = null; this.hoverBrush = null; this.hoverPatch = null; this._scatterQueue = new Set();
+    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false; this.effects = null; this.animations = null; this._animDt = 0; this.screenUI = null;
   }
   get height() { return this.host.clientHeight || 1; }
   get width() { return this.host.clientWidth || 1; }
@@ -35,14 +40,19 @@ export class Viewport {
     this.canvas = document.createElement('canvas'); this.canvas.style.cssText = 'width:100%;height:100%;display:block;outline:none'; this.canvas.tabIndex = 0;
     this.overlay = document.createElement('canvas'); this.overlay.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none'; this.octx = this.overlay.getContext('2d');
     this.statsEl = document.createElement('div'); this.statsEl.className = 'vp-stats'; this.host.style.position = 'relative'; this.host.append(this.canvas, this.overlay, this.statsEl);
+    this.screenUI = new ScreenUIOverlay(this.host, { edit: true,
+      onSelect: (id, ev) => { if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) st.select([id], 'toggle'); else if (!st.selection.includes(id)) st.select([id]); },
+      onMove: (id, x, y, commit) => { const e = st.scene.entities[id]; if (!e || !e.components.ScreenUI) return; this._uiDragging = !commit; st.setEntityPath([id], 'components.ScreenUI', Object.assign({}, e.components.ScreenUI, { x, y }), { name: '画面UIを移動', mergeKey: 'screenui.move' }); } });
     this.engine = ME_.create({ canvas: this.canvas, controls: { distance: 14 }, defaultLights: false, antialias: true, quality: 'high', background: '#1b2a3d', autoStart: true, onError: e => st.log.error((e && e.message) || String(e), 'engine') });
     this.controls = this.engine.controls; this.controls.detach(); this.controls.maxPitch = 1.55; this.controls.minPitch = -1.55; this.controls.minDistance = 0.1;
     this.helpers = new ME_.Group('EditorHelpers'); this.engine.scene.add(this.helpers);
     this.headAmbient = new ME_.AmbientLight(0xffffff, 0.35); this.headSun = new ME_.DirectionalLight(0xffffff, 0.85, { castShadow: false }); this.helpers.add(this.headAmbient); this.helpers.add(this.headSun);
     this.terrain = new TerrainSystem({ engine: this.engine, getDoc: () => st.scene.terrain, rigid: null, onWarn: m => st.log.warn(m, 'terrain') }); st.terrain = this.terrain;
+    this.effects = new EffectEmitters({ ParticleSystem: ME_.ParticleSystem, addMesh: m => this.engine.add(m), addSystem: ps => this.engine.addSystem(ps), getNode: id => this.instance && this.instance.getNode(id), onWarn: m => st.log.warn(m, 'effect') });
+    this.animations = new AnimationPlayer({ getNode: id => this.instance && this.instance.getNode(id) });
     this._rect = this.host.getBoundingClientRect(); this._bind(); this.rebuildGrid(); this.onSceneChanged();
     this.engine.addUpdate(dt => this._update(dt)); this.engine.on('beforeRender', () => this._beforeRender()); this.engine.on('afterRender', () => this._afterRender());
-    st.on('change', c => this._onChange(c)); st.on('scene', () => this.onSceneChanged()); st.on('selection', () => this.requestOverlay()); st.on('tool', () => { this.requestOverlay(); if (st.tool !== 'terrain') this.hoverBrush = null; });
+    st.on('change', c => this._onChange(c)); st.on('scene', () => this.onSceneChanged()); st.on('selection', () => { this.requestOverlay(); if (this.screenUI) this.screenUI.sync(st.scene, st.selection); }); st.on('tool', () => { this.requestOverlay(); if (st.tool !== 'terrain') { this.hoverBrush = null; this.hoverPatch = null; } });
     st.on('prefs', k => { if (k === 'gridSize' || k === 'gridExtent') this.rebuildGrid(); });
     st.viewport = this; return this;
   }
@@ -56,6 +66,9 @@ export class Viewport {
     this.env = new EnvironmentController(this.engine, this.instance, { onWarn: m => st.log.warn(m, 'environment') }); this.env.apply(st.scene.environment);
     const c = st.scene.editor && st.scene.editor.camera; if (c) { this.controls.target.set(c.target); this.controls.distance = c.distance; this.controls.yaw = c.yaw; this.controls.pitch = c.pitch; }
     this.controls.update(); this.cameraView = null; this._applyLightMode(); this._lightsDirty = true; this.requestOverlay(); void ME_;
+    if (this.effects) this.effects.sync(st.scene);
+    if (this.animations) { this.animations.reset(); this.animations.sync(st.scene); }
+    if (this.screenUI) this.screenUI.sync(st.scene, st.selection);
   }
   storeCameraInScene() {
     const sc = this.studio.scene; if (!sc || !this.controls) return; sc.editor = sc.editor || {};
@@ -79,6 +92,9 @@ export class Viewport {
     } else if (c.kind === 'asset') {
       for (const e of Object.values(st.scene.entities)) { const M = e.components.Material; if (M && (M.asset === c.id || (M.props && M.props.map === c.id)) || (e.components.Mesh && e.components.Mesh.asset === c.id)) inst.rebuildEntity(e.id); }
     } else if (c.kind === 'terrainEdit') this.rebuildScatters();
+    if (this.effects && (c.kind === 'structure' || c.kind === 'entities')) this.effects.sync(st.scene);
+    if (this.animations && (c.kind === 'structure' || c.kind === 'entities')) this.animations.sync(st.scene);
+    if (this.screenUI && !this._uiDragging && (c.kind === 'structure' || c.kind === 'entities')) this.screenUI.sync(st.scene, st.selection);
     this.requestOverlay();
   }
   _hasScatter(id) { const st = this.studio; for (let e = st.scene.entities[id]; e; e = e.parent ? st.scene.entities[e.parent] : null) if (e.components.Scatter) return true; return false; }
@@ -191,7 +207,7 @@ export class Viewport {
     this._rect = this.host.getBoundingClientRect(); const d = this._drag, lx = e.clientX - this._rect.left, ly = e.clientY - this._rect.top, st = this.studio;
     if (!d) {
       if (!this.cameraView && this.gizmo.active) this.gizmo.setHover(this.gizmo.hitTest(lx, ly));
-      if (st.tool === 'terrain' && this.terrain.active) this._brushHover(e);
+      if (st.tool === 'terrain') this._brushHover(e);
       return;
     }
     const dx = e.clientX - d.lastX, dy = e.clientY - d.lastY; d.lastX = e.clientX; d.lastY = e.clientY;
@@ -233,24 +249,91 @@ export class Viewport {
     st.select(ids, d.ctrl || d.shift ? 'add' : 'set');
   }
 
-  /* ---------------- 地形ブラシ ---------------- */
+  /* ---------------- 地形ブラシ（置ける地形 / 大きなストリーミング地形 共通） ---------------- */
   _brushPoint(e) { if (!this.terrain.active) return null; const ray = this.rayAt(e.clientX, e.clientY), t = this.terrain.raycast(ray.o, ray.d); return t ? t.point : null; }
-  _brushHover(e) { this.hoverBrush = this._brushPoint(e); this.requestOverlay(); }
+  /** ポインタの下にある置ける地形 { id, local:[x,z], point }。無ければ null。 */
+  _patchAt(e, onlyId = null) {
+    const st = this.studio;
+    const hit = this.engine.pick(e.clientX, e.clientY, { filter: n => !!n.userData.studioId && !n.userData.noPick });
+    if (hit) {
+      const id = this.instance.entityIdFromNode(hit.object), ent = id && st.scene.entities[id];
+      if (ent && ent.components.Terrain && (!onlyId || id === onlyId)) {
+        const inv = mInvert(worldMatrix(st.scene, id));
+        if (inv) { const lp = mPoint(inv, Array.from(hit.point)); return { id, local: [lp[0], lp[2]], point: Array.from(hit.point) }; }
+      }
+      if (!onlyId) return null; // 他の物の下にある地形は彫らない
+    }
+    if (!onlyId) return null;
+    // ドラッグ中にメッシュから外れたら、地形のローカル平面との交点で続ける
+    const ent = st.scene.entities[onlyId]; if (!ent || !ent.components.Terrain) return null;
+    const inv = mInvert(worldMatrix(st.scene, onlyId)); if (!inv) return null;
+    const ray = this.rayAt(e.clientX, e.clientY), o = mPoint(inv, ray.o), d = mDir(inv, ray.d);
+    if (Math.abs(d[1]) < 1e-6) return null;
+    const t = -o[1] / d[1]; if (t < 0) return null;
+    const comp = normalizeTerrainComponent(ent.components.Terrain), half = comp.size / 2 + comp.brush.radius;
+    const lx = o[0] + d[0] * t, lz = o[2] + d[2] * t;
+    if (Math.abs(lx) > half || Math.abs(lz) > half) return null;
+    const local = [Math.max(-comp.size / 2, Math.min(comp.size / 2, lx)), Math.max(-comp.size / 2, Math.min(comp.size / 2, lz))];
+    return { id: onlyId, local, point: mPoint(worldMatrix(st.scene, onlyId), [local[0], sampleTerrainHeight(comp, local[0], local[1]), local[1]]) };
+  }
+  _brushHover(e) {
+    const patch = this._patchAt(e);
+    this.hoverPatch = patch; this.hoverBrush = patch ? null : this._brushPoint(e);
+    this.requestOverlay();
+  }
   _startBrush(e, base) {
-    const st = this.studio; if (!this.terrain.active) { st.log.warn('地形がありません。Terrain > 地形を作成 を実行してください。', 'terrain'); return; }
+    const st = this.studio, patch = this._patchAt(e);
+    if (patch) {
+      const ent = st.scene.entities[patch.id];
+      ent.components.Terrain = normalizeTerrainComponent(ent.components.Terrain);
+      if (!st.selection.includes(patch.id)) st.select([patch.id]);
+      this._drag = { kind: 'brush', ...base, patchId: patch.id, before: clone(ent.components.Terrain), lastLocal: null, lastT: 0 };
+      this._patchApply(patch, e.shiftKey);
+      return;
+    }
+    if (!this.terrain.active) {
+      const anyPatch = Object.values(st.scene.entities).some(x => x.components.Terrain);
+      st.log.warn(anyPatch ? '筆は地形の上でドラッグしてください。' : '地形がありません。GameObject > 地形（筆で盛る・削る）で置くか、Terrain > 大きな地形を作成 を実行してください。', 'terrain');
+      return;
+    }
     const p = this._brushPoint(e); this._drag = { kind: 'brush', ...base, n0: st.scene.terrain.edits.length, lastP: null, lastT: 0 }; if (p) this._brushApply(p, e.shiftKey);
+  }
+  _patchApply(patch, invert) {
+    const d = this._drag, st = this.studio, ent = st.scene.entities[patch.id];
+    if (!ent || !ent.components.Terrain) return;
+    applyTerrainBrush(ent.components.Terrain, patch.local[0], patch.local[1], invert);
+    this.instance.rebuildEntity(patch.id);
+    d.lastLocal = patch.local; d.lastT = performance.now(); this.hoverPatch = patch; this.hoverBrush = null; this.requestOverlay();
   }
   _brushApply(p, invert) {
     const d = this._drag, st = this.studio, b = st.scene.terrain.brush;
     this.terrain.applyBrush(p[0], p[2], b, invert); d.lastP = p; d.lastT = performance.now(); this.hoverBrush = p; this.requestOverlay();
   }
   _brushMove(e) {
-    const d = this._drag, p = this._brushPoint(e); if (!p) return; this.hoverBrush = p; this.requestOverlay();
+    const d = this._drag;
+    if (d.patchId) {
+      const patch = this._patchAt(e, d.patchId); if (!patch) return;
+      this.hoverPatch = patch; this.requestOverlay();
+      const ent = this.studio.scene.entities[d.patchId], radius = ent ? normalizeTerrainComponent(ent.components.Terrain).brush.radius : 3;
+      const spacing = Math.max(0.1, radius * 0.25);
+      if (!d.lastLocal || Math.hypot(patch.local[0] - d.lastLocal[0], patch.local[1] - d.lastLocal[1]) >= spacing || performance.now() - d.lastT > 120) this._patchApply(patch, e.shiftKey);
+      return;
+    }
+    const p = this._brushPoint(e); if (!p) return; this.hoverBrush = p; this.requestOverlay();
     const b = this.studio.scene.terrain.brush, spacing = Math.max(0.5, b.radius * 0.25);
     if (!d.lastP || Math.hypot(p[0] - d.lastP[0], p[2] - d.lastP[2]) >= spacing || performance.now() - d.lastT > 120) this._brushApply(p, e.shiftKey);
   }
   _endBrush(d) {
-    const st = this.studio, edits = st.scene.terrain.edits;
+    const st = this.studio;
+    if (d.patchId) {
+      const ent = st.scene.entities[d.patchId];
+      if (ent && ent.components.Terrain && JSON.stringify(d.before) !== JSON.stringify(ent.components.Terrain)) {
+        st.commitExecuted(new SetPathCommand({ kind: 'entity', id: d.patchId }, 'components.Terrain', d.before, clone(ent.components.Terrain), { name: '地形を彫る' }));
+        st.notify({ kind: 'entities', ids: [d.patchId], aspects: ['component'] });
+      }
+      return;
+    }
+    const edits = st.scene.terrain.edits;
     if (edits.length > d.n0) { st.commitExecuted(new TerrainEditCommand(d.n0, edits.slice(d.n0), '地形編集')); st.notify({ kind: 'terrainEdit' }); }
   }
 
@@ -282,6 +365,8 @@ export class Viewport {
     if (this._lightsDirty) { this.instance.syncAllLights(); this._lightsDirty = false; }
     if (this._scatterQueue.size) { for (const id of this._scatterQueue) { for (let e = st.scene.entities[id]; e; e = e.parent ? st.scene.entities[e.parent] : null) if (e.components.Scatter) this.instance.rebuildEntity(e.id); } this._scatterQueue.clear(); }
     const t = c.target; this.terrain.update([t[0], t[1], t[2]], this.engine.camera); this.env.update(dt);
+    if (!this.paused) this._animDt += dt;
+    if (this.effects && !this.paused) this.effects.update(dt, st.scene);
     // ヘッドライトの向きをカメラに追従
     const cp = this.engine.camera.position; this.headSun.direction[0] = t[0] - cp[0] + 0.3 * c.distance; this.headSun.direction[1] = -c.distance * 0.8 - 1; this.headSun.direction[2] = t[2] - cp[2] - 0.2 * c.distance;
     // 統計表示
@@ -293,6 +378,8 @@ export class Viewport {
     this.statsEl.textContent = 'FPS ' + s.fps.toFixed(0) + '  描画 ' + s.drawCalls + '  三角形 ' + s.triangles + '  オブジェクト ' + Object.keys(st.scene.entities).length + (tw ? '  チャンク ' + ((tw.chunks && tw.chunks.loaded) ?? '?'): '');
   }
   _beforeRender() {
+    // アニメーションは描画直前に適用する（編集操作で戻された姿勢を基準に相対オフセットを重ねる）
+    if (this.animations && !this.paused) { this.animations.update(this._animDt, this.studio.scene); this._animDt = 0; if (this.animations.affectsLights) this.instance.syncAllLights(); if (this.animations.active) this.requestOverlay(); }
     const cam = this.engine.camera;
     if (this.cameraView) {
       const g = this.instance.getNode(this.cameraView), e = this.studio.scene.entities[this.cameraView];
@@ -331,7 +418,8 @@ export class Viewport {
     const st = this.studio, inst = this.instance;
     for (const [id, g] of inst.nodes) {
       const e = st.scene.entities[id]; if (!e || !e.visible) continue; const C = e.components;
-      if (C.Mesh && !C.Light) continue; // メッシュは本体が見えるのでアイコン不要
+      if (C.ScreenUI) continue; // 画面UIはオーバーレイで見えるので3Dアイコン不要
+      if ((C.Mesh || C.Terrain) && !C.Light) continue; // メッシュ・地形は本体が見えるのでアイコン不要
       if (!this.show.icons && !st.selection.includes(id)) continue;
       const m = g.updateWorldMatrix(), p = this.project([m[12], m[13], m[14]]); if (!p) continue; const sel = st.selection.includes(id);
       this.markers.push({ id, x: p[0], y: p[1] }); ctx.lineWidth = 1.5; ctx.strokeStyle = sel ? '#ff9d2e' : 'rgba(220,230,245,.85)'; ctx.fillStyle = ctx.strokeStyle;
@@ -363,7 +451,25 @@ export class Viewport {
     }
   }
   _drawBrush(ctx) {
-    const st = this.studio; if (st.tool !== 'terrain' || !this.hoverBrush || !this.terrain.active) return; const b = st.scene.terrain.brush, p = this.hoverBrush; ctx.strokeStyle = b.mode === 'lower' ? '#f87171' : b.mode === 'flatten' ? '#facc15' : '#4ade80'; ctx.lineWidth = 2; ctx.beginPath(); let first = true;
+    const st = this.studio; if (st.tool !== 'terrain') return;
+    if (this.hoverPatch) {
+      const ent = st.scene.entities[this.hoverPatch.id]; if (!ent || !ent.components.Terrain) return;
+      const comp = normalizeTerrainComponent(ent.components.Terrain), b = comp.brush, [lx, lz] = this.hoverPatch.local, W = worldMatrix(st.scene, ent.id);
+      ctx.strokeStyle = b.mode === 'lower' ? '#f87171' : b.mode === 'flatten' ? '#facc15' : b.mode === 'smooth' ? '#c084fc' : '#4ade80';
+      ctx.lineWidth = 2; ctx.beginPath(); let first = true;
+      for (let k = 0; k <= 48; k++) {
+        const a = k / 48 * Math.PI * 2, x = lx + Math.cos(a) * b.radius, z = lz + Math.sin(a) * b.radius;
+        const s = this.project(mPoint(W, [x, sampleTerrainHeight(comp, x, z) + 0.08, z]));
+        if (!s) { first = true; continue; }
+        if (first) { ctx.moveTo(s[0], s[1]); first = false; } else ctx.lineTo(s[0], s[1]);
+      }
+      ctx.stroke();
+      const c = this.project(mPoint(W, [lx, sampleTerrainHeight(comp, lx, lz) + 0.12, lz]));
+      if (c) { ctx.beginPath(); ctx.arc(c[0], c[1], 3, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
+      return;
+    }
+    if (!this.hoverBrush || !this.terrain.active) return;
+    const b = st.scene.terrain.brush, p = this.hoverBrush; ctx.strokeStyle = b.mode === 'lower' ? '#f87171' : b.mode === 'flatten' ? '#facc15' : '#4ade80'; ctx.lineWidth = 2; ctx.beginPath(); let first = true;
     for (let k = 0; k <= 48; k++) { const a = k / 48 * Math.PI * 2, x = p[0] + Math.cos(a) * b.radius, z = p[2] + Math.sin(a) * b.radius, y = this.terrain.heightAt(x, z) + 0.15, s = this.project([x, y, z]); if (!s) { first = true; continue; } if (first) { ctx.moveTo(s[0], s[1]); first = false; } else ctx.lineTo(s[0], s[1]); } ctx.stroke();
     const c = this.project([p[0], p[1] + 0.2, p[2]]); if (c) { ctx.beginPath(); ctx.arc(c[0], c[1], 3, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
   }
@@ -375,7 +481,7 @@ export class Viewport {
     const st = this.studio; if (!this.show.colliders && !this.show.joints && !this.show.bodyInfo) return;
     const doc = st.scene, shaper = { doc, instance: this.instance };
     forEachEntity(doc, e => {
-      const C = e.components; if (!e.visible || !(C.RigidBody || C.Collider)) return;
+      const C = e.components; if (!e.visible || !(C.RigidBody || C.Collider || C.Terrain)) return;
       const W = mDecompose(worldMatrix(doc, e.id)); let sh; try { sh = PhysicsBinding.prototype.shapeFor.call(shaper, e); } catch (_) { return; }
       const type = C.RigidBody ? C.RigidBody.type : 'static', trig = C.Collider && C.Collider.isTrigger;
       const col = trig ? '#e879f9' : type === 'dynamic' ? '#4ade80' : type === 'kinematic' ? '#facc15' : '#60a5fa';
@@ -399,6 +505,11 @@ export class Viewport {
       this._circle(ctx, top, ay, r, null); this._circle(ctx, bot, ay, r, null);
       for (const d of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) { const s = v3.scale(rotateVec(q, d), r); this._line3(ctx, v3.add(top, s), v3.add(bot, s)); }
       for (const d of [[1, 0, 0], [0, 0, 1]]) { const dd = rotateVec(q, d); for (const [c, sgn] of [[top, 1], [bot, -1]]) { let prev = null; for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI, p = v3.add(c, v3.add(v3.scale(dd, Math.cos(a) * r), v3.scale(ay, sgn * Math.sin(a) * r))); if (prev) this._line3(ctx, prev, p); prev = p; } } }
+    } else if (sh.shape === 'heightfield') {
+      const hf = sh.heightfield, x0 = sh.position[0], z0 = sh.position[2], x1 = x0 + hf.nx * hf.cell, z1 = z0 + hf.nz * hf.cell;
+      let lo = Infinity, hi = -Infinity; for (const h of hf.heights) { if (h < lo) lo = h; if (h > hi) hi = h; }
+      const c = [[x0, lo, z0], [x1, lo, z0], [x1, lo, z1], [x0, lo, z1], [x0, hi, z0], [x1, hi, z0], [x1, hi, z1], [x0, hi, z1]];
+      for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) this._line3(ctx, c[a], c[b]);
     } else if (sh.shape === 'plane') { const n = sh.normal, t = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = v3.norm(v3.cross(n, t)), w = v3.cross(n, u), c = v3.scale(n, sh.offset), E = 5; const pts = [[-E, -E], [E, -E], [E, E], [-E, E]].map(p => v3.add(c, v3.add(v3.scale(u, p[0]), v3.scale(w, p[1])))); for (let k = 0; k < 4; k++) this._line3(ctx, pts[k], pts[(k + 1) % 4]); }
   }
   _circle(ctx, c, axis, r) {
@@ -410,6 +521,6 @@ export class Viewport {
   /** Play 中は編集用エンジンを止めて GPU を空ける。 */
   suspend() { this.paused = true; try { this.engine.stop(); } catch (_) { /* 無視 */ } }
   resume() { this.paused = false; try { this.engine.start(); } catch (_) { /* 無視 */ } this.requestOverlay(); }
-  dispose() { if (this.env) this.env.dispose(); if (this.instance) this.instance.dispose(); this.terrain.dispose(); this.engine.dispose(); this.host.innerHTML = ''; }
+  dispose() { if (this.screenUI) this.screenUI.dispose(); if (this.animations) this.animations.dispose(); if (this.effects) this.effects.dispose(); if (this.env) this.env.dispose(); if (this.instance) this.instance.dispose(); this.terrain.dispose(); this.engine.dispose(); this.host.innerHTML = ''; }
 }
 export { PRIMITIVE_KINDS };

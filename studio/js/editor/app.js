@@ -105,8 +105,8 @@ export class App {
     this.spaceBtn = h('button.tbtn.wide', { title: '座標系: World / Local (X)', onclick: () => st.runAction('tool.space') }); this.snapBtn = h('button.tbtn.wide', { title: 'スナップ ON/OFF (Shift+G)。値は環境設定で変更', onclick: () => st.runAction('tool.snap') });
     const g2 = h('div.tgroup', this.spaceBtn, this.snapBtn);
     const pal = h('div.tgroup.palette', { title: 'クリックで作成 / ビューポートへドラッグして配置' });
-    for (const k of ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus', 'point', 'camera']) {
-      const b = h('button.tbtn.pal', { title: k + ' を作成（ドラッグで配置）', draggable: true, onclick: () => st.create(k) }, icon(CREATE_ICONS[k]));
+    for (const k of ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus', 'terrain', 'point', 'camera']) {
+      const b = h('button.tbtn.pal', { title: (k === 'terrain' ? '地形（筆で盛る・削る）' : k) + ' を作成（ドラッグで配置）', draggable: true, onclick: () => st.create(k) }, icon(CREATE_ICONS[k]));
       b.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-studio-create', k); e.dataTransfer.effectAllowed = 'copy'; }); pal.appendChild(b);
     }
     pal.appendChild(h('button.tbtn.pal', { title: 'その他の作成', onclick: e => showMenu(createMenuItems(st), e.currentTarget) }, icon('plus')));

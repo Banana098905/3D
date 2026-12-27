@@ -180,9 +180,18 @@ export class Studio extends Emitter {
       case 'directional': C.Light = Object.assign(defaultComponent('Light'), { kind: 'directional', intensity: 0.9, castShadow: true }); nm = nm || 'Directional Light'; break;
       case 'point': C.Light = Object.assign(defaultComponent('Light'), { kind: 'point' }); nm = nm || 'Point Light'; break;
       case 'camera': C.Camera = Object.assign(defaultComponent('Camera'), { primary: !Object.values(this.scene.entities).some(e => e.components.Camera) }); nm = nm || 'Camera'; break;
-      case 'audio': C.Audio = defaultComponent('Audio'); nm = nm || 'Audio Source'; break;
+      case 'audio': C.Audio = Object.assign(defaultComponent('Audio'), { builtin: 'click' }); nm = nm || 'Audio Source'; break;
       case 'particles': C.Particles = defaultComponent('Particles'); nm = nm || 'Particle Emitter'; break;
+      case 'terrain': C.Terrain = defaultComponent('Terrain'); C.Material = defaultComponent('Material'); C.Material.props = Object.assign(defaultMaterialProps(), { color: '#ffffff', vertexColors: true }); nm = nm || 'Terrain'; break;
       case 'scatter': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'cone' }); C.Material = Object.assign(defaultComponent('Material'), { props: Object.assign(defaultMaterialProps(), { color: '#3f7a43' }) }); C.Scatter = defaultComponent('Scatter'); nm = nm || 'Scatter'; break;
+      case 'ui-text': case 'ui-button': case 'ui-bar': case 'ui-panel': {
+        const uiKind = kind.slice(3);
+        C.ScreenUI = Object.assign(defaultComponent('ScreenUI'), { kind: uiKind, text: uiKind === 'text' ? 'テキスト' : uiKind === 'button' ? 'ボタン' : '' });
+        if (uiKind === 'button') Object.assign(C.ScreenUI, { anchor: 'bottom-center', x: 0, y: -24, width: 180, height: 48, fontSize: 18, background: '#2f7fe0' });
+        if (uiKind === 'bar') Object.assign(C.ScreenUI, { width: 220, height: 18, fontSize: 14, color: '#4ade80', background: '#1a212d', value: 0.7 });
+        if (uiKind === 'panel') Object.assign(C.ScreenUI, { anchor: 'center', x: 0, y: 0, width: 320, height: 200, fontSize: 16, background: '#141a23', opacity: 0.85 });
+        nm = nm || ({ text: 'UI Text', button: 'UI Button', bar: 'UI Bar', panel: 'UI Panel' })[uiKind]; break;
+      }
       case 'model': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'model', asset }); nm = nm || (this.assets.get(asset) ? this.assets.get(asset).name.replace(/\.[^.]+$/, '') : 'Model'); break;
       default: throw new Error('未知のオブジェクト種別: ' + kind);
     }
@@ -278,6 +287,7 @@ export class Studio extends Emitter {
       const e = this.scene.entities[id]; if (!e || e.components[type]) continue; const c = defaultComponent(type);
       if (type === 'Camera') c.primary = !Object.values(this.scene.entities).some(x => x.components.Camera && x.components.Camera.primary);
       if (type === 'Mesh' && !e.components.Material) { cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Material', undefined, defaultComponent('Material'), { name: 'Material を追加' })); }
+      if (type === 'Terrain' && !e.components.Material) { const m = defaultComponent('Material'); m.props = Object.assign(defaultMaterialProps(), { color: '#ffffff', vertexColors: true }); cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Material', undefined, m, { name: 'Material を追加' })); }
       cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.' + type, undefined, c, { name: type + ' を追加' }));
     }
     if (cmds.length) this.execute(new GroupCommand(cmds, type + ' を追加'));

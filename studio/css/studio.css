@@ -286,6 +286,35 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
 .ai-text { white-space: pre-wrap; word-break: break-word; }
 .ai-input { width: 100%; resize: vertical; }
 
+/* ---------------- 色と素材のプリセット ---------------- */
+.preset-wrap { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.preset-head { font-weight: 600; color: var(--fg); }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+.preset-grid.light { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+.preset-item { position: relative; }
+.preset-main { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--fg2); cursor: pointer; }
+.preset-main:hover { border-color: var(--accent); background: var(--hover); color: var(--fg); }
+.preset-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.preset-chip { display: block; height: 28px; border-radius: calc(var(--radius-s) - 2px); border: 1px solid var(--line2); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -8px 12px rgba(0,0,0,.14); }
+.preset-name { font-size: .78em; line-height: 1.25; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-del { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--line2); border-radius: 50%; color: var(--fg2); cursor: pointer; }
+.preset-del:hover { color: var(--err); border-color: var(--err); }
+
+/* ---------------- エフェクト / アニメーション ---------------- */
+.effect-grid, .anim-grid, .sound-grid, .terrain-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; padding: 4px 8px 8px; }
+.effect-chip, .anim-chip, .sound-chip, .terrain-chip { display: flex; align-items: center; gap: 5px; padding: 6px 7px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--fg2); cursor: pointer; min-width: 0; }
+.effect-chip:hover, .anim-chip:hover, .sound-chip:hover, .terrain-chip:hover { border-color: var(--accent); background: var(--hover); color: var(--fg); }
+.effect-chip:focus-visible, .anim-chip:focus-visible, .sound-chip:focus-visible, .terrain-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.effect-chip.on, .anim-chip.on, .sound-chip.on, .terrain-chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.effect-dot, .sound-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line2); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+.effect-name, .anim-name, .sound-name, .terrain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-item { margin: 0 8px 8px; padding: 6px 4px 2px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel2); }
+.rule-item-head { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px; color: var(--fg); }
+.rule-item-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.effect-item, .anim-item, .sound-item { margin: 0 8px 8px; padding: 6px 4px 2px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel2); }
+.effect-item-head, .anim-item-head, .sound-item-head { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px; color: var(--fg); }
+.effect-item-name, .anim-item-name, .sound-item-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------------- タッチ・小画面 ---------------- */
 #app { height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #mobilebar { display: none; }
@@ -320,3 +349,5 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
   .eh-row { flex-wrap: wrap; } .eh-row input[type=text] { min-width: 0; }
   .menu { max-height: 80dvh; overflow-y: auto; }
 }
+
+.terrain-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }

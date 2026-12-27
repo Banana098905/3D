@@ -3,7 +3,15 @@
  *   - 値の変更はすべて studio.setEntityPath() 経由（= Undo/Redo 可能）。スライダー/スクラブ中の連続変更は 1 つの履歴にまとまる。
  *   - エンジンが対応していない項目（metallic/roughness・Spot ライトなど）は編集欄を出さず、注記で明示する。
  */
-import { h, showMenu } from './dom.js';
+import { h, showMenu, promptDialog, confirmDialog, toast } from './dom.js';
+import { BUILTIN_PRESETS, LIGHT_PRESETS, loadUserPresets, addUserPreset, removeUserPreset, presetFromProps, applyPresetProps } from '../core/material-presets.js';
+import { EFFECT_KINDS, effectKind, defaultEffectItem, normalizeEffects, STRENGTH_MAX } from '../core/effects.js';
+import { ANIMATION_KINDS, animationKind, defaultAnimationItem, normalizeAnimations, SPEED_MAX, AMOUNT_MAX } from '../core/animations.js';
+import { SCREEN_UI_KINDS, SCREEN_UI_ANCHORS, normalizeScreenUI, defaultScreenUI } from '../core/screen-ui.js';
+import { SOUND_KINDS, soundKind, normalizeAudio, defaultAudioComponent, playBuiltinPreview } from '../core/sounds.js';
+import { RULE_TRIGGERS, RULE_ACTIONS, normalizeRules, defaultRuleItem, describeRule } from '../core/rules.js';
+import { TERRAIN_BRUSH_MODES, TERRAIN_PRESETS, TERRAIN_RESOLUTIONS, normalizeTerrainComponent, generateTerrainHeights, resampleHeights } from '../core/terrain-patch.js';
+import { SetPathCommand, GroupCommand } from '../core/commands.js';
 import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sliderInput, refInput, row, section } from './fields.js';
 import { getPath, clone } from '../core/util.js';
 import { COMPONENT_TYPES, PRIMITIVE_KINDS, worldMatrix, defaultMaterialProps } from '../core/document.js';
@@ -13,7 +21,7 @@ import { probeScript } from '../runtime/script-host.js';
 import { SCRIPT_TEMPLATE } from '../editor/templates.js';
 import { icon } from './icons.js';
 
-const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: 'Audio Source', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）' };
+const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）' };
 const SHAPES = [['auto', '自動（メッシュに合わせる）'], ['box', 'Box'], ['sphere', 'Sphere'], ['capsule', 'Capsule'], ['plane', 'Plane（無限平面・静的）']];
 const JOINTS = [['fixed', 'Fixed（固定）'], ['hinge', 'Hinge（蝶番）'], ['spring', 'Spring（バネ）'], ['ball', 'Ball Socket（球関節）'], ['distance', 'Distance（距離固定）'], ['slider', 'Slider（スライダー）'], ['cone', 'Cone（円錐制限）']];
 
@@ -70,7 +78,6 @@ const SCHEMA = {
     { key: 'maxAngle', label: '最大角 (°)', t: 'num', min: 0, max: 179, step: 1, show: c => c.type === 'cone' },
     { key: 'beta', label: '拘束の硬さ (beta)', t: 'num', min: 0, max: 1, step: 0.05 }
   ],
-  Audio: [{ key: 'asset', label: '音声', t: 'asset', assetType: 'audio' }, { key: 'volume', label: '音量', t: 'range', min: 0, max: 1, step: 0.01 }, { key: 'loop', label: 'ループ', t: 'bool' }, { key: 'playOnStart', label: '開始時に再生', t: 'bool' }, { key: 'spatial', label: '3D 定位', t: 'bool' }],
   Particles: [
     { key: 'rate', label: '毎秒の発生数', t: 'num', min: 0, step: 1 }, { key: 'life', label: '寿命 (秒)', t: 'num', min: 0.05, step: 0.1 }, { key: 'speed', label: '初速', t: 'num', step: 0.1 }, { key: 'spread', label: '拡散', t: 'num', min: 0, step: 0.05 },
     { key: 'size', label: 'サイズ', t: 'num', min: 0.005, step: 0.01 }, { key: 'color', label: '色', t: 'color' }, { key: 'glow', label: '加算発光', t: 'bool' }, { key: 'direction', label: '放出方向', t: 'vec3' }, { key: 'gravity', label: '重力', t: 'vec3' },
@@ -114,8 +121,12 @@ export class InspectorPanel {
     if (ids.length > 1) root.appendChild(h('div.note', ids.length + ' 個を選択中。コンポーネントの値は同じ種類を持つ全オブジェクトへ反映されます（Transform は最後に選んだオブジェクトのみ）。'));
     root.appendChild(this._header(e)); root.appendChild(this._transform(e, ids));
     for (const type of COMPONENT_TYPES) if (e.components[type]) root.appendChild(this._component(type, e, ids));
+    if (!e.components.Effect) root.appendChild(this._effectSection(e, ids));
+    if (!e.components.Animation) root.appendChild(this._animationSection(e, ids));
+    if (!e.components.Audio) root.appendChild(this._soundSection(e, ids));
+    if (!e.components.Rules) root.appendChild(this._rulesSection(e, ids));
     const add = h('button.add-comp', { onclick: ev => this._addMenu(ev.currentTarget) }, icon('plus'), ' コンポーネントを追加');
-    root.append(h('div.add-wrap', add), h('div.note.small', '未対応（エンジン側に存在しない）: Spot ライト、metallic/roughness、アニメーション/スケルトン、Joint の一般拘束。詳細は STUDIO_LIMITATIONS.md'));
+    root.append(h('div.add-wrap', add), h('div.note.small', '未対応（エンジン側に存在しない）: Spot ライト、metallic/roughness、スケルトンアニメーション（ボーン）、Joint の一般拘束。詳細は STUDIO_LIMITATIONS.md'));
     root.scrollTop = scroll;
   }
   _emptyState() { return h('div.empty', h('div.empty-ico', icon('puzzle')), h('div', 'オブジェクトを選択すると、ここに設定が表示されます。'), h('div.small', 'Hierarchy で選ぶか、ビューポートをクリックしてください。')); }
@@ -148,6 +159,13 @@ export class InspectorPanel {
     const edit = (key, v, live, rebuild, extra) => this._edit(() => st.setEntityPath(targets, 'components.' + type + '.' + key, v, { name: (COMP_LABEL[type] || type) + 'の変更', mergeKey: 'c.' + type + '.' + key }), rebuild);
     const body = [];
     if (type === 'Material') return this._materialSection(e, ids, targets);
+    if (type === 'Effect') return this._effectSection(e, ids);
+    if (type === 'Animation') return this._animationSection(e, ids);
+    if (type === 'ScreenUI') return this._screenUISection(e, ids);
+    if (type === 'Audio') return this._soundSection(e, ids);
+    if (type === 'Rules') return this._rulesSection(e, ids);
+    if (type === 'Terrain') return this._terrainSection(e, ids);
+    if (type === 'Light') body.push(this._lightPresets(targets));
     for (const spec of SCHEMA[type] || []) {
       if (spec.show && !spec.show(C)) continue;
       const get = () => getPath(e, 'components.' + type + '.' + spec.key), onC = (v, live) => edit(spec.key, v, live, !!spec.rebuild);
@@ -190,12 +208,371 @@ export class InspectorPanel {
     }
   }
 
+  /* ---------------- 色と素材のプリセット ---------------- */
+  _presetChip(preset, onApply, onDelete) {
+    const p = preset.props || {}, glow = p.emissive && p.emissive !== '#000000' ? p.emissive : p.color;
+    const chip = h('span.preset-chip', { style: { background: 'linear-gradient(135deg, ' + (p.color || '#888888') + ' 55%, ' + (glow || '#888888') + ')', opacity: String(Math.max(0.35, p.opacity ?? 1)) } });
+    const main = h('button.preset-main', { title: preset.name + ' を適用', onclick: onApply }, chip, h('span.preset-name', preset.name));
+    const item = h('div.preset-item', main);
+    if (onDelete) item.appendChild(h('button.preset-del', { title: '自作プリセット「' + preset.name + '」を削除', onclick: onDelete }, icon('x')));
+    return item;
+  }
+  _applyMaterialPreset(preset, targets) {
+    const st = this.studio, cmds = [], doneAssets = new Set();
+    for (const id of targets) {
+      const ent = st.scene.entities[id], M = ent && ent.components.Material; if (!M) continue;
+      if (M.asset) {
+        if (doneAssets.has(M.asset)) continue; doneAssets.add(M.asset);
+        const a = st.assets.get(M.asset); if (!a) continue;
+        cmds.push(new SetPathCommand({ kind: 'asset', id: a.id }, 'data', a.data, applyPresetProps(a.data, preset), { name: 'プリセット適用' }));
+      } else {
+        cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Material.props', M.props, applyPresetProps(M.props, preset), { name: 'プリセット適用' }));
+      }
+    }
+    if (!cmds.length) return;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, 'プリセット適用: ' + preset.name)), true);
+    toast('プリセット「' + preset.name + '」を適用しました');
+  }
+  _materialPresets(e, targets, currentProps) {
+    const grid = h('div.preset-grid');
+    for (const preset of BUILTIN_PRESETS) grid.appendChild(this._presetChip(preset, () => this._applyMaterialPreset(preset, targets)));
+    for (const preset of loadUserPresets()) {
+      grid.appendChild(this._presetChip(preset, () => this._applyMaterialPreset(preset, targets), async () => {
+        if (await confirmDialog('プリセットを削除', '自作プリセット「' + preset.name + '」を削除しますか？', { danger: true, okLabel: '削除' })) { removeUserPreset(preset.id); this._schedule(); }
+      }));
+    }
+    const save = h('button', { onclick: async () => {
+      const name = await promptDialog('プリセットを保存', '今の色と質感を自作プリセットとして保存します。名前:', e.name + ' の素材');
+      if (!name || !name.trim()) return;
+      addUserPreset(presetFromProps(name, currentProps));
+      toast('プリセット「' + name.trim() + '」を保存しました'); this._schedule();
+    } }, icon('save'), ' 今の素材をプリセットに保存');
+    return h('div.preset-wrap', h('div.preset-head', '色と素材のプリセット'), grid, save,
+      h('div.small.dim', '選ぶだけで色と質感が変わります（テクスチャはそのまま）。自作プリセットはこのブラウザにだけ保存されます。'));
+  }
+  _lightPresets(targets) {
+    const st = this.studio, grid = h('div.preset-grid.light');
+    for (const preset of LIGHT_PRESETS) {
+      grid.appendChild(this._presetChip({ name: preset.name, props: { color: preset.color, emissive: preset.color, opacity: 1 } }, () => {
+        const cmds = [];
+        for (const id of targets) {
+          const ent = st.scene.entities[id], L = ent && ent.components.Light; if (!L) continue;
+          cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Light.color', L.color, preset.color, { name: '光のプリセット' }));
+          cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Light.intensity', L.intensity, preset.intensity, { name: '光のプリセット' }));
+        }
+        if (cmds.length) this._edit(() => st.execute(new GroupCommand(cmds, '光のプリセット: ' + preset.name)), true);
+      }));
+    }
+    return h('div.preset-wrap', h('div.preset-head', '光の色プリセット'), grid);
+  }
+
+
+  /* ---------------- エフェクト（泡・きらめき等） ---------------- */
+  /** 選択中オブジェクト全体へ Effect コンポーネントの変更を 1 操作で適用する。fn(items) が新しい items を返す（null = 変更なし）。 */
+  _editEffects(ids, fn, name, mergeKey) {
+    const st = this.studio, cmds = [];
+    for (const id of ids) {
+      const ent = st.scene.entities[id]; if (!ent) continue;
+      const old = ent.components.Effect ? normalizeEffects(ent.components.Effect) : undefined;
+      const items = fn(old ? old.items.map(i => ({ ...i })) : []);
+      if (!items) continue;
+      const next = items.length ? { items } : undefined;
+      cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Effect', old, next, { name, mergeKey: mergeKey || null }));
+    }
+    if (!cmds.length) return false;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, name)), !mergeKey);
+    return true;
+  }
+  _effectSection(e, ids) {
+    const items = e.components.Effect ? normalizeEffects(e.components.Effect).items : [];
+    const have = new Set(items.map(i => i.kind));
+    const grid = h('div.effect-grid');
+    for (const kind of EFFECT_KINDS) {
+      const on = have.has(kind.id);
+      const chip = h('button.effect-chip' + (on ? '.on' : ''), {
+        title: on ? kind.name + ' を外す' : kind.name + ' を付ける', 'aria-pressed': String(on),
+        onclick: () => {
+          if (on) this._editEffects(ids, list => list.some(i => i.kind === kind.id) ? list.filter(i => i.kind !== kind.id) : null, 'エフェクトを外す: ' + kind.name);
+          else this._editEffects(ids, list => list.some(i => i.kind === kind.id) ? null : list.concat([defaultEffectItem(kind.id)]), 'エフェクトを付ける: ' + kind.name);
+        }
+      }, h('span.effect-dot', { style: { background: kind.color } }), icon(kind.icon), h('span.effect-name', kind.name));
+      grid.appendChild(chip);
+    }
+    const body = [h('div.preset-head', 'エフェクト'), grid];
+    if (!items.length) body.push(h('div.small.dim', '選ぶだけで付けられます。編集画面でも Play 中でも見えます。'));
+    for (const item of items) {
+      const kind = effectKind(item.kind);
+      const en = checkbox({ value: item.enabled, onChange: v => this._editEffects(ids, list => list.map(i => i.kind === item.kind ? { ...i, enabled: v } : i), 'エフェクトの有効/無効') });
+      const strength = sliderInput({ value: item.strength, min: 0, max: STRENGTH_MAX, step: 0.05, precision: 2, onChange: v => this._editEffects(ids, list => list.map(i => i.kind === item.kind ? { ...i, strength: v } : i), 'エフェクトの強さ: ' + kind.name, 'effect.strength.' + item.kind) });
+      const color = colorInput({ value: item.color, onChange: v => this._editEffects(ids, list => list.map(i => i.kind === item.kind ? { ...i, color: v } : i), 'エフェクトの色: ' + kind.name, 'effect.color.' + item.kind) });
+      const rm = h('button.icon', { title: kind.name + ' を外す', onclick: () => this._editEffects(ids, list => list.filter(i => i.kind !== item.kind), 'エフェクトを外す: ' + kind.name) }, icon('x'));
+      body.push(h('div.effect-item',
+        h('div.effect-item-head', h('label.chk', { title: '有効' }, en.el), icon(kind.icon), h('span.effect-item-name', kind.name), rm),
+        row('強さ', strength).el,
+        row('色', color).el));
+    }
+    if (items.length) body.push(h('div.small.dim', '強さ 0 で発生しなくなります。複数選択中は全オブジェクトに反映されます。'));
+    const targets = ids.filter(id => this.studio.scene.entities[id] && this.studio.scene.entities[id].components.Effect);
+    return targets.length ? this._wrap('Effect', body, targets) : section(COMP_LABEL.Effect, body, { key: 'Effect' });
+  }
+
+
+  /* ---------------- アニメーション（浮く・回る・揺れる等） ---------------- */
+  /** 選択中オブジェクト全体へ Animation コンポーネントの変更を 1 操作で適用する。fn(items) が新しい items を返す（null = 変更なし）。 */
+  _editAnimations(ids, fn, name, mergeKey) {
+    const st = this.studio, cmds = [];
+    for (const id of ids) {
+      const ent = st.scene.entities[id]; if (!ent) continue;
+      const old = ent.components.Animation ? normalizeAnimations(ent.components.Animation) : undefined;
+      const items = fn(old ? old.items.map(i => ({ ...i })) : []);
+      if (!items) continue;
+      const next = items.length ? { items } : undefined;
+      if (JSON.stringify(old) === JSON.stringify(next)) continue;
+      cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Animation', old, next, { name, mergeKey: mergeKey || null }));
+    }
+    if (!cmds.length) return false;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, name)), !mergeKey);
+    return true;
+  }
+  _animationSection(e, ids) {
+    const items = e.components.Animation ? normalizeAnimations(e.components.Animation).items : [];
+    const have = new Set(items.map(i => i.kind));
+    const grid = h('div.anim-grid');
+    for (const kind of ANIMATION_KINDS) {
+      const on = have.has(kind.id);
+      const chip = h('button.anim-chip' + (on ? '.on' : ''), {
+        title: on ? kind.name + ' を外す' : kind.name + ' を付ける', 'aria-pressed': String(on),
+        onclick: () => {
+          if (on) this._editAnimations(ids, list => list.some(i => i.kind === kind.id) ? list.filter(i => i.kind !== kind.id) : null, 'アニメーションを外す: ' + kind.name);
+          else this._editAnimations(ids, list => list.some(i => i.kind === kind.id) ? null : list.concat([defaultAnimationItem(kind.id)]), 'アニメーションを付ける: ' + kind.name);
+        }
+      }, icon(kind.icon), h('span.anim-name', kind.name));
+      grid.appendChild(chip);
+    }
+    const body = [h('div.preset-head', 'アニメーション'), grid];
+    if (!items.length) body.push(h('div.small.dim', '選ぶだけで付けられます。編集画面でも Play 中でも動きます。元の位置・回転・大きさから相対的に動きます。'));
+    for (const item of items) {
+      const kind = animationKind(item.kind);
+      const en = checkbox({ value: item.enabled, onChange: v => this._editAnimations(ids, list => list.map(i => i.kind === item.kind ? { ...i, enabled: v } : i), 'アニメーションの有効/無効') });
+      const speed = sliderInput({ value: item.speed, min: 0, max: SPEED_MAX, step: 0.05, precision: 2, onChange: v => this._editAnimations(ids, list => list.map(i => i.kind === item.kind ? { ...i, speed: v } : i), 'アニメーションの速さ: ' + kind.name, 'animation.speed.' + item.kind) });
+      const amount = sliderInput({ value: item.amount, min: 0, max: AMOUNT_MAX, step: 0.05, precision: 2, onChange: v => this._editAnimations(ids, list => list.map(i => i.kind === item.kind ? { ...i, amount: v } : i), 'アニメーションの大きさ: ' + kind.name, 'animation.amount.' + item.kind) });
+      const rm = h('button.icon', { title: kind.name + ' を外す', onclick: () => this._editAnimations(ids, list => list.filter(i => i.kind !== item.kind), 'アニメーションを外す: ' + kind.name) }, icon('x'));
+      body.push(h('div.anim-item',
+        h('div.anim-item-head', h('label.chk', { title: '有効' }, en.el), icon(kind.icon), h('span.anim-item-name', kind.name), rm),
+        row('速さ', speed).el,
+        row('大きさ（振れ幅）', amount).el));
+    }
+    if (items.length) body.push(h('div.small.dim', '速さ・大きさ 0 で止まります。複数選択中は全オブジェクトに反映されます。外すと元の姿勢に戻ります。'));
+    const targets = ids.filter(id => this.studio.scene.entities[id] && this.studio.scene.entities[id].components.Animation);
+    return targets.length ? this._wrap('Animation', body, targets) : section(COMP_LABEL.Animation, body, { key: 'Animation' });
+  }
+
+
+  /* ---------------- 画面UI（文字・ボタン・バー・パネル） ---------------- */
+  _screenUISection(e, ids) {
+    const st = this.studio, targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.ScreenUI);
+    const C = normalizeScreenUI(e.components.ScreenUI) || defaultScreenUI('text');
+    const edit = (key, v, rebuild) => this._edit(() => st.setEntityPath(targets, 'components.ScreenUI.' + key, v, { name: '画面UIの変更', mergeKey: 'screenui.' + key }), rebuild);
+    const bind = (key, ctl) => { this._bind(() => { const c = normalizeScreenUI(e.components.ScreenUI); return c ? c[key] : C[key]; }, ctl); return ctl; };
+    const body = [];
+    body.push(row('種類', bind('kind', selectInput({ value: C.kind, options: SCREEN_UI_KINDS.map(k => [k.id, k.name]), onChange: v => {
+      // 種類を変えたら、その種類の既定の見た目に寄せる（文字と位置は残す）
+      const next = Object.assign(defaultScreenUI(v), { text: C.text || defaultScreenUI(v).text, anchor: C.anchor, x: C.x, y: C.y, enabled: C.enabled });
+      this._edit(() => st.setEntityPath(targets, 'components.ScreenUI', next, { name: '画面UIの種類を変更' }), true);
+    } }))).el);
+    if (C.kind !== 'bar') body.push(row(C.kind === 'panel' ? '文字（任意）' : '文字', bind('text', textInput({ value: C.text, multiline: C.kind === 'text' || C.kind === 'panel', onChange: v => edit('text', v) }))).el);
+    else body.push(row('ラベル（任意）', bind('text', textInput({ value: C.text, onChange: v => edit('text', v) }))).el);
+    body.push(row('基準の位置', bind('anchor', selectInput({ value: C.anchor, options: SCREEN_UI_ANCHORS, onChange: v => edit('anchor', v) }))).el);
+    body.push(row('横のずらし (px)', bind('x', numberInput({ value: C.x, step: 1, precision: 0, int: true, onChange: v => edit('x', v) }))).el);
+    body.push(row('縦のずらし (px)', bind('y', numberInput({ value: C.y, step: 1, precision: 0, int: true, onChange: v => edit('y', v) }))).el);
+    body.push(row('幅 (px、0=自動)', bind('width', numberInput({ value: C.width, min: 0, step: 1, precision: 0, int: true, onChange: v => edit('width', v) }))).el);
+    body.push(row('高さ (px、0=自動)', bind('height', numberInput({ value: C.height, min: 0, step: 1, precision: 0, int: true, onChange: v => edit('height', v) }))).el);
+    if (C.kind !== 'bar') body.push(row('文字の大きさ', bind('fontSize', sliderInput({ value: C.fontSize, min: 8, max: 96, step: 1, precision: 0, onChange: v => edit('fontSize', v) }))).el);
+    body.push(row(C.kind === 'bar' ? 'バーの色' : '文字の色', bind('color', colorInput({ value: C.color, onChange: v => edit('color', v) }))).el);
+    if (C.kind !== 'text') body.push(row('背景の色', bind('background', colorInput({ value: C.background, onChange: v => edit('background', v) }))).el);
+    if (C.kind === 'bar') body.push(row('割合', bind('value', sliderInput({ value: C.value, min: 0, max: 1, step: 0.01, precision: 2, onChange: v => edit('value', v) }))).el);
+    body.push(row('不透明度', bind('opacity', sliderInput({ value: C.opacity, min: 0, max: 1, step: 0.01, precision: 2, onChange: v => edit('opacity', v) }))).el);
+    body.push(row('表示する', bind('enabled', checkbox({ value: C.enabled, onChange: v => edit('enabled', v) }))).el);
+    body.push(h('div.small.dim', '編集画面ではドラッグで動かせます。Play と単体 HTML でも表示され、ボタンは押せます（スクリプトの onUIButton が呼ばれます）。'));
+    return this._wrap('ScreenUI', body, targets);
+  }
+
+
+  /* ---------------- 音（内蔵の音・音声ファイル） ---------------- */
+  /** 選択中オブジェクト全体へ Audio コンポーネントの変更を 1 操作で適用する。fn(old) が新しいコンポーネント（undefined = 外す、null = 変更なし）を返す。 */
+  _editSound(ids, fn, name, mergeKey) {
+    const st = this.studio, cmds = [];
+    for (const id of ids) {
+      const ent = st.scene.entities[id]; if (!ent) continue;
+      const old = ent.components.Audio ? normalizeAudio(ent.components.Audio) : undefined;
+      const next = fn(old ? { ...old } : undefined);
+      if (next === null) continue;
+      if (JSON.stringify(old) === JSON.stringify(next)) continue;
+      cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Audio', old, next, { name, mergeKey: mergeKey || null }));
+    }
+    if (!cmds.length) return false;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, name)), !mergeKey);
+    return true;
+  }
+  _soundSection(e, ids) {
+    const st = this.studio;
+    const C = e.components.Audio ? normalizeAudio(e.components.Audio) : null;
+    const grid = h('div.sound-grid');
+    for (const kind of SOUND_KINDS) {
+      const on = !!C && !C.asset && C.builtin === kind.id;
+      const chip = h('button.sound-chip' + (on ? '.on' : ''), {
+        title: on ? kind.name + ' を外す' : kind.name + ' を付ける（試聴も鳴ります）', 'aria-pressed': String(on),
+        onclick: () => {
+          if (on) this._editSound(ids, old => {
+            if (!old || old.asset || old.builtin !== kind.id) return null;
+            const next = { ...old, builtin: null };
+            return next.asset ? next : undefined;
+          }, '音を外す: ' + kind.name);
+          else {
+            playBuiltinPreview(kind.id, C ? Math.min(1, C.volume) : 1);
+            this._editSound(ids, old => ({ ...(old || defaultAudioComponent()), asset: null, builtin: kind.id }), '音を付ける: ' + kind.name);
+          }
+        }
+      }, h('span.sound-dot', { style: { background: kind.color } }), icon(kind.icon), h('span.sound-name', kind.name));
+      grid.appendChild(chip);
+    }
+    const body = [h('div.preset-head', '音'), grid,
+      h('div.small.dim', '音源ファイルなしで使える内蔵の音です。選ぶと試聴が鳴り、Play と単体 HTML でも鳴ります。')];
+    const targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.Audio);
+    if (C) {
+      const edit = (key, v, rebuild) => this._editSound(targets, old => old ? { ...old, [key]: v } : null, '音の変更', rebuild ? null : 'audio.' + key);
+      const bind = (key, ctl) => { this._bind(() => { const c = e.components.Audio ? normalizeAudio(e.components.Audio) : C; return c[key]; }, ctl); return ctl; };
+      if (C.builtin && soundKind(C.builtin)) {
+        const kind = soundKind(C.builtin);
+        body.push(h('div.sound-item',
+          h('div.sound-item-head', icon(kind.icon), h('span.sound-item-name', C.asset ? kind.name + '（音声ファイルが優先されます）' : kind.name),
+            h('button', { title: '試聴する', onclick: () => playBuiltinPreview(kind.id, Math.min(1, C.volume)) }, icon('play'), ' 試聴'))));
+      }
+      body.push(row('音声ファイル', bind('asset', refInput({ value: C.asset, options: () => st.assets.list('audio').map(a => [a.id, a.name]), dropAssetTypes: ['audio'], noneLabel: '(なし — 内蔵の音を使う)', onChange: v => edit('asset', v, true) }))).el);
+      body.push(row('音量', bind('volume', sliderInput({ value: Math.min(1, C.volume), min: 0, max: 1, step: 0.01, precision: 2, onChange: v => edit('volume', v) }))).el);
+      body.push(row('繰り返す（ループ）', bind('loop', checkbox({ value: C.loop, onChange: v => edit('loop', v, true) }))).el);
+      if (C.loop) body.push(row('繰り返しの間隔 (秒、0=途切れなく)', bind('repeatInterval', numberInput({ value: C.repeatInterval, min: 0, max: 60, step: 0.5, precision: 1, onChange: v => edit('repeatInterval', v) }))).el);
+      body.push(row('高さ（ピッチ）', bind('pitch', sliderInput({ value: C.pitch, min: 0.5, max: 2, step: 0.05, precision: 2, onChange: v => edit('pitch', v) }))).el);
+      body.push(row('開始時に再生', bind('playOnStart', checkbox({ value: C.playOnStart, onChange: v => edit('playOnStart', v) }))).el);
+      body.push(row('3D 定位', bind('spatial', checkbox({ value: C.spatial, onChange: v => edit('spatial', v) }))).el);
+      if (!C.asset && !C.builtin) body.push(h('div.note.small', '音が選ばれていません。上の内蔵の音か、音声ファイルを選んでください。'));
+      if (C.loop && C.repeatInterval > 0) body.push(h('div.small.dim', C.repeatInterval + ' 秒ごとに鳴り直します。'));
+      else if (C.loop) body.push(h('div.small.dim', '途切れなく繰り返します（水の音などが向いています）。'));
+    }
+    return targets.length ? this._wrap('Audio', body, targets) : section(COMP_LABEL.Audio, body, { key: 'Audio' });
+  }
+
+  /* ---------------- ゲームのルール（きっかけ → 結果） ---------------- */
+  /** 選択中オブジェクト全体へ Rules コンポーネントの変更を 1 操作で適用する。fn(items, ent) が新しい items を返す（null = 変更なし）。 */
+  _editRules(ids, fn, name, mergeKey) {
+    const st = this.studio, cmds = [];
+    for (const id of ids) {
+      const ent = st.scene.entities[id]; if (!ent) continue;
+      const old = ent.components.Rules ? normalizeRules(ent.components.Rules) : undefined;
+      const items = fn(old ? old.items.map(i => ({ ...i })) : [], ent);
+      if (!items) continue;
+      const next = items.length ? { items } : undefined;
+      if (JSON.stringify(old) === JSON.stringify(next)) continue;
+      cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Rules', old, next, { name, mergeKey: mergeKey || null }));
+    }
+    if (!cmds.length) return false;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, name)), !mergeKey);
+    return true;
+  }
+  _rulesSection(e, ids) {
+    const st = this.studio;
+    const items = e.components.Rules ? normalizeRules(e.components.Rules).items : [];
+    const body = [h('div.preset-head', 'ゲームのルール')];
+    if (!items.length) body.push(h('div.small.dim', 'コードなしで「触れたら点が増える」「ボタンを押したら扉が開く」のような決まりを作れます。Play と単体 HTML で動きます。'));
+    const entityOptions = () => [['', 'この物（自分）']].concat(Object.values(st.scene.entities).filter(x => x.id !== e.id).map(x => [x.id, x.name]));
+    items.forEach((item, idx) => {
+      const edit = (key, v, merge) => this._editRules(ids, list => list.map((r, k) => k === idx ? { ...r, [key]: v } : r), 'ルールの変更', merge ? 'rule.' + idx + '.' + key : null);
+      const targetName = item.target && st.scene.entities[item.target] ? st.scene.entities[item.target].name : null;
+      const en = checkbox({ value: item.enabled, onChange: v => edit('enabled', v) });
+      const rm = h('button.icon', { title: 'このルールを外す', onclick: () => this._editRules(ids, list => list.filter((_, k) => k !== idx), 'ルールを外す') }, icon('x'));
+      const card = [h('div.rule-item-head', h('label.chk', { title: '有効' }, en.el), icon('rule'), h('span.rule-item-name', describeRule(item, targetName)), rm)];
+      card.push(row('きっかけ', selectInput({ value: item.trigger, options: RULE_TRIGGERS.map(t => [t.id, t.name]), onChange: v => edit('trigger', v) })).el);
+      if (item.trigger === 'timer') card.push(row('待ち時間 (秒)', numberInput({ value: item.seconds, min: 0.05, max: 3600, step: 0.5, precision: 1, onChange: v => edit('seconds', v, true) })).el);
+      if (item.trigger === 'touch') card.push(row('触れたとみなす近さ (m)', numberInput({ value: item.distance, min: 0.05, max: 100, step: 0.1, precision: 2, onChange: v => edit('distance', v, true) })).el);
+      if (item.trigger === 'button') card.push(h('div.small.dim', e.components.ScreenUI && e.components.ScreenUI.kind === 'button' ? 'このボタンが押されたときに起きます。' : '画面UIのボタンが押されたときに起きます（この物がボタンならそのボタンだけ）。'));
+      card.push(row('結果', selectInput({ value: item.action, options: RULE_ACTIONS.map(a => [a.id, a.name]), onChange: v => edit('action', v) })).el);
+      if (['hide', 'show', 'open', 'text', 'bar'].includes(item.action)) {
+        card.push(row('対象', selectInput({ value: item.target || '', options: entityOptions(), onChange: v => edit('target', v || null) })).el);
+      }
+      if (item.action === 'score') card.push(row('点の増減', numberInput({ value: item.value, step: 1, precision: 0, onChange: v => edit('value', v, true) })).el,
+        h('div.small.dim', '画面UIの文字に {score} と書くと、そこに今の点が出ます。'));
+      if (item.action === 'open') card.push(row('開く角度 (度)', numberInput({ value: item.value, min: -360, max: 360, step: 5, precision: 0, onChange: v => edit('value', v, true) })).el);
+      if (item.action === 'bar') card.push(row('割合の増減', numberInput({ value: item.value, min: -1, max: 1, step: 0.05, precision: 2, onChange: v => edit('value', v, true) })).el);
+      if (item.action === 'text') card.push(row('新しい文字', textInput({ value: item.text, placeholder: '例: クリア！ 点は {score}', onChange: v => edit('text', v, true) })).el,
+        h('div.small.dim', '対象は画面UI（文字・ボタン・パネル）。{score} は今の点に置き換わります。'));
+      if (item.action === 'sound') card.push(row('音', selectInput({ value: item.sound, options: SOUND_KINDS.map(k => [k.id, k.name]), onChange: v => edit('sound', v) })).el);
+      card.push(row('何度でも起きる', checkbox({ value: item.repeat, onChange: v => edit('repeat', v) })).el);
+      body.push(h('div.rule-item', ...card));
+    });
+    body.push(h('button.add-comp', { onclick: () => this._editRules(ids, list => list.concat([defaultRuleItem()]), 'ルールを追加') }, icon('plus'), ' ルールを追加'));
+    if (items.length) body.push(h('div.small.dim', '複数選択中は全オブジェクトに同じ変更が反映されます。'));
+    const targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.Rules);
+    return targets.length ? this._wrap('Rules', body, targets) : section(COMP_LABEL.Rules, body, { key: 'Rules' });
+  }
+
+  /* ---------------- 置ける地形（筆で盛る・削る・平らにする・なめらかに） ---------------- */
+  /** 選択中の地形全体へ変更を 1 操作で適用する。fn(comp) が新しいコンポーネントを返す（null = 変更なし）。 */
+  _editTerrain(ids, fn, name, mergeKey) {
+    const st = this.studio, cmds = [];
+    for (const id of ids) {
+      const ent = st.scene.entities[id]; if (!ent || !ent.components.Terrain) continue;
+      const old = normalizeTerrainComponent(ent.components.Terrain);
+      const next = fn({ ...old, heights: old.heights.slice(), brush: { ...old.brush } });
+      if (!next || JSON.stringify(old) === JSON.stringify(next)) continue;
+      cmds.push(new SetPathCommand({ kind: 'entity', id }, 'components.Terrain', old, next, { name, mergeKey: mergeKey || null }));
+    }
+    if (!cmds.length) return false;
+    this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, name)), !mergeKey);
+    return true;
+  }
+  _terrainSection(e, ids) {
+    const st = this.studio, targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.Terrain);
+    const C = normalizeTerrainComponent(e.components.Terrain);
+    const editBrush = (key, v, merge) => this._editTerrain(targets, c => ({ ...c, brush: { ...c.brush, [key]: v } }), '地形の筆の変更', merge ? 'terrain.brush.' + key : null);
+    const body = [h('div.preset-head', '地形（筆で盛る・削る）')];
+    const grid = h('div.terrain-grid');
+    for (const mode of TERRAIN_BRUSH_MODES) {
+      const on = C.brush.mode === mode.id;
+      grid.appendChild(h('button.terrain-chip' + (on ? '.on' : ''), {
+        title: mode.name, 'aria-pressed': String(on),
+        onclick: () => { editBrush('mode', mode.id); st.setTool('terrain'); }
+      }, icon(mode.icon), h('span.terrain-name', mode.name)));
+    }
+    body.push(grid);
+    body.push(h('button.add-comp', { onclick: () => st.setTool('terrain') }, icon('brush'), ' 筆で彫る（B）'));
+    body.push(h('div.small.dim', '筆の種類を選ぶと筆ツールになります。地形の上を左ドラッグで彫れます。Shift を押しながらだと盛る／削るが反転します。1 回のドラッグごとに Undo できます。'));
+    body.push(row('筆の太さ (m)', sliderInput({ value: C.brush.radius, min: 0.5, max: Math.max(1, C.size / 2), step: 0.25, precision: 2, onChange: v => editBrush('radius', v, true) })).el);
+    body.push(row('筆の強さ', sliderInput({ value: C.brush.strength, min: 0.05, max: 1.5, step: 0.05, precision: 2, onChange: v => editBrush('strength', v, true) })).el);
+    if (C.brush.mode === 'flatten') body.push(row('平らにする高さ (m)', numberInput({ value: C.brush.targetHeight, min: -6, max: 12, step: 0.25, precision: 2, onChange: v => editBrush('targetHeight', v, true) })).el);
+    body.push(row('地形の大きさ (m)', sliderInput({ value: C.size, min: 8, max: 60, step: 1, precision: 0, onChange: v => this._editTerrain(targets, c => ({ ...c, size: v }), '地形の大きさ', 'terrain.size') })).el);
+    body.push(row('細かさ（格子）', selectInput({ value: C.resolution, options: TERRAIN_RESOLUTIONS.map(r => [r, r + ' x ' + r]), onChange: v => this._editTerrain(targets, c => ({ ...c, resolution: +v, heights: resampleHeights(c.heights, c.resolution, +v) }), '地形の細かさ') })).el);
+    const presets = h('div.terrain-presets');
+    for (const preset of TERRAIN_PRESETS) {
+      presets.appendChild(h('button', {
+        title: '形を「' + preset.name + '」にする（Undo できます）',
+        onclick: async () => {
+          if (await confirmDialog('地形の形を変える', '今の形を「' + preset.name + '」に置き換えます。（Undo できます）', { okLabel: '置き換える' }))
+            this._editTerrain(targets, c => ({ ...c, heights: generateTerrainHeights(preset.id, c.resolution) }), '地形の形: ' + preset.name);
+        }
+      }, preset.name));
+    }
+    body.push(h('div.preset-head', '形の見本'), presets);
+    body.push(h('div.small.dim', '高さと傾斜で色が付きます（低い所は砂・土、平らな所は草、急な所は岩、高い所は雪）。色味は Material の色で調整できます。Play と単体 HTML でも表示され、当たり判定も付きます（回転・縦横で違う拡大では当たり判定がずれます）。シーン全体の大きな地形は Terrain メニューから別に作れます。'));
+    return this._wrap('Terrain', body, targets);
+  }
+
   /* ---------------- Material ---------------- */
   _materialSection(e, ids, targets) {
     const st = this.studio, C = e.components.Material, asset = C.asset ? st.assets.get(C.asset) : null, body = [];
     const sel = refInput({ value: C.asset, options: () => st.assets.list('material').map(a => [a.id, a.name]), dropAssetTypes: ['material'], noneLabel: '(埋め込み — このオブジェクト専用)', onChange: v => this._edit(() => st.setEntityPath(targets, 'components.Material.asset', v, { name: 'マテリアル割り当て' }), true) });
     this._bind(() => C.asset, sel); body.push(row('マテリアルアセット', sel).el);
     const P = asset ? asset.data : C.props, base = asset ? 'data.' : 'components.Material.props.';
+    body.push(this._materialPresets(e, targets, P));
     const set = (key, v) => this._edit(() => { if (asset) st.setAssetPath(asset.id, 'data.' + key, v, { name: 'マテリアルの変更', mergeKey: 'm.' + key }); else st.setEntityPath(targets, base + key, v, { name: 'マテリアルの変更', mergeKey: 'm.' + key }); });
     const get = key => () => getPath(asset ? asset : e.components.Material.props ? { props: e.components.Material.props } : {}, asset ? 'data.' + key : 'props.' + key);
     const add = (label, ctl, key, tip) => { this._bind(get(key), ctl); body.push(row(label, ctl, { tip }).el); };
@@ -270,6 +647,6 @@ export class InspectorPanel {
   _addMenu(anchor) {
     const st = this.studio, have = st.primary ? st.scene.entities[st.primary].components : {};
     const group = (label, types) => ({ label, items: types.map(t => ({ label: COMP_LABEL[t], disabled: !!have[t], run: () => st.addComponent(t) })) });
-    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter'])], anchor);
+    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera', 'Terrain']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules'])], anchor);
   }
 }

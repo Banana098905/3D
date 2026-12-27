@@ -2,6 +2,12 @@
 import { createEntity, defaultComponent, COMPONENT_TYPES, SCENE_FORMAT } from './document.js';
 import { clone, uid } from './util.js';
 import { HTML_FORMAT, HTML_VERSION, HTML_DATA_ID } from './html-bundle.js';
+import { sanitizeEffectItem } from './effects.js';
+import { sanitizeAnimationItem, ANIMATION_KIND_IDS } from './animations.js';
+import { sanitizeScreenUI, SCREEN_UI_KIND_IDS, SCREEN_UI_ANCHORS } from './screen-ui.js';
+import { soundKind, SOUND_KIND_IDS } from './sounds.js';
+import { sanitizeRuleItem, RULE_TRIGGER_IDS, RULE_ACTION_IDS } from './rules.js';
+import { sanitizeTerrainComponent, TERRAIN_BRUSH_MODE_IDS } from './terrain-patch.js';
 
 export const CODE_FORMAT = 'massive-engine-studio-code';
 export const CODE_VERSION = 1;
@@ -85,7 +91,13 @@ export function codeToScene(text, current, assets = {}) {
       const p = at + '.components.' + type;
       if (!COMPONENT_TYPES.includes(type)) { errs.push(p + ': 未知のコンポーネントです'); continue; }
       if (!isObj(c)) { errs.push(p + ': { } が必要です'); continue; }
-      checkType(c, defaultComponent(type), p, errs);
+      if (type === 'Terrain') { if (!sanitizeTerrainComponent(c)) errs.push(p + ': 地形の形式が不正です（size / resolution / heights は (resolution+1) の2乗個の数値 / brush.mode は ' + TERRAIN_BRUSH_MODE_IDS.join(' / ') + '）'); }
+      else checkType(c, defaultComponent(type), p, errs);
+      if (type === 'Effect' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeEffectItem(it)) errs.push(p + '.items[' + k + ']: エフェクトの種類が不正です（kind / strength / enabled / color）'); });
+      if (type === 'Animation' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeAnimationItem(it)) errs.push(p + '.items[' + k + ']: アニメーションの種類が不正です（kind / speed / amount / enabled）'); });
+      if (type === 'Audio' && c.builtin !== undefined && c.builtin !== null && !soundKind(c.builtin)) errs.push(p + '.builtin: 内蔵音の種類が不正です（' + SOUND_KIND_IDS.join(' / ') + ' / null）');
+      if (type === 'Rules' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeRuleItem(it)) errs.push(p + '.items[' + k + ']: ルールの種類が不正です（trigger / action / target / value / text / sound / seconds / distance / repeat / enabled）'); });
+      if (type === 'ScreenUI' && !sanitizeScreenUI(c)) errs.push(p + ': 画面UIの種類が不正です（kind / text / anchor / x / y / width / height / fontSize / color / background / opacity / value / enabled）');
       const refs = [c.asset, c.physMaterial, c.props && c.props.map, c.props && c.props.normalMap, ...(type === 'Scripts' && Array.isArray(c.items) ? c.items.map(x => x && x.script) : [])];
       for (const r of refs) if (r && !assets[r]) errs.push(p + ': 存在しないアセット ' + r);
     }
@@ -120,6 +132,9 @@ export function diffScenes(a, b) {
 export function aiPrompt(code) {
   return `これは MASSIVE ENGINE STUDIO のシーンコードです。
 【形式】JSON。entities は1件=1オブジェクト。position は [x,y,z]（m、Yが上）、rotation は度、scale は倍率。parent は親の id（なければ null）。components は ${COMPONENT_TYPES.join(' / ')}。
+Animation コンポーネントは { items: [{ kind, speed, amount, enabled }] }、kind は ${ANIMATION_KIND_IDS.join(' / ')}、speed と amount は 0〜3。
+Audio コンポーネントは { asset, builtin, volume, loop, repeatInterval, pitch, playOnStart, spatial }、builtin は音源ファイルなしで鳴る内蔵音で ${SOUND_KIND_IDS.join(' / ')} / null（asset があればそちら優先）、volume は 0〜1、repeatInterval は繰り返し間隔の秒（0=なし、loop と併用）、pitch は 0.5〜2。
+Terrain コンポーネントは置ける地形で { size, resolution, heights, brush: { mode, radius, strength, targetHeight } }、heights は (resolution+1) の2乗個の数値（行=z、列=x、-size/2 から +size/2）、brush.mode は ${TERRAIN_BRUSH_MODE_IDS.join(' / ')}。heights の個数を変えるときは resolution と合わせること。\nRules コンポーネントはコードなしの決まりで { items: [{ trigger, action, target, value, text, sound, seconds, distance, repeat, enabled }] }、trigger は ${RULE_TRIGGER_IDS.join(' / ')}、action は ${RULE_ACTION_IDS.join(' / ')}、target は対象の id（null = 自分）、text の {score} は今の点に置き換わる。\nScreenUI コンポーネントは画面に重ねるUI 1個で { kind, text, anchor, x, y, width, height, fontSize, color, background, opacity, value, enabled }、kind は ${SCREEN_UI_KIND_IDS.join(' / ')}、anchor は ${SCREEN_UI_ANCHORS.map(a => a[0]).join(' / ')}、x/y は基準点からの px、value はバーの割合 0〜1。
 【変えてよい】名前・位置・回転・スケール・色などの値、エンティティの追加と削除。追加するときは id を重複させない。
 【変えない】format と version、既存の id、アセット参照。コメントは書かない。
 【返し方】シーン全体を省略せず、\`\`\`json のコードブロック1つで返す。

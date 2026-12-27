@@ -13,6 +13,7 @@ import { primitiveGeometry, wireGeometry } from './primitives.js';
 import { eulerToQuat, mCompose, mDecompose } from './mathx.js';
 import { worldMatrix, defaultMaterialProps } from './document.js';
 import { buildScatter } from './scatter.js';
+import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js';
 
 export class SceneInstance {
   /**
@@ -117,6 +118,13 @@ export class SceneInstance {
 
   _makeContent(e, g) {
     const C = e.components, M = C.Mesh, L = C.Light, ME_ = ME();
+    if (C.Terrain) {
+      // 置ける地形: 高さ格子から形と頂点色を作る。Material があれば色味として掛かる（頂点色は常に有効）。
+      const geo = new ME_.Geometry(terrainGeometryData(normalizeTerrainComponent(C.Terrain)));
+      const props = Object.assign(this._materialOptions(e), { vertexColors: true });
+      if (!C.Material) props.color = '#ffffff';
+      this._addMesh(e.id, g, geo, this._makeMaterial(props), M, e.name);
+    }
     if (M) {
       const props = this._materialOptions(e);
       if (M.primitive === 'model') {
@@ -170,7 +178,7 @@ export class SceneInstance {
     l.direction[0] = x / len; l.direction[1] = y / len; l.direction[2] = z / len;
   }
   syncAllLights() { for (const id of this.nodes.keys()) { const e = this.doc.entities[id]; if (e && e.components.Light && e.components.Light.kind === 'directional') this.syncLightDirection(id); } }
-  setWireframe(on) { if (this.wireframe === on) return; this.wireframe = on; for (const id of Array.from(this.nodes.keys())) { const e = this.doc.entities[id]; if (e && e.components.Mesh) this.rebuildEntity(id); } }
+  setWireframe(on) { if (this.wireframe === on) return; this.wireframe = on; for (const id of Array.from(this.nodes.keys())) { const e = this.doc.entities[id]; if (e && (e.components.Mesh || e.components.Terrain)) this.rebuildEntity(id); } }
   setLightsEnabled(on) { for (const [id, list] of this.content) for (const n of list) if (n.type === 'DirectionalLight' || n.type === 'PointLight') n.visible = on; }
   _countLights() {
     let d = 0, p = 0; for (const e of Object.values(this.doc.entities)) { const L = e.components.Light; if (L && e.visible) { if (L.kind === 'directional') d++; else p++; } }

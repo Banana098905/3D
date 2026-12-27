@@ -15,6 +15,11 @@ import { ScriptHost } from './script-host.js';
 import { validateScene, createEntity, defaultComponent, defaultMaterialProps, removeEntity, subtreeIds, addEntity, instantiatePrefabData, insertClone, worldMatrix } from '../core/document.js';
 import { mDecompose, mCompose, mMul, mInvert, eulerToQuat, quatToEuler } from '../core/mathx.js';
 import { PRIMITIVE_KINDS } from '../core/document.js';
+import { EffectEmitters } from '../core/effects.js';
+import { AnimationPlayer } from '../core/animations.js';
+import { ScreenUIOverlay } from '../core/screen-ui.js';
+import { normalizeAudio, audioSource, registerBuiltinSounds, SoundRepeater, soundKind, builtinSoundName, isBuiltinSoundName } from '../core/sounds.js';
+import { RuleEngine, describeRule } from '../core/rules.js';
 
 const FRAME_STRIDE = 13;
 
@@ -60,7 +65,7 @@ export class PlaySession {
     // 物理
     rt.physics = null;
     if (doc.physics.enabled) {
-      rt.physics = new PhysicsBinding({ engine: eng, instance: null, doc, assets: this.assets, onEvent: ev => this._events.push(ev), onWarn: warn });
+      rt.physics = new PhysicsBinding({ engine: eng, instance: null, doc, assets: this.assets, onEvent: ev => { this._events.push(ev); if (ev.type === 'enter' && rt.rules) rt.rules.contact(ev.a, ev.b); }, onWarn: warn });
     } else if (Object.values(doc.entities).some(e => e.components.RigidBody)) warn('シーンの物理設定が無効のため RigidBody は無視されます。');
     // 地形
     rt.terrain = new TerrainSystem({ engine: eng, getDoc: () => doc.terrain, rigid: rt.physics ? rt.physics.rigid : null, onWarn: warn });
@@ -74,8 +79,8 @@ export class PlaySession {
     // カメラ
     const cam = Object.values(doc.entities).find(e => e.components.Camera && e.components.Camera.primary) || Object.values(doc.entities).find(e => e.components.Camera);
     rt.cameraId = cam ? cam.id : null;
-    // パーティクル・音声
-    this._setupParticles(rt); await this._setupAudio(rt);
+    // パーティクル・エフェクト・音声
+    this._setupParticles(rt); this._setupEffects(rt); this._setupAnimations(rt); this._setupScreenUI(rt); this._setupRules(rt); await this._setupAudio(rt);
     // スクリプト
     await this._setupScripts(rt);
     this.log('info', 'Play 開始: シーン「' + doc.name + '」（エンティティ ' + Object.keys(doc.entities).length + '、物理 ' + (rt.physics ? 'ON' : 'OFF') + '、地形 ' + (doc.terrain.enabled ? 'ON' : 'OFF') + '）', 'play');
@@ -85,7 +90,12 @@ export class PlaySession {
     const rt = this._runtime; if (!rt) return; rt.disposed = true;
     if (rt.scripts) rt.scripts.stop();
     for (const p of rt.particles) { try { p.remove(); } catch (_) { /* 無視 */ } }
-    if (this.engine && this.engine.audio) { try { this.engine.audio.stopMusic(0); } catch (_) { /* 無視 */ } }
+    if (rt.effects) { try { rt.effects.dispose(); } catch (_) { /* 無視 */ } }
+    if (rt.animations) { try { rt.animations.reset(); } catch (_) { /* 無視 */ } }
+    if (rt.screenUI) { try { rt.screenUI.dispose(); } catch (_) { /* 無視 */ } rt.screenUI = null; }
+    if (rt.rules) { rt.rules.reset(); rt.rules = null; } rt.ruleTweens = [];
+    if (rt.soundRepeater) { rt.soundRepeater.stopAll(); rt.soundRepeater = null; }
+    if (this.engine && this.engine.audio) { this._stopAllVoices(rt); try { this.engine.audio.stopMusic(0); } catch (_) { /* 無視 */ } }
     rt.terrain.dispose(); if (rt.physics) rt.physics.dispose(); rt.env.dispose(); rt.instance.dispose();
     this._runtime = null; this._events.length = 0; this._rayResults.length = 0;
   }
@@ -109,17 +119,177 @@ export class PlaySession {
       } catch (err) { this.log('warn', 'パーティクル「' + e.name + '」: ' + err.message, 'play'); }
     }
   }
+  _setupEffects(rt) {
+    const ME_ = ME(), eng = this.engine;
+    rt.effects = new EffectEmitters({ ParticleSystem: ME_.ParticleSystem, addMesh: m => eng.add(m), addSystem: ps => eng.addSystem(ps), getNode: id => rt.instance && rt.instance.getNode(id), onWarn: m => this.log('warn', m, 'effect') });
+    rt.effects.sync(rt.doc);
+  }
+  _setupAnimations(rt) {
+    rt.animations = new AnimationPlayer({ getNode: id => rt.instance && rt.instance.getNode(id) });
+    rt.animDt = 0;
+    rt.animations.sync(rt.doc);
+  }
+  _setupScreenUI(rt) {
+    rt.screenUI = new ScreenUIOverlay(this.container, { onButton: entry => {
+      this.log('info', '画面UIボタン「' + (entry.item.text || entry.name) + '」が押されました', 'ui');
+      this._events.push({ type: 'ui', id: entry.id, name: entry.name, text: entry.item.text });
+      if (rt.rules) rt.rules.button(entry.id, rt.doc);
+      if (this.canvas) this.canvas.focus();
+    } });
+    rt.screenUI.sync(rt.doc);
+  }
+  _syncScreenUI(rt) { if (rt && rt.screenUI) rt.screenUI.sync(rt.doc); }
+
+  /* ---------------- ゲームのルール ---------------- */
+  _setupRules(rt) {
+    rt.ruleTweens = [];
+    // 画面UIの文字の {score} は点の表示場所。元の文字を控えておく
+    rt.scoreTemplates = new Map();
+    for (const e of Object.values(rt.doc.entities)) {
+      const ui = e.components.ScreenUI;
+      if (ui && typeof ui.text === 'string' && ui.text.includes('{score}')) rt.scoreTemplates.set(e.id, ui.text);
+    }
+    rt.rules = new RuleEngine({ onAction: ev => this._ruleAction(rt, ev) });
+    rt.rules.sync(rt.doc);
+    this._applyScoreText(rt);
+  }
+  _applyScoreText(rt) {
+    if (!rt.scoreTemplates || !rt.scoreTemplates.size) return;
+    let changed = false;
+    for (const [id, tpl] of rt.scoreTemplates) {
+      const e = rt.doc.entities[id]; if (!e || !e.components.ScreenUI) continue;
+      const next = tpl.split('{score}').join(String(rt.rules ? rt.rules.score : 0));
+      if (e.components.ScreenUI.text !== next) { e.components.ScreenUI.text = next; changed = true; }
+    }
+    if (changed) this._syncScreenUI(rt);
+  }
+  _ruleAction(rt, { ownerId, rule, score }) {
+    const owner = rt.doc.entities[ownerId];
+    const targetId = rule.target && rt.doc.entities[rule.target] ? rule.target : ownerId;
+    const target = rt.doc.entities[targetId];
+    this.log('info', 'ルール: ' + describeRule(rule, target && target.name) + '（' + (owner ? owner.name : ownerId) + '）', 'rule');
+    switch (rule.action) {
+      case 'score': this._applyScoreText(rt); break;
+      case 'hide': case 'show': {
+        if (!target) break;
+        const v = rule.action === 'show';
+        target.visible = v;
+        const g = rt.instance.getNode(targetId); if (g) g.visible = v;
+        this._syncScreenUI(rt);
+        if (!v) this._stopEntityAudio(rt, targetId);
+        else if (target.components.Audio && audioSource(target.components.Audio)) this._startEntityAudio(rt, target);
+        break;
+      }
+      case 'open': {
+        if (!target) break;
+        // 扉が開く: 対象を Y 軸まわりに rule.value 度、0.8 秒かけて回す
+        rt.ruleTweens = (rt.ruleTweens || []).filter(t => t.id !== targetId);
+        rt.ruleTweens.push({ id: targetId, from: target.rotation[1], to: target.rotation[1] + rule.value, t: 0, dur: 0.8 });
+        break;
+      }
+      case 'sound': {
+        const audio = this.engine.audio || this.engine.enableAudio();
+        if (audio && audio.supported) { audio.unlock(); registerBuiltinSounds(audio); audio.play(builtinSoundName(rule.sound), {}); }
+        break;
+      }
+      case 'text': {
+        if (!target) break;
+        const text = String(rule.text || '').split('{score}').join(String(score));
+        if (target.components.ScreenUI) { target.components.ScreenUI.text = text; rt.scoreTemplates.set(targetId, String(rule.text || '')); this._syncScreenUI(rt); }
+        else this.log('warn', 'ルール: 「' + target.name + '」には画面UIが無いため文字を変えられません。', 'rule');
+        break;
+      }
+      case 'bar': {
+        if (!target) break;
+        if (target.components.ScreenUI) { const ui = target.components.ScreenUI; ui.value = Math.min(1, Math.max(0, (ui.value || 0) + rule.value)); this._syncScreenUI(rt); }
+        else this.log('warn', 'ルール: 「' + target.name + '」には画面UIが無いためバーを変えられません。', 'rule');
+        break;
+      }
+      default: break;
+    }
+  }
+  /** 毎フレーム: ルールの timer・近さ判定と、扉の開きアニメーション。 */
+  _updateRules(rt, dt) {
+    if (rt.rules && rt.rules.active) {
+      const positions = new Map();
+      for (const e of Object.values(rt.doc.entities)) {
+        if (!e.components.Mesh || e.visible === false) continue;
+        if (e.components.Mesh.primitive === 'plane') continue; // 地面は触れた相手にしない
+        const g = rt.instance.getNode(e.id); if (!g) continue;
+        const m = g.worldMatrix; positions.set(e.id, [m[12], m[13], m[14]]);
+      }
+      rt.rules.update(dt, positions, rt.doc);
+    }
+    if (rt.ruleTweens && rt.ruleTweens.length) {
+      for (const tw of rt.ruleTweens) {
+        tw.t += dt;
+        const k = Math.min(1, tw.t / tw.dur), ease = 1 - Math.pow(1 - k, 3);
+        const e = rt.doc.entities[tw.id]; if (!e) continue;
+        e.rotation[1] = tw.from + (tw.to - tw.from) * ease;
+        const g = rt.instance.getNode(tw.id);
+        if (g) { const q = eulerToQuat(e.rotation); g.setQuaternion(q[0], q[1], q[2], q[3]); }
+      }
+      rt.ruleTweens = rt.ruleTweens.filter(tw => tw.t < tw.dur && rt.doc.entities[tw.id]);
+    }
+  }
   async _setupAudio(rt) {
-    const list = Object.values(rt.doc.entities).filter(e => e.components.Audio && e.components.Audio.asset);
+    const list = Object.values(rt.doc.entities).filter(e => e.components.Audio && audioSource(e.components.Audio));
     rt.audioNames = new Map(); for (const a of Object.values(this.assets.assets)) if (a.type === 'audio') rt.audioNames.set(a.name, a.id);
+    rt.soundRepeater = new SoundRepeater();
+    rt.audioVoices = new Map(); // entityId -> 声（破棄時に止める）
+    rt.scriptVoices = new Map(); // スクリプトが鳴らした声（名前 -> Set）
     if (!list.length && !rt.audioNames.size) return;
     const audio = this.engine.enableAudio(); if (!audio.supported) { this.log('warn', 'このブラウザでは音声を利用できません。', 'play'); return; }
     audio.unlock();
+    registerBuiltinSounds(audio); // 内蔵の音（ファイル不要）。スクリプトからも builtin:成功 等で鳴らせる
     for (const aid of rt.audioNames.values()) { const url = this.assets.objectUrl(aid); if (url) { try { await audio.load(aid, url); } catch (e) { this.log('warn', '音声を読み込めません (' + aid + '): ' + e.message, 'play'); } } }
-    for (const e of list) {
-      const A = e.components.Audio; if (!A.playOnStart) continue; const W = mDecompose(worldMatrix(rt.doc, e.id));
-      audio.play(A.asset, { volume: A.volume, loop: !!A.loop, position: A.spatial ? W.p : undefined });
+    for (const e of list) this._startEntityAudio(rt, e);
+  }
+  _entityHidden(rt, e) {
+    for (let x = e; x; x = x.parent ? rt.doc.entities[x.parent] : null) if (x.visible === false) return true;
+    return false;
+  }
+  /** オブジェクトの音を 1 回鳴らす。戻り値は声（鳴らせなければ null）。 */
+  _playEntityAudio(rt, e) {
+    const audio = this.engine && this.engine.audio; if (!audio || !audio.supported) return null;
+    const A = normalizeAudio(e.components.Audio), src = audioSource(A); if (!src) return null;
+    const W = mDecompose(worldMatrix(rt.doc, e.id));
+    const voice = audio.play(src.type === 'asset' ? src.id : src.name, {
+      volume: A.volume, loop: A.loop && !(A.repeatInterval > 0), rate: A.pitch,
+      position: A.spatial ? W.p : undefined,
+    });
+    if (voice) {
+      if (!rt.audioVoices) rt.audioVoices = new Map();
+      if (!rt.audioVoices.has(e.id)) rt.audioVoices.set(e.id, new Set());
+      rt.audioVoices.get(e.id).add(voice);
     }
+    return voice;
+  }
+  /** 開始時の再生（繰り返し間隔があればタイマーで鳴らし直す）。 */
+  _startEntityAudio(rt, e) {
+    const A = normalizeAudio(e.components.Audio);
+    if (!A.playOnStart || this._entityHidden(rt, e)) return;
+    this._playEntityAudio(rt, e);
+    if (A.loop && A.repeatInterval > 0) {
+      if (!rt.soundRepeater) rt.soundRepeater = new SoundRepeater();
+      rt.soundRepeater.start(e.id, A.repeatInterval, () => {
+        const cur = rt.doc.entities[e.id];
+        if (!cur || rt.disposed || this.state !== 'running' || this._entityHidden(rt, cur)) return;
+        this._playEntityAudio(rt, cur);
+      });
+    }
+  }
+  _stopEntityAudio(rt, id) {
+    if (rt.soundRepeater) rt.soundRepeater.stop(id);
+    const voices = rt.audioVoices && rt.audioVoices.get(id);
+    if (voices && this.engine && this.engine.audio) for (const v of voices) { try { this.engine.audio.stop(v); } catch (_) { /* 無視 */ } }
+    if (rt.audioVoices) rt.audioVoices.delete(id);
+  }
+  _stopAllVoices(rt) {
+    if (!this.engine || !this.engine.audio) return;
+    if (rt.audioVoices) for (const id of Array.from(rt.audioVoices.keys())) this._stopEntityAudio(rt, id);
+    if (rt.scriptVoices) for (const voices of rt.scriptVoices.values()) for (const v of voices) { try { this.engine.audio.stop(v); } catch (_) { /* 無視 */ } }
+    if (rt.scriptVoices) rt.scriptVoices.clear();
   }
 
   /* ---------------- スクリプト ---------------- */
@@ -167,12 +337,31 @@ export class PlaySession {
       case 'impulse': if (phys) phys.applyImpulse(c.id, c.v); break;
       case 'gravity': if (phys) phys.setGravity(c.v); break;
       case 'color': for (const n of inst.contentNodes(c.id)) if (n.material && !n.userData.noPick) { try { n.material.setColor(c.v); } catch (_) { /* 不正な色は無視 */ } } break;
-      case 'visible': { const g = inst.getNode(c.id); if (g) g.visible = !!c.v; break; }
+      case 'visible': { const g = inst.getNode(c.id); if (g) g.visible = !!c.v; const e = rt.doc.entities[c.id]; if (e) { e.visible = !!c.v; this._syncScreenUI(rt); if (!c.v) this._stopEntityAudio(rt, c.id); else if (e.components.Audio && audioSource(e.components.Audio)) this._startEntityAudio(rt, e); } break; }
       case 'destroy': this._destroyEntity(rt, c.id); break;
       case 'spawn': this._spawn(rt, c); break;
       case 'raycast': this._rayResults.push(this._raycast(rt, c)); break;
-      case 'audio': { const a = this.engine.audio, id = rt.audioNames && rt.audioNames.get(c.name); if (a && id) a.play(id, c.o || {}); else this.log('warn', 'audio.play: 音声アセット「' + c.name + '」がありません。', 'script'); break; }
-      case 'audioStop': if (this.engine.audio) this.engine.audio.stopMusic(0); break;
+      case 'audio': {
+        const builtin = isBuiltinSoundName(c.name) ? c.name : (soundKind(c.name) ? builtinSoundName(c.name) : null);
+        const a = this.engine.audio || (builtin ? this.engine.enableAudio() : null);
+        if (a && builtin) a.unlock();
+        const id = builtin || (rt.audioNames && rt.audioNames.get(c.name));
+        if (a && a.supported && builtin) registerBuiltinSounds(a);
+        if (a && id) {
+          const v = a.play(id, c.o || {});
+          if (v) { if (!rt.scriptVoices) rt.scriptVoices = new Map(); if (!rt.scriptVoices.has(c.name)) rt.scriptVoices.set(c.name, new Set()); rt.scriptVoices.get(c.name).add(v); }
+        } else this.log('warn', 'audio.play: 音「' + c.name + '」がありません（音声アセット名か内蔵音 builtin:success 等）。', 'script');
+        break;
+      }
+      case 'audioStop': {
+        if (this.engine.audio) {
+          const voices = c.name && rt.scriptVoices && rt.scriptVoices.get(c.name);
+          if (voices) { for (const v of voices) { try { this.engine.audio.stop(v); } catch (_) { /* 無視 */ } } rt.scriptVoices.delete(c.name); }
+          else if (!c.name) { this._stopAllVoices(rt); this.engine.audio.stopMusic(0); }
+          else this.engine.audio.stopMusic(0);
+        }
+        break;
+      }
       case 'pointerLock': try { if (c.v) this.canvas.requestPointerLock(); else document.exitPointerLock(); } catch (_) { /* ユーザー操作が必要 */ } break;
       case 'loadScene': setTimeout(() => this.switchScene(c.name).catch(e => this.log('error', e.message, 'script')), 0); break;
       default: break;
@@ -185,8 +374,8 @@ export class PlaySession {
   }
   _destroyEntity(rt, id) {
     if (!rt.doc.entities[id]) return; const ids = subtreeIds(rt.doc, id);
-    for (const x of ids) { if (rt.physics) rt.physics.removeEntity(x); const i = rt.particles.findIndex(p => p.id === x); if (i >= 0) { rt.particles[i].remove(); rt.particles.splice(i, 1); } }
-    removeEntity(rt.doc, id); rt.instance.syncStructure(); rt.idOrder = Object.keys(rt.doc.entities);
+    for (const x of ids) { this._stopEntityAudio(rt, x); if (rt.physics) rt.physics.removeEntity(x); const i = rt.particles.findIndex(p => p.id === x); if (i >= 0) { rt.particles[i].remove(); rt.particles.splice(i, 1); } }
+    removeEntity(rt.doc, id); rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(rt.doc); if (rt.animations) rt.animations.sync(rt.doc); if (rt.rules) rt.rules.sync(rt.doc); this._syncScreenUI(rt); rt.idOrder = Object.keys(rt.doc.entities);
     if (rt.scripts) rt.scripts.send({ type: 'idOrder', idOrder: rt.idOrder });
   }
   _spawn(rt, c) {
@@ -205,7 +394,8 @@ export class PlaySession {
       insertClone(doc, cl, parent, -1, { renameRoot: false }); ids = cl.entities.map(e => e.id);
       if (c.color) { const M = root.components.Material; if (M) { M.asset = null; M.props = Object.assign({}, M.props, { color: c.color }); } }
     }
-    rt.instance.syncStructure(); if (rt.physics) rt.physics.addEntities(ids);
+    rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(doc); if (rt.animations) rt.animations.sync(doc); if (rt.rules) rt.rules.sync(doc); this._syncScreenUI(rt); if (rt.physics) rt.physics.addEntities(ids);
+    for (const id of ids) { const e = doc.entities[id]; if (e && e.components.Audio && audioSource(e.components.Audio)) { if (!this.engine.audio) this._setupAudio(rt).catch(() => {}); else this._startEntityAudio(rt, e); } }
     rt.idOrder = Object.keys(doc.entities);
     if (rt.scripts) rt.scripts.send({ type: 'entities', entities: ids.map(id => this._descriptor(rt, doc.entities[id])), idOrder: rt.idOrder });
   }
@@ -214,7 +404,7 @@ export class PlaySession {
   _bindInput() {
     const c = this.canvas, on = (t, ty, fn, o) => { t.addEventListener(ty, fn, o); this._listeners.push(() => t.removeEventListener(ty, fn, o)); };
     on(c, 'pointermove', e => { const r = c.getBoundingClientRect(); this._mouse.x = e.clientX - r.left; this._mouse.y = e.clientY - r.top; this._mouse.dx += e.movementX || 0; this._mouse.dy += e.movementY || 0; });
-    on(c, 'pointerdown', e => { this._mouse.buttons = e.buttons; c.focus(); if (this.engine.audio) this.engine.audio.unlock(); });
+    on(c, 'pointerdown', e => { this._mouse.buttons = e.buttons; c.focus(); if (this.engine.audio) this.engine.audio.unlock(); else if (Object.values((this._runtime && this._runtime.doc.entities) || {}).some(x => x.components.Audio && audioSource(x.components.Audio))) this._setupAudio(this._runtime).catch(() => {}); });
     on(c, 'pointerup', e => { this._mouse.buttons = e.buttons; });
     on(c, 'wheel', e => { this._mouse.wheel += e.deltaY; }, { passive: true });
     on(c, 'contextmenu', e => e.preventDefault());
@@ -231,6 +421,9 @@ export class PlaySession {
       r.acc += P.rate * dt; const n = Math.floor(r.acc); r.acc -= n; if (n <= 0) continue;
       r.ps.emit({ x: m[12], y: m[13], z: m[14], count: n, speed: P.speed, spread: P.spread, direction: P.direction, life: P.life, size: P.size, color: hexToRgb(P.color), radius: P.radius });
     }
+    rt.animDt = (rt.animDt || 0) + dt;
+    this._updateRules(rt, dt);
+    if (rt.effects) rt.effects.update(dt, rt.doc);
     rt.instance.updateAnimations(dt);
     rt.env.update(dt);
     if (this.engine.audio && rt.cameraId) { const g = rt.instance.getNode(rt.cameraId); if (g) { const m = g.worldMatrix; this.engine.audio.setListener([m[12], m[13], m[14]], [-m[8], -m[9], -m[10]], [m[4], m[5], m[6]]); } }
@@ -254,6 +447,8 @@ export class PlaySession {
   }
   _beforeRender() {
     const rt = this._runtime; if (!rt) return; const cam = this.engine.camera;
+    // アニメーションは物理の姿勢同期の後・描画直前に適用する（物理で動いた姿勢を基準に相対オフセットを重ねる）
+    if (rt.animations) { rt.animations.update(rt.animDt || 0, rt.doc); rt.animDt = 0; }
     if (rt.cameraId) {
       const g = rt.instance.getNode(rt.cameraId), e = rt.doc.entities[rt.cameraId];
       if (g && e) { const C = e.components.Camera, d = mDecompose(Array.from(g.updateWorldMatrix())); cam.fov = C.fov; cam.near = C.near; cam.far = C.far; cam.setPosition(d.p[0], d.p[1], d.p[2]); cam.setQuaternion(d.q[0], d.q[1], d.q[2], d.q[3]); }

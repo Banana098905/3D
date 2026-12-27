@@ -4,13 +4,19 @@
  */
 import { uid, clone, uniqueName } from './util.js';
 import { eulerToQuat, quatToEuler, mCompose, mMul, mInvert, mDecompose, mIdentity } from './mathx.js';
+import { defaultEffectComponent, normalizeEffects } from './effects.js';
+import { defaultAnimationComponent, normalizeAnimations } from './animations.js';
+import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js';
+import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js';
+import { defaultRulesComponent, normalizeRules } from './rules.js';
+import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';
 export const FORMAT_VERSION = 1;
 
 export const PRIMITIVE_KINDS = ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus'];
-export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter'];
+export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain'];
 export const ASSET_TYPES = ['model', 'material', 'physmaterial', 'texture', 'script', 'audio', 'prefab', 'other'];
 /** アセット種別ごとの既定の最上位フォルダ（Project パネルのツリー） */
 export const ASSET_ROOT_FOLDERS = { model: 'Models', material: 'Materials', physmaterial: 'Materials', texture: 'Textures', script: 'Scripts', audio: 'Audio', prefab: 'Prefabs', other: 'Other Assets' };
@@ -31,8 +37,13 @@ export function defaultComponent(type) {
     case 'Collider': return { shape: 'auto', size: [1, 1, 1], radius: 0.5, halfLength: 0.5, isTrigger: false, physMaterial: null };
     case 'Joint': return { type: 'fixed', connected: null, anchorA: [0, 0, 0], anchorB: [0, 0, 0], axisA: [0, 0, 1], axisB: [0, 0, 1], beta: 0.2, limitEnabled: false, lowerLimit: -45, upperLimit: 45, motorEnabled: false, motorSpeed: 0, maxMotor: 10, stiffness: 80, damping: 8, length: 0, maxAngle: 45 };
     case 'Scripts': return { items: [] };
-    case 'Audio': return { asset: null, volume: 1, loop: false, playOnStart: true, spatial: true };
+    case 'Audio': return defaultAudioComponent();
     case 'Particles': return { capacity: 2000, rate: 40, speed: 2, spread: 0.5, life: 1.5, size: 0.12, color: '#ffaa44', glow: true, gravity: [0, -1, 0], drag: 0, playOnStart: true, sizeOverLife: 'shrink', direction: [0, 1, 0], radius: 0.1 };
+    case 'Effect': return defaultEffectComponent();
+    case 'Animation': return defaultAnimationComponent();
+    case 'ScreenUI': return defaultScreenUIComponent();
+    case 'Rules': return defaultRulesComponent();
+    case 'Terrain': return defaultTerrainComponent();
     case 'Scatter': return { count: 200, shape: 'rect', size: [40, 40], seed: 1, scaleMin: 0.8, scaleMax: 1.4, randomYaw: true, tiltDeg: 0, snapToTerrain: true, yOffset: 0, colorVariation: 0.1, maxDistance: 0 };
     default: throw new Error('未知のコンポーネント種別: ' + type);
   }
@@ -185,6 +196,7 @@ export function cloneSubtree(scene, id) {
     c.parent = i === id ? scene.entities[i].parent : map.get(scene.entities[i].parent);
     c.children = c.children.map(x => map.get(x));
     if (c.components.Joint && c.components.Joint.connected && map.has(c.components.Joint.connected)) c.components.Joint.connected = map.get(c.components.Joint.connected);
+    if (c.components.Rules) for (const r of c.components.Rules.items || []) if (r.target && map.has(r.target)) r.target = map.get(r.target);
     return c;
   });
   return { entities, rootId: map.get(id), idMap: map };
@@ -214,6 +226,7 @@ export function instantiatePrefabData(data) {
   const entities = data.entities.map(src => {
     const c = clone(src); c.id = map.get(src.id); c.parent = src.parent ? map.get(src.parent) : null; c.children = src.children.map(x => map.get(x));
     if (c.components.Joint && c.components.Joint.connected) c.components.Joint.connected = map.get(c.components.Joint.connected) || null;
+    if (c.components.Rules) for (const r of c.components.Rules.items || []) if (r.target) r.target = map.get(r.target) || null;
     return c;
   });
   return { entities, rootId: map.get(data.rootId), idMap: map };
@@ -231,6 +244,12 @@ export function validateScene(scene, assets = null) {
     e.children = (e.children || []).filter(c => { const ok = !!scene.entities[c]; if (!ok) warns.push(`「${e.name}」の存在しない子 ${c} を除去`); return ok; });
     if (e.parent && !scene.entities[e.parent]) { warns.push(`「${e.name}」の親が存在しないためルートへ移動`); e.parent = null; if (!scene.roots.includes(id)) scene.roots.push(id); }
     e.components = e.components || {}; e.position = e.position || [0, 0, 0]; e.rotation = e.rotation || [0, 0, 0]; e.scale = e.scale || [1, 1, 1];
+    if (e.components.Effect) { const before = (e.components.Effect.items || []).length, norm = normalizeEffects(e.components.Effect); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なエフェクト項目を除去`); e.components.Effect = norm; }
+    if (e.components.Animation) { const before = (e.components.Animation.items || []).length, norm = normalizeAnimations(e.components.Animation); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なアニメーション項目を除去`); e.components.Animation = norm; }
+    if (e.components.Audio) { const rawBuiltin = e.components.Audio.builtin, norm = normalizeAudio(e.components.Audio); if (rawBuiltin && !soundKind(rawBuiltin)) warns.push(`「${e.name}」の不正な内蔵音を除去`); e.components.Audio = norm; }
+    if (e.components.ScreenUI) { const norm = normalizeScreenUI(e.components.ScreenUI); if (!norm) { warns.push(`「${e.name}」の不正な画面UIを除去`); delete e.components.ScreenUI; } else e.components.ScreenUI = norm; }
+    if (e.components.Terrain) { if (!sanitizeTerrainComponent(e.components.Terrain)) warns.push(`「${e.name}」の地形データを修復`); e.components.Terrain = normalizeTerrainComponent(e.components.Terrain); }
+    if (e.components.Rules) { const before = (e.components.Rules.items || []).length, norm = normalizeRules(e.components.Rules); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なルール項目を除去`); for (const r of norm.items) if (r.target && !scene.entities[r.target]) { warns.push(`「${e.name}」のルールの対象が存在しないため自分に変更`); r.target = null; } e.components.Rules = norm; }
     const J = e.components.Joint; if (J && J.connected && !scene.entities[J.connected]) { warns.push(`「${e.name}」の Joint 接続先が存在しないため解除`); J.connected = null; }
     if (assets) {
       const M = e.components.Mesh; if (M && M.asset && !assets[M.asset]) { warns.push(`「${e.name}」のモデルアセット ${M.asset} が見つかりません`); }

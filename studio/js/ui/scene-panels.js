@@ -49,8 +49,8 @@ export class TerrainPanel {
     const st = this.studio, el = f.el, T = st.scene.terrain, P = 'terrain.';
     const head = h('div.panel-pad');
     if (!T.enabled) {
-      head.append(h('div.empty', h('div.empty-ico', icon('mountain')), h('div', 'このシーンには地形がありません。'), h('div.small', 'MASSIVE ENGINE の無限ストリーミング地形（チャンク・LOD・高さ場物理）を使えます。'),
-        h('button.primary', { onclick: () => { st.setScenePath('terrain.enabled', true, { name: '地形を作成' }); f.render(); } }, '地形を作成')));
+      head.append(h('div.empty', h('div.empty-ico', icon('mountain')), h('div', 'このシーンには大きな地形がありません。'), h('div.small', 'MASSIVE ENGINE の無限ストリーミング地形（チャンク・LOD・高さ場物理）を使えます。小さな地形を置いて筆で彫るだけなら GameObject > 地形（筆で盛る・削る）から置けます。'),
+        h('button.primary', { onclick: () => { st.setScenePath('terrain.enabled', true, { name: '大きな地形を作成' }); f.render(); } }, '大きな地形を作成')));
       el.appendChild(head); return;
     }
     head.append(h('div.row', h('button', { onclick: async () => { if (await confirmDialog('地形を無効化', '地形を無効にします（編集履歴・設定は保持されます。元に戻せます）。', { okLabel: '無効化' })) { st.setScenePath('terrain.enabled', false, { name: '地形を無効化' }); f.render(); } } }, '地形を無効化'),
