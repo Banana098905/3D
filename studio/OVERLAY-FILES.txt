@@ -146,3 +146,5 @@ studio/js/core/screen-ui.js
 studio/js/core/sounds.js
 studio/js/core/rules.js
 studio/js/core/terrain-patch.js
+studio/js/core/weather.js
+studio/js/ui/guide.js

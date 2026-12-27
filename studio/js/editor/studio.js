@@ -18,7 +18,7 @@ import { ProjectStore } from '../core/store.js';
 
 export const DEFAULT_PREFS = {
   theme: 'dark', fontSize: 13, autosave: true, autosaveSec: 30, gridSize: 1, gridExtent: 200, cameraSpeed: 1, scriptTimeoutMs: 2000,
-  snap: { enabled: false, move: 0.5, rotate: 15, scale: 0.1 }, shortcuts: {}, showStatsOverlay: true, confirmDelete: false, layout: null
+  snap: { enabled: false, move: 0.5, rotate: 15, scale: 0.1 }, shortcuts: {}, showStatsOverlay: true, confirmDelete: false, layout: null, guideAutoShow: true
 };
 
 class ConsoleLog extends Emitter {

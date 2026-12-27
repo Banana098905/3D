@@ -10,6 +10,7 @@ import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js';
 import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js';
 import { defaultRulesComponent, normalizeRules } from './rules.js';
 import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js';
+import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';
@@ -57,6 +58,7 @@ export function defaultEnvironment() {
     fog: { enabled: false, color: '#a6b8cc', density: 0.01, near: 20, far: 500, heightFalloff: 0, baseHeight: 0 },
     water: { enabled: false, height: 0, size: 1000, color: '#286f91', opacity: 0.78, waveAmplitude: 0.08, waveFrequency: 0.35, waveLength: 12, segments: 48 },
     dayNight: { enabled: false, time: 12, dayLength: 600, animate: true },
+    weather: defaultWeather(),
     shadows: { enabled: true, mapSize: 2048 },
     quality: 'high',
     post: { enabled: false, posterize: { enabled: false, levels: 6 }, dithering: { enabled: false, strength: 0.12 }, outline: { enabled: false, threshold: 0.12, color: [0, 0, 0] }, pixelation: { enabled: false, pixelSize: 3 } }
@@ -260,6 +262,8 @@ export function validateScene(scene, assets = null) {
   scene.roots = scene.roots.filter(r => { const ok = scene.entities[r] && !scene.entities[r].parent; return !!ok; });
   for (const id in scene.entities) { const e = scene.entities[id]; if (!e.parent && !scene.roots.includes(id)) { scene.roots.push(id); warns.push(`「${e.name}」がルート一覧に無かったため追加`); } }
   scene.environment = Object.assign(defaultEnvironment(), scene.environment || {});
+  if (scene.environment.weather && !sanitizeWeather(scene.environment.weather)) warns.push('不正な天気設定を既定に戻しました');
+  scene.environment.weather = normalizeWeather(scene.environment.weather);
   scene.terrain = Object.assign(defaultTerrain(), scene.terrain || {});
   scene.physics = Object.assign(defaultPhysics(), scene.physics || {});
   return warns;

@@ -52,6 +52,7 @@ const PATHS = {
   'arrow-up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
   'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="8" r=".7" fill="currentColor"/>',
+  guide: '<path d="M12 6.5C10 4.8 7 4.2 4 4.8v13.7c3-.6 6 0 8 1.7 2-1.7 5-2.3 8-1.7V4.8c-3-.6-6 0-8 1.7Z"/><path d="M12 6.5v13.7"/>',
   warn: '<path d="M12 4 21.5 20h-19Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".7" fill="currentColor"/>',
   error: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
   // アセット / 作成
@@ -105,6 +106,14 @@ const PATHS = {
   'terrain-lower': '<path d="M3 8h18"/><path d="M6 8c2 6 4 9 6 9s4-3 6-9"/><path d="M12 20.5v-3M10.2 19.2l1.8 1.8 1.8-1.8"/>',
   'terrain-flatten': '<path d="M3 15h18"/><path d="M6 15c1.5-3 3.5-4 6-4s4.5 1 6 4"/><path d="M12 7.5v-3M10.2 6.2 12 4.4l1.8 1.8"/>',
   'terrain-smooth': '<path d="M3 16c3-5 6-5 9 0s6 5 9 0"/><path d="M3 20.5h18"/>',
+  // 昼と夜・天気
+  'weather-morning': '<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 8V4.5M9.8 6.2 12 4l2.2 2.2M4.5 12.5l-1.8-1M19.5 12.5l1.8-1"/>',
+  'weather-evening': '<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 4.5V8M9.8 5.8 12 8l2.2-2.2M4.5 12.5l-1.8-1M19.5 12.5l1.8-1"/>',
+  'weather-night': '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10Z"/><path d="M17.5 4.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z"/>',
+  'weather-cloudy': '<path d="M7 18.5h10.5a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 7.4 9 4.2 4.2 0 0 0 7 18.5Z"/>',
+  'weather-rain': '<path d="M7 14.5h10.5a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 7.4 5 4.2 4.2 0 0 0 7 14.5Z"/><path d="m8.5 17.5-1 2.5M12.5 17.5l-1 2.5M16.5 17.5l-1 2.5"/>',
+  'weather-snow': '<path d="M7 13.5h10.5a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 7.4 4 4.2 4.2 0 0 0 7 13.5Z"/><path d="M8.5 16.5h.01M12.5 18.5h.01M16.5 16.5h.01M10.5 20.5h.01M14.5 20.5h.01"/>',
+  'weather-fog': '<path d="M5 8.5h14M7.5 12.5h12M4 16.5h13M8 20h9"/>',
   'ui-panel': '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9.5h16M7.5 13h9M7.5 16h6"/>',
 };
 

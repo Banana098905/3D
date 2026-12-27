@@ -19,6 +19,7 @@ import { registerActions, buildMenus } from './actions.js';
 import { PluginManager } from './plugins.js';
 import { PlaySession } from '../runtime/play-session.js';
 import { icon, iconLabel } from '../ui/icons.js';
+import { maybeShowBeginnerGuide } from '../ui/guide.js';
 
 export class App {
   constructor(root) { this.root = root; this.session = null; this.playPending = false; this.studio = new Studio(); }
@@ -37,6 +38,7 @@ export class App {
     window.addEventListener('unhandledrejection', e => st.log.error('未処理の Promise 拒否: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), 'window'));
     await this.plugins.loadManifest(); this.rebuildMenus(); this.updateTitle(); this.updateStatus();
     st.log.info('MASSIVE ENGINE STUDIO を起動しました。F1 でショートカット一覧、Ctrl+K でコマンドパレット。', 'studio');
+    maybeShowBeginnerGuide(this);
   }
 
   fatal(e) {
@@ -116,7 +118,8 @@ export class App {
     const viewBtn = h('button.tbtn.wide', { title: 'ビュー設定', onclick: e => showMenu(this.viewMenu(), e.currentTarget) }, icon('eye'), ' View ', icon('chevron-down'));
     this.sceneSel = h('select.scene-sel', { title: '編集中のシーン', onchange: e => st.openScene(e.target.value) });
     this.saveBtn = h('button.tbtn.wide', { title: '保存 (Ctrl+S)', onclick: () => st.saveProject() }, icon('save'));
-    tb.append(g1, g2, pal, h('div.tspacer'), g3, h('div.tspacer'), this.undoBtn, this.redoBtn, viewBtn, this.sceneSel, this.saveBtn);
+    this.guideBtn = h('button.tbtn.wide', { title: '初心者ガイド（置く → 動かす → 遊ぶ → 渡す）', onclick: () => st.runAction('help.guide') }, icon('guide'), ' ガイド');
+    tb.append(g1, g2, pal, h('div.tspacer'), g3, h('div.tspacer'), this.undoBtn, this.redoBtn, viewBtn, this.sceneSel, this.saveBtn, this.guideBtn);
     this.updateToolbar(); this.updatePlayUi();
   }
   viewMenu() {

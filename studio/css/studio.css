@@ -301,13 +301,13 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
 .preset-del:hover { color: var(--err); border-color: var(--err); }
 
 /* ---------------- エフェクト / アニメーション ---------------- */
-.effect-grid, .anim-grid, .sound-grid, .terrain-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; padding: 4px 8px 8px; }
-.effect-chip, .anim-chip, .sound-chip, .terrain-chip { display: flex; align-items: center; gap: 5px; padding: 6px 7px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--fg2); cursor: pointer; min-width: 0; }
-.effect-chip:hover, .anim-chip:hover, .sound-chip:hover, .terrain-chip:hover { border-color: var(--accent); background: var(--hover); color: var(--fg); }
-.effect-chip:focus-visible, .anim-chip:focus-visible, .sound-chip:focus-visible, .terrain-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.effect-chip.on, .anim-chip.on, .sound-chip.on, .terrain-chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.effect-grid, .anim-grid, .sound-grid, .terrain-grid, .weather-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; padding: 4px 8px 8px; }
+.effect-chip, .anim-chip, .sound-chip, .terrain-chip, .weather-chip { display: flex; align-items: center; gap: 5px; padding: 6px 7px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--fg2); cursor: pointer; min-width: 0; }
+.effect-chip:hover, .anim-chip:hover, .sound-chip:hover, .terrain-chip:hover, .weather-chip:hover { border-color: var(--accent); background: var(--hover); color: var(--fg); }
+.effect-chip:focus-visible, .anim-chip:focus-visible, .sound-chip:focus-visible, .terrain-chip:focus-visible, .weather-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.effect-chip.on, .anim-chip.on, .sound-chip.on, .terrain-chip.on, .weather-chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent); }
 .effect-dot, .sound-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line2); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
-.effect-name, .anim-name, .sound-name, .terrain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.effect-name, .anim-name, .sound-name, .terrain-name, .weather-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rule-item { margin: 0 8px 8px; padding: 6px 4px 2px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel2); }
 .rule-item-head { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px; color: var(--fg); }
 .rule-item-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -351,3 +351,23 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
 }
 
 .terrain-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }
+.weather-grid { padding: 0 0 6px; }
+.weather-head { font-weight: 600; color: var(--fg); padding: 2px 0 6px; }
+
+/* ---------------- 初心者ガイド ---------------- */
+.guide-lead { margin: 0 0 10px; color: var(--fg); }
+.guide-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.guide-flow-step { display: inline-flex; align-items: center; gap: 2px; padding: 4px 10px; background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 999px; color: var(--fg); font-weight: 600; }
+.guide-flow-arrow { display: inline-flex; color: var(--fg3); }
+.guide-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.guide-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.guide-card-head { display: flex; align-items: center; gap: 7px; color: var(--accent); }
+.guide-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--accent2); color: var(--on-accent); font-size: .85em; font-weight: 700; }
+.guide-card-title { color: var(--fg); font-weight: 700; font-size: 1.08em; }
+.guide-card-body { margin: 0; flex: 1; color: var(--fg2); }
+.guide-try { align-self: flex-start; }
+.guide-try:hover { border-color: var(--accent); }
+.guide-try:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.guide-note { margin: 12px 0 0; color: var(--fg2); }
+.guide-dontshow { display: flex; align-items: center; gap: 2px; margin-top: 10px; color: var(--fg2); cursor: pointer; }
+@media (max-width: 560px) { .guide-grid { grid-template-columns: 1fr; } }

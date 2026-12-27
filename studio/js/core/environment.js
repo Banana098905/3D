@@ -11,16 +11,18 @@
  */
 import { ME } from './engine-loader.js';
 import { hexToRgb } from './util.js';
+import { deriveEnvironment, WeatherParticles } from './weather.js';
 
 export class EnvironmentController {
   constructor(engine, instance, { onWarn = () => {} } = {}) {
     this.engine = engine; this.instance = instance; this.onWarn = onWarn; this.sky = null; this.water = null; this.cycle = null; this.ambient = null; this._last = {};
-    this.animate = false;
+    this.animate = false; this.weatherFx = null;
     const { AmbientLight } = ME(); this.ambient = new AmbientLight(0xffffff, 0.35); this.ambient.name = 'EnvAmbient'; engine.scene.add(this.ambient);
   }
   _changed(key, value) { const s = JSON.stringify(value); if (this._last[key] === s) return false; this._last[key] = s; return true; }
 
-  apply(env) {
+  apply(rawEnv) {
+    const env = deriveEnvironment(rawEnv); // 天気プリセット有効時は空・霧・昼夜等を上書きした実効環境
     const eng = this.engine, scene = eng.scene, ME_ = ME();
     // 品質・影
     if (this._changed('quality', [env.quality, env.shadows])) {
@@ -69,6 +71,9 @@ export class EnvironmentController {
       for (const name of ['posterize', 'dithering', 'outline', 'pixelation']) { try { p.setEffect(name, env.post[name]); } catch (e) { this.onWarn('PostProcess ' + name + ': ' + e.message); } }
     }
     this.env = env;
+    // 雨・雪・霧の粒子
+    if (!this.weatherFx) this.weatherFx = new WeatherParticles({ ParticleSystem: ME_.ParticleSystem, addMesh: m => eng.add(m), addSystem: ps => eng.addSystem(ps), onWarn: m => this.onWarn(m) });
+    this.weatherFx.sync(env.weather);
   }
   _findSun() {
     for (const [, list] of this.instance.content) for (const n of list) if (n.type === 'DirectionalLight' && n.visible) return n;
@@ -85,9 +90,10 @@ export class EnvironmentController {
     if (this.sky) this.sky.update(eng.camera);
     if (this.water) this.water.update(Math.min(dt, 0.1));
     if (this.cycle && this.animate && this.env.dayNight.animate) this.cycle.update(dt);
+    if (this.weatherFx && this.env) { const cp = eng.camera.position; this.weatherFx.update(Math.min(dt, 0.1), this.env.weather, [cp[0], cp[1], cp[2]]); }
   }
   dispose() {
-    if (this.sky) this.sky.dispose(); if (this.water) this.water.dispose(); this.engine.scene.fog = null;
+    if (this.sky) this.sky.dispose(); if (this.water) this.water.dispose(); if (this.weatherFx) this.weatherFx.dispose(); this.engine.scene.fog = null;
     this.ambient.removeFromParent(); this.sky = this.water = this.cycle = null;
   }
 }

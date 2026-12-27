@@ -9,6 +9,7 @@ import { getPath, download, pickFiles, clone, sanitizeFileName } from '../core/u
 import { FnCommand } from '../core/commands.js';
 import { defaultTerrain } from '../core/document.js';
 import { icon } from './icons.js';
+import { TIME_OF_DAY, WEATHER_KINDS, normalizeWeather } from '../core/weather.js';
 
 class SceneForm {
   constructor(studio, el, build) { this.studio = studio; this.el = el; this.build = build; this.refreshers = []; this._busy = false; this._raf = 0;
@@ -95,7 +96,28 @@ export class TerrainPanel {
 export class EnvironmentPanel {
   constructor(studio, el) { this.f = new SceneForm(studio, el, f => this.build(f)); }
   build(f) {
-    const el = f.el, E = 'environment.', sec = (title, specs, extra, opt) => { const b = h('div.sec-body-pad'); f.fields(b, specs); if (extra) b.append(note(extra)); el.appendChild(section(title, b, opt || { key: title })); };
+    const st = f.studio, el = f.el, E = 'environment.', sec = (title, specs, extra, opt) => { const b = h('div.sec-body-pad'); f.fields(b, specs); if (extra) b.append(note(extra)); el.appendChild(section(title, b, opt || { key: title })); };
+    // 昼と夜・天気（チップで選ぶプリセット。空・霧・昼夜・粒子をまとめて切り替える）
+    {
+      const w = normalizeWeather(st.scene.environment.weather);
+      const set = (patch, name) => { st.setScenePath('environment.weather', { ...normalizeWeather(st.scene.environment.weather), ...patch }, { name }); f.render(); };
+      const chip = (item, on, onclick) => h('button.weather-chip' + (on ? '.on' : ''), { title: item.name + 'にする（Undo できます）', onclick }, icon(item.icon), h('span.weather-name', item.name));
+      const b = h('div.sec-body-pad',
+        h('div.weather-head', '時間帯'),
+        h('div.weather-grid', ...TIME_OF_DAY.map(t => chip(t, w.enabled && w.timeOfDay === t.id, () => set({ enabled: true, timeOfDay: t.id }, '時間帯: ' + t.name)))),
+        h('div.weather-head', '天気'),
+        h('div.weather-grid', ...WEATHER_KINDS.map(k => chip(k, w.enabled && w.kind === k.id, () => set({ enabled: true, kind: k.id }, '天気: ' + k.name)))));
+      if (w.enabled) {
+        f.fields(b, [
+          { path: E + 'weather.strength', label: '天気の強さ', t: 'range', min: 0, max: 2, step: 0.05 },
+          { path: E + 'weather.animateTime', label: 'Play 中に時間を進める', t: 'bool' }]);
+        b.append(h('div.row', h('button', { onclick: () => set({ enabled: false }, '天気プリセットを切る') }, '手動設定に戻す')),
+          note('天気プリセットが有効な間、空・霧・昼夜・環境光はプリセットが優先されます（下の手動設定は保持され、切ると戻ります）。雨・雪・霧はカメラの周りに降ります。'));
+      } else {
+        b.append(note('チップを押すと、空の色・光・霧・雨や雪の粒子までまとめて切り替わります。'));
+      }
+      el.appendChild(section('昼と夜・天気', b, { key: 'weather' }));
+    }
     sec('背景 / 環境光', [{ path: E + 'background', label: '背景色', t: 'color', tip: 'Sky・昼夜サイクルが有効な間は空の色が優先されます' }, { path: E + 'ambient.color', label: '環境光の色', t: 'color' }, { path: E + 'ambient.intensity', label: '環境光の強さ', t: 'range', min: 0, max: 2, step: 0.01 }]);
     sec('Sky（空）', [{ path: E + 'sky.enabled', label: '有効', t: 'bool', rebuild: true }, { path: E + 'sky.topColor', label: '天頂の色', t: 'color', show: s => s.environment.sky.enabled }, { path: E + 'sky.horizonColor', label: '地平線の色', t: 'color', show: s => s.environment.sky.enabled }, { path: E + 'sky.nightColor', label: '夜の色', t: 'color', show: s => s.environment.sky.enabled },
       { path: E + 'sky.stars', label: '星', t: 'bool', show: s => s.environment.sky.enabled }, { path: E + 'sky.starCount', label: '星の数', t: 'int', min: 0, max: 20000, show: s => s.environment.sky.enabled && s.environment.sky.stars }], 'グラデーションドームと星です。雲・大気散乱は未実装（エンジン側）。');

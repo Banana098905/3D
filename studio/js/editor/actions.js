@@ -8,6 +8,7 @@ import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProject
 import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js';
 import { aiChatDialog } from '../ui/ai-chat-dialog.js';
 import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js';
+import { beginnerGuideDialog } from '../ui/guide.js';
 import { promptDialog, confirmDialog, toast } from '../ui/dom.js';
 import { pickFiles } from '../core/util.js';
 import { createMenuItems } from '../ui/create-menu.js';
@@ -89,6 +90,7 @@ export function registerActions(app) {
   for (const [id, l] of [['hierarchy', 'Hierarchy'], ['inspector', 'Inspector'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']]) A('window.' + id, l + ' の表示切替', 'Window', () => app.layout.toggle(id), { hidden: true });
   A('window.reset', 'レイアウトをリセット', 'Window', () => app.layout.reset());
   A('window.plugin', 'プラグインを読み込む…', 'Window', async () => { const url = await promptDialog('プラグインを読み込む', 'ES モジュールの URL（信頼できるものだけ。Studio と同じ権限で実行されます）', ''); if (url) st.plugins.loadFromUrl(url.trim()).catch(e => st.log.error('プラグイン読み込み失敗: ' + e.message, 'plugin')); });
+  A('help.guide', '初心者ガイド', 'Help', () => beginnerGuideDialog(app));
   A('help.shortcuts', 'ショートカット一覧', 'Help', () => shortcutsHelp(st, app.shortcuts));
   A('help.about', 'MASSIVE ENGINE STUDIO について', 'Help', () => aboutDialog(st));
   A('help.docs', 'ドキュメントを開く', 'Help', () => window.open(new URL('../docs/STUDIO_README.md', location.href).href.replace('/studio/docs/', '/docs/'), '_blank'));
@@ -115,7 +117,7 @@ export function buildMenus(app) {
     { label: 'Physics', items: [act('physics.panel'), { separator: true }, chk('physics.colliders', 'コライダーを表示', () => vp() && vp().colliders), chk('physics.joints', 'Joint を表示', () => vp() && vp().joints), chk('physics.bodyInfo', 'RigidBody 情報を表示', () => vp() && vp().bodyInfo), { separator: true }, act('physics.physMaterial'), { separator: true }, ...['colliders', 'contacts', 'normals', 'velocity', 'angularVelocity', 'centerOfMass', 'aabb', 'joints'].map(k => ({ label: 'Play 中: ' + ({ colliders: 'コライダー', contacts: '接触点', normals: '接触法線', velocity: '速度', angularVelocity: '角速度', centerOfMass: '重心', aabb: 'AABB', joints: 'Joint' }[k]), checked: () => !!(st.prefs.playDebug || {})[k], run: () => { st.prefs.playDebug = Object.assign({}, st.prefs.playDebug, { [k]: !(st.prefs.playDebug || {})[k] }); st.savePrefs(); st.emit('playDebug'); } }))] },
     { label: 'Script', items: [act('script.new'), act('script.attach'), act('script.panel'), act('script.save'), { separator: true }, act('script.run')] },
     { label: 'Window', items: [...[['hierarchy', 'Hierarchy'], ['inspector', 'Inspector'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']].map(([id, l]) => ({ label: l, checked: () => app.layout.isVisible(id), run: () => app.layout.toggle(id) })), { separator: true }, act('window.reset'), act('app.palette'), { separator: true }, act('window.plugin'), ...(st.plugins ? st.plugins.menuItems('Window') : [])] },
-    { label: 'Help', items: [act('help.shortcuts'), act('help.docs'), act('help.about')] }
+    { label: 'Help', items: [act('help.guide'), act('help.shortcuts'), act('help.docs'), act('help.about')] }
   ];
   if (st.plugins) for (const m of base) { const extra = m.label === 'Window' ? [] : st.plugins.menuItems(m.label); if (extra.length) m.items = m.items.concat([{ separator: true }], extra); }
   void label;

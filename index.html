@@ -201,6 +201,23 @@
     .reveal.in{opacity:1;transform:none}
     @media(max-width:980px){.hero-grid{grid-template-columns:1fr}.demo-grid{grid-template-columns:1fr}.fc-live{left:6px}.fc-engine{right:6px}.fc-web{right:6px}}
     @media(max-width:650px){#engine-canvas{height:320px}.fc-engine{display:none}.fc-live{bottom:auto;top:-20px}.float-card{padding:10px 13px}}
+
+    /* howto: detailed Studio controls */
+    .howto-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+    .howto-card{padding:26px 24px;border-radius:22px;transition:.25s}
+    .howto-card:hover{transform:translateY(-4px);background:rgba(255,255,255,.78)}
+    .howto-card h3{font-size:16px;margin:12px 0 10px}
+    .howto-card p,.howto-card li{font-size:13px;color:var(--muted);line-height:1.9}
+    .howto-card p{margin:0}
+    .howto-card ul{margin:0;padding-left:18px}
+    .howto-card li{margin:3px 0}
+    .howto-card b{color:var(--ink)}
+    kbd{display:inline-block;padding:1px 7px;border-radius:7px;background:rgba(255,255,255,.9);border:1px solid rgba(23,110,150,.25);border-bottom-width:2px;font:700 11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--deep);white-space:nowrap}
+    .howto-note{margin-top:16px;padding:20px 24px;border-radius:20px;display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .howto-note p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.9;max-width:760px}
+    .howto-note b{color:var(--ink)}
+    @media(max-width:980px){.howto-grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:650px){.howto-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -210,7 +227,7 @@
         <span class="brand-mark">M</span><span>MASSIVE ENGINE</span>
       </a>
       <nav class="navlinks glass" id="navlinks">
-        <a href="#studio">STUDIO</a><a href="#demos">DEMOS</a><a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="./docs/">DOCUMENTATION</a>
+        <a href="#studio">STUDIO</a><a href="#howto">HOW TO</a><a href="#demos">DEMOS</a><a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="./docs/">DOCUMENTATION</a>
       </nav>
       <a class="nav-cta" href="./studio/">Studioを開く <span aria-hidden="true">&#8599;</span></a>
       <button class="menu" id="menu" aria-label="メニューを開く" aria-expanded="false">MENU</button>
@@ -298,6 +315,115 @@
       </div>
     </section>
 
+
+
+    <section class="section" id="howto" style="padding-top:20px">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker mono">HOW TO USE STUDIO</div>
+          <h2>Studioの操作方法、<br>細かく全部。</h2>
+          <p class="lead">初めてでも大丈夫。順番は「置く → 動かす → 飾る → 遊ぶ → 渡す」だけです。間違えても <kbd>Ctrl</kbd>+<kbd>Z</kbd>（Macは <kbd>&#8984;</kbd>+<kbd>Z</kbd>）で元に戻せます。</p>
+        </div>
+        <div class="howto-grid">
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></div>
+            <h3>1. 画面の見方</h3>
+            <ul>
+              <li><b>真ん中</b>が世界そのもの。ここに物を置きます。</li>
+              <li><b>左の Hierarchy</b>は置いた物の名前の一覧。名前を押すと選べます。</li>
+              <li><b>右の Inspector</b>は選んだ物の設定。色・大きさ・動き・音はここで変えます。</li>
+              <li><b>上のボタン</b>で形を置いたり、Play（再生）したりします。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></div>
+            <h3>2. 物を置く</h3>
+            <ul>
+              <li>上のツールバーの形のボタン（立方体・球・地形など）を押すと、画面の真ん中に置かれます。</li>
+              <li>もっと種類を見たいときは <b>GameObject メニュー</b>、または Hierarchy の「＋」から。</li>
+              <li>同じ物を増やすときは選んで <kbd>Ctrl</kbd>+<kbd>D</kbd> で複製できます。</li>
+              <li>消すときは選んで <kbd>Delete</kbd> キー。まとめて選んで一気に消すこともできます。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></div>
+            <h3>3. 選んで、動かす</h3>
+            <ul>
+              <li>物を<b>クリック</b>すると選ばれて、色の付いた矢印が出ます。</li>
+              <li>矢印を<b>ドラッグ</b>すると、その方向へ動きます。</li>
+              <li><kbd>W</kbd> 移動 / <kbd>E</kbd> 回転 / <kbd>R</kbd> 大きさ、で矢印の役割が変わります。</li>
+              <li><kbd>Shift</kbd> を押しながらクリックで複数選択。何もない所をドラッグすると囲んで選べます。</li>
+              <li>見失ったら選んで <kbd>F</kbd>。その物へ視点が寄ります。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg></div>
+            <h3>4. 視点（カメラ）を動かす</h3>
+            <ul>
+              <li><b>右ドラッグ</b>で世界を回して見回せます。</li>
+              <li><b>ホイール</b>で近づく・離れる（ズーム）。</li>
+              <li><b>中ドラッグ</b>で画面をずらす（パン）。</li>
+              <li>右ドラッグ中は <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> でも移動できます。</li>
+              <li>スマホ・タッチでは指のドラッグとピンチで同じことができます。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4.2 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 3-6.8 6-11z"/></svg></div>
+            <h3>5. 色・素材・動き・音を付ける</h3>
+            <ul>
+              <li>物を選んで、右の Inspector を見ます。</li>
+              <li><b>素材プリセット</b>を押すだけで、水・ガラス・泡・木などの質感になります。</li>
+              <li><b>エフェクト</b>で泡やきらめき、<b>アニメーション</b>で浮く・回る・揺れる動きを付けられます。</li>
+              <li><b>音</b>は内蔵の音を押すだけ。ファイルがなくても鳴ります。</li>
+              <li>付けたものはもう一度押せば外せます。強さや速さはスライダーで調整。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-8 4 5 3-4 4 7z"/><circle cx="18" cy="6" r="2.4"/></svg></div>
+            <h3>6. 地形と、昼夜・天気</h3>
+            <ul>
+              <li>「地形」を置いて選ぶと、<b>筆</b>で盛る・削る・平らにする・なめらかに、ができます（<kbd>B</kbd> キー）。</li>
+              <li>筆の太さと強さは Inspector で調整。<kbd>Shift</kbd> を押すと盛ると削るが反対になります。</li>
+              <li><b>Environment</b> パネルの「昼と夜・天気」で、朝・昼・夕方・夜と、晴れ・雨・雪・霧を選べます。</li>
+              <li>Play中に時間を進めると、昼から夜へ少しずつ変わります。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h6M7 11h10"/></svg></div>
+            <h3>7. 画面UIと、ゲームのルール</h3>
+            <ul>
+              <li>GameObject メニューの「画面UI」から、<b>文字・ボタン・バー・パネル</b>を置けます。ドラッグで位置も動かせます。</li>
+              <li>物を選んで Inspector の<b>「ゲームのルール」</b>で、「触れたら → 点が増える」のような決まりをコードなしで作れます。</li>
+              <li>きっかけは、触れたら／ボタンを押したら／時間が経ったら／始まったら。</li>
+              <li>点数を文字に出すときは、文字の中に <kbd>{score}</kbd> と書きます。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></div>
+            <h3>8. 遊んで確かめる（Play）</h3>
+            <ul>
+              <li>上の<b>三角ボタン</b>（<kbd>Ctrl</kbd>+<kbd>Enter</kbd>）で、今の世界をそのまま遊べます。</li>
+              <li>物理・音・ルール・天気は Play 中に本当に動きます。</li>
+              <li>止めると編集画面に戻ります。Play 中に起きた変化は、元の世界には残りません。安心して試せます。</li>
+            </ul>
+          </article>
+          <article class="howto-card glass reveal">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg></div>
+            <h3>9. 保存して、友達に渡す</h3>
+            <ul>
+              <li><kbd>Ctrl</kbd>+<kbd>S</kbd> でブラウザ内に保存できます。</li>
+              <li>友達に渡すときは <b>File &gt; エクスポート &gt;「シーンを単体 HTML で出力」</b>。できたファイルを開くだけで遊べます。</li>
+              <li>コードで渡したいときは File メニューの「コードで書き出し」から。AIに渡して直してもらうこともできます。</li>
+              <li>見た目のテーマは環境設定の「一般 &gt; テーマ」で変えられます。</li>
+            </ul>
+          </article>
+        </div>
+        <div class="howto-note glass reveal">
+          <p><b>困ったら：</b>間違えたら <kbd>Ctrl</kbd>+<kbd>Z</kbd> で戻る。迷ったら Studio の <b>Help &gt; 初心者ガイド</b>（ツールバーの「ガイド」ボタンでも開けます）。キーの一覧は <kbd>F1</kbd>、やりたいことの検索は <kbd>Ctrl</kbd>+<kbd>K</kbd> です。</p>
+          <a class="button primary" href="./studio/">Studioを開いて試す <span aria-hidden="true">&#8599;</span></a>
+        </div>
+      </div>
+    </section>
 
     <section class="section" id="demos" style="padding-top:10px">
       <div class="wrap">

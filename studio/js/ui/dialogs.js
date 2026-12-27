@@ -42,7 +42,8 @@ export async function preferencesDialog(studio, shortcuts, initialTab = 'general
     el.append(row('テーマ', selectInput({ value: P.theme, options: [['dark', 'ダーク（標準）'], ['darker', 'ブラック'], ['light', 'ライト'], ['glass', '淡い水色ガラス'], ['mono', 'モノクロ'], ['frutiger', 'Frutiger Aero']], onChange: v => studio.setPref('theme', v) })).el,
       row('フォントサイズ', numberInput({ value: P.fontSize, min: 10, max: 20, step: 1, precision: 0, int: true, onChange: v => studio.setPref('fontSize', v) })).el,
       row('自動保存（ブラウザ内）', checkbox({ value: P.autosave, onChange: v => studio.setPref('autosave', v) })).el,
-      row('削除前に確認', checkbox({ value: P.confirmDelete, onChange: v => studio.setPref('confirmDelete', v) })).el);
+      row('削除前に確認', checkbox({ value: P.confirmDelete, onChange: v => studio.setPref('confirmDelete', v) })).el,
+      row('起動時に初心者ガイドを表示', checkbox({ value: P.guideAutoShow !== false, onChange: v => studio.setPref('guideAutoShow', v) })).el);
   });
   page('view', '操作・ビュー', el => {
     el.append(row('カメラ移動速度', numberInput({ value: P.cameraSpeed, min: 0.1, max: 10, step: 0.1, onChange: v => studio.setPref('cameraSpeed', v) })).el,
