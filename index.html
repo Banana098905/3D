@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#dff3fb">
-  <meta name="description" content="MASSIVE ENGINE 3.0 — ブラウザで動く汎用3Dエンジンと、置いて・動かして・遊べる制作環境STUDIO。インストール不要。">
-  <meta property="og:title" content="MASSIVE ENGINE 3.0">
-  <meta property="og:description" content="Build beyond boundaries. A general-purpose 3D engine for creators.">
+  <meta name="description" content="AQUA STUDIO — 独自3Dエンジン「MASSIVE ENGINE 3.0」と、置いて・動かして・遊べるブラウザ制作環境。インストール不要。">
+  <meta property="og:title" content="AQUA STUDIO">
+  <meta property="og:site_name" content="AQUA STUDIO">
+  <meta property="og:description" content="Build beyond boundaries. A browser-based 3D creation studio powered by MASSIVE ENGINE.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://banana098905.github.io/3D/">
-  <title>MASSIVE ENGINE — Build Beyond Boundaries</title>
+  <title>AQUA STUDIO — Build Beyond Boundaries</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23eaf7fd'/%3E%3Cpath d='M32 7 55 20v24L32 57 9 44V20z' fill='none' stroke='%230e9fd8' stroke-width='3'/%3E%3Cpath d='m9 20 23 13 23-13M32 33v24' fill='none' stroke='%233a7bd5' stroke-width='3'/%3E%3C/svg%3E">
   <style>
     :root{color-scheme:light;--bg:#e8f6fc;--ink:#10344a;--muted:#4d7186;--line:rgba(23,110,150,.18);--glass:rgba(255,255,255,.58);--glass2:rgba(255,255,255,.38);--cyan:#0e9fd8;--blue:#3a7bd5;--deep:#0b5f8a;--max:1220px;--shadow:0 24px 60px rgba(18,90,130,.16)}
@@ -223,8 +224,8 @@
 <body>
   <header>
     <div class="wrap nav glass">
-      <a class="brand" href="./" aria-label="MASSIVE ENGINE ホーム">
-        <span class="brand-mark">M</span><span>MASSIVE ENGINE</span>
+      <a class="brand" href="./" aria-label="AQUA STUDIO ホーム">
+        <span class="brand-mark">A</span><span>AQUA STUDIO</span>
       </a>
       <nav class="navlinks glass" id="navlinks">
         <a href="#studio">STUDIO</a><a href="#howto">HOW TO</a><a href="#demos">DEMOS</a><a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="./docs/">DOCUMENTATION</a>
@@ -303,7 +304,7 @@
             </div>
           </div>
           <div class="mock glass" aria-hidden="true">
-            <div class="mock-bar"><span class="lights"><i></i><i></i><i></i></span><span>MASSIVE STUDIO</span></div>
+            <div class="mock-bar"><span class="lights"><i></i><i></i><i></i></span><span>AQUA STUDIO</span></div>
             <div class="mock-body">
               <div class="mock-pane"><i class="on"></i><i></i><i class="short"></i><i></i><i class="short"></i><i></i></div>
               <div class="mock-view"><div class="sun"></div><div class="hill"></div><div class="hill two"></div><div class="cube"></div><div class="ui-chip">SCORE 0</div></div>
@@ -518,7 +519,7 @@
 
   <footer>
     <div class="wrap footer-row glass">
-      <div>&copy; 2026 MASSIVE ENGINE <span class="mono">— BUILD BEYOND BOUNDARIES</span></div>
+      <div>&copy; 2026 AQUA STUDIO <span class="mono">— BUILD BEYOND BOUNDARIES</span></div>
       <div class="footer-links"><a href="./studio/">STUDIO</a><a href="./docs/">API</a><a href="./docs/#features">FEATURES</a><a href="./docs/#limitations">LIMITATIONS</a></div>
     </div>
   </footer>
@@ -680,7 +681,7 @@
       else { engine.resume(); $('pause').textContent = 'Ⅱ PAUSE'; }
     });
     $('share-site').addEventListener('click', async () => {
-      const shareData = { title: 'MASSIVE ENGINE', text: 'ブラウザで動く独自3Dエンジン「MASSIVE ENGINE」', url: location.href };
+      const shareData = { title: 'AQUA STUDIO', text: 'AQUA STUDIO — ブラウザで動く独自3Dエンジン「MASSIVE ENGINE」と制作環境', url: location.href };
       try {
         if (navigator.share) await navigator.share(shareData);
         else { await navigator.clipboard.writeText(location.href); $('share-site').textContent = 'LINK COPIED'; }
