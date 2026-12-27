@@ -219,13 +219,34 @@
     .howto-note b{color:var(--ink)}
     @media(max-width:980px){.howto-grid{grid-template-columns:repeat(2,1fr)}}
     @media(max-width:650px){.howto-grid{grid-template-columns:1fr}}
+
+    /* dot: per-material pixel icons, less generic */
+    .dot{image-rendering:pixelated;image-rendering:crisp-edges}
+    .dot-brand{background:rgba(255,255,255,.85);box-shadow:3px 3px 0 rgba(14,120,175,.35)}
+    .dot-brand img{width:26px;height:26px}
+    .feature-icon.dot-icon{border-radius:6px;background:rgba(255,255,255,.88);box-shadow:3px 3px 0 rgba(14,120,175,.28)}
+    .feature-icon.dot-icon img{width:30px;height:30px}
+    .materials{margin-top:16px;border-radius:24px;padding:26px 28px 22px}
+    .materials-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+    .materials-head h3{margin:0;font-size:19px}
+    .materials-head p{margin:0;color:var(--muted);font-size:13px}
+    .mat-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin:0;padding:0;list-style:none}
+    .mat{display:flex;flex-direction:column;align-items:center;gap:7px;padding:13px 4px 10px;border-radius:8px;
+      background:rgba(255,255,255,.72);border:1px solid rgba(23,110,150,.16);box-shadow:3px 3px 0 rgba(14,120,175,.16);
+      font-size:11px;font-weight:750;color:var(--deep);text-align:center;line-height:1.35}
+    .mat:nth-child(odd){transform:rotate(-.7deg)}
+    .mat:nth-child(even){transform:rotate(.6deg) translateY(2px)}
+    .mat img{width:44px;height:44px}
+    .mat:hover{transform:translateY(-3px) rotate(0);background:#fff}
+    @media(max-width:980px){.mat-grid{grid-template-columns:repeat(4,1fr)}}
+    @media(max-width:650px){.mat-grid{grid-template-columns:repeat(3,1fr)}.materials{padding:20px 16px}.mat img{width:38px;height:38px}}
   </style>
 </head>
 <body>
   <header>
     <div class="wrap nav glass">
       <a class="brand" href="./" aria-label="AQUA STUDIO ホーム">
-        <span class="brand-mark">A</span><span>AQUA STUDIO</span>
+        <span class="brand-mark dot-brand"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAArUlEQVR42mNgGGjASIwi0yMn/qOLnbaxwNTbf+PLf2yaTY+c+P//////6GIM5NqOLM6CLiG5/C6ahtfEB4jk8rsoToXZhGkowgVM6DYzMjJiBI6M7GsUlyF7ixHZgOeRyoykxgILMV47bWPBKLn87v8yQ3GEGOHAw4xiWPj03/jyHxblTMQYgh4+hRo8cK/CDYD5H90QZD7MVuQEx0iMV2CGwzR2nX/JgCvA6Q8AID1zgNRyClkAAAAASUVORK5CYII=" alt="" width="16" height="16"></span><span>AQUA STUDIO</span>
       </a>
       <nav class="navlinks glass" id="navlinks">
         <a href="#studio">STUDIO</a><a href="#howto">HOW TO</a><a href="#demos">DEMOS</a><a href="#features">FEATURES</a><a href="#architecture">ENGINE</a><a href="./docs/">DOCUMENTATION</a>
@@ -313,6 +334,12 @@
             <div class="mock-foot"><span>地形</span><span>アニメーション</span><span>ルール</span><span class="play">PLAY</span></div>
           </div>
         </div>
+        <div class="materials glass reveal">
+          <div class="materials-head"><h3>素材、14こ。</h3><p>Studioで物を選んで、押すだけ。色も光り方も、その素材になります。</p></div>
+          <ul class="mat-grid">
+            <li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA1UlEQVR42mNgGGjAiE1Qcvnd/+hizyOVGRkYGBj+////n5GRkfH/xbT/jPqzGFmwaXwWocQw4eZXFAO6oHLImrHa/P/////9N778f/XjHxz33/jyv//Gl//YXMaErLnMUJyBgYGBIVqBC0URjF9mKI7hPSZ0E1///I81sNANxWkAqYAsA+zXZf3HacDSB9+waoKJq7H3MiSYemG64HmkMmPX+ZdYDYHxN1wrY0gw9WJYcHob9oQEC2FYbCADZM0Hg6YxkpwS22yuY2gmGsx/vOU/w6AFAKjYbzbxYVVXAAAAAElFTkSuQmCC" alt="" width="16" height="16"><span>Frutiger Aero</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaklEQVR42mNgGPRAevaN//jkmfBJ+h9+95+QBUyUupCJGNvxeYOJWKfjMoQJl+YNNoJEBShtwmCCET9DwJH3RBnAgi6w0VaIkQFH9D1N1WAkygUbbYUYidFMfdB/48t/yeV3/xOiB1dmAwB+Wj98TFZ56wAAAABJRU5ErkJggg==" alt="" width="16" height="16"><span>水</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAeUlEQVR42mNgGGjAiMyJ33H3PzGaFnoow/WxoEs22Crg1KjAxcSQsPMeihgTsU5V4GJiePDtH4Y4XgM2PP6OolmBi4l4AzY8/s4QIMtJmQvwacRrALG2YzUAWTPMzyS5gBTNJEUjLoCRkG58/AWlyTRgxaVnDEMLAAA6/i82rXkJpQAAAABJRU5ErkJggg==" alt="" width="16" height="16"><span>ガラス</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAArUlEQVR42mNgGGjASIwi0yMn/qOLnbaxwNTbf+PLf2yaTY+c+P//////6GIM5NqOLM6CLiG5/C6ahtfEB4jk8rsoToXZhGkowgVM6DYzMjJiBI6M7GsUlyF7ixHZgOeRyoykxgILMV47bWPBKLn87v8yQ3GEGOHAw4xiWPj03/jyHxblTMQYgh4+hRo8cK/CDYD5H90QZD7MVuQEx0iMV2CGwzR2nX/JgCvA6Q8AID1zgNRyClkAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>泡</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAApUlEQVR42mNgGGjAiMx59+3Xf2I0CXGxwfUxoUtq+KTg1IhNjmIXoICuxZv+o4PDV++j8LsWb0KxhAmbQRNufmWYcPMrUYHIgk2wQJ2bvFg4fPU+UWFgq61IvTBgwWWL1Ip7CM6lewzPIpSwqmOiNCViGCDuHM/AwMDA8CxCieFZhBLDKj0muO0wOZyBiO4/BgYGBksjXYbj5y6jiJXF+jEyDBoAABIzb2sbmtcdAAAAAElFTkSuQmCC" alt="" width="16" height="16"><span>白い装甲</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAmElEQVR42mNgoBAw4pNUMrD6D2Pfu3AMq1omQjZkFFeQ5wIxp7j/yPxX+xYR7wJ0zbjEsLoAplCW4QOK+GMGAawuYcKnOTwxhSE8MYUBWQzdJUyw0EYOcZjm0hhfOBs9dmDqmfCFdveSzQRjhhE5vr8IqTCge4GBgYFh5fw5KOHA8+4OPG1QHIiMxEYjrrTARKxCXAlpGAAAMdlDLEkV7hIAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>黒い関節</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlElEQVR42mNgGFLAfl3Wf/t1Wf+RxViI0Rh+pO7/i1dvGBgYGBgSTL0YDjJMI86A+Y+3/N/x8BQDsuYFp7ehqGEiVfPBoGmMyOqYcfn1xZ/3BDVjdYH9uqz/EmIiRGnGagCyZgkxEQYGBgacmrEagKzZQ96MIVHWhxFfQGMNRGI14/QCsZqxgqogg/9kJ9WB00wJAABWc03Q7S7u1wAAAABJRU5ErkJggg==" alt="" width="16" height="16"><span>緑の葉</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAiElEQVR42mNgGNTg/9yY/4PPRpJc9X+z+///m93xamDEpZGBgYGBQU4eIvDoIUSx704M9UwENSOxsbmGCau/kDXjEIPpYWJgYGBgTF7CSGqAw/QwURpz2A2ABhpBMVgs/O/PJivFMRZORXi9/8aX/+js/5vd/2MTx5oOJJffJckVzyOVGamS/AFlaD+twYm6iwAAAABJRU5ErkJggg==" alt="" width="16" height="16"><span>夕日の光</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAdElEQVR42mNgGGjACGP8/7zhP0kaeQMYGRgYGJgodQELjPHk6nwGGUVrojQ9uX8UzqbYBbQxQDzyClFiOA14uVyHKDFMA25bEXYzmhpUA1SPYXUyivOR1KBEIzYnwzQiO//bhyvEGYDN3+iaMQxATiBDBwAAoAUkdPHr/CoAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>付箋の黄色</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlUlEQVR42mNgoBAw4pKIr+n/j8xf2FLISJQB6BrRAS6D4JqRwbtvv1BwfE3/f3QLmIi1mYGBgaG/KhtDLQuygprcZIY7rz6jaDp0+hKc/UnFgMHOwpTh0InTqC4gxnYGBgYGvjsXMMKKidJoHHgDGEmJBWzpgQVdQl5aEq/Gh0+fY/cCzER0Bdg0I6dGipMyxZmJYgAAlhxZwaYoNi8AAAAASUVORK5CYII=" alt="" width="16" height="16"><span>クローム</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAYklEQVR42mNgGGjAiC7wacex/9gU8nlYMRJlAKkGoXC2RJX8J8bZdnFBcINY0CWdilMwNOzrnQMX39c7B8UVGAZ82n8Cq62X567BKs5EaSyMGoAlFs6cu4JV4esPHxiGKQAAq0cceZw/lQUAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>マットなプラスチック</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR42mNgGPKAEcboitL7T4rGsmWXGBkYGBhYkAX1VWUYFDSVGB5cv4dX88XbT+BsFAMEBLgZDh84BefrqsszXL75ECcfw4APH74yyIqLYPBhNh48fZNBX1WG4d0nhAuYCPkV2bnY+CgGPH75hkFAgJvh8cs3cAwDT19/wmoBihdkxUUwvAFzrrQoH1YDCHpBX1UGL58F3QvYQtveVB3OR/YWhgHvPv2AhzYyQOcPMwAAHalOaTW0wTMAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>木</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAgElEQVR42mNgGAWM2ATX7T/5H8a+8/ApXLwsIYgRrwEwjYEOZgw3nr1luH7rLooB2AxixGYrAwMDw/5jZxgcrUywGoBsCBMuvzlamTDsP3aGYBjADQhyNGfEZsjjp8+JM4AUgBwGKAagu2L/sTMMstKSODVjdQE2r+CLxlHAwAAAyZ8s6ovofq0AAAAASUVORK5CYII=" alt="" width="16" height="16"><span>石</span></li><li class="mat"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAv0lEQVR42mNgGGjACGMYusX8J0Xj+V1LGBkYGBhYkAVZZnUxvPAOYWBgYGB4ZJKBokHuzAw4W0RaCc5mQlaEobnEBYKxGAi3FF3gkUkGXBMcwAzpQXUJhgHItshFhKAavGINXI3R813YvYBsGwMDA4PE1jUMElvXYJXDbQAa6JKWxCuPaUDPHpRAjTOwxiqHNQzkzsyAhwPMz+hA7swMlGhkwabgUQ+an6E2o8cAzjCAK+zZg6EZPT1QnJQHHgAAwVhATqunNMgAAAAASUVORK5CYII=" alt="" width="16" height="16"><span>ネオン</span></li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -327,7 +354,7 @@
         </div>
         <div class="howto-grid">
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAYUlEQVR42mNgGPKAEcaQXH73Pykan0cqMzIwMDAwUeoCig1ggTH+zm5kOLl5PlGazH0TaeACGDjwbjuc7SDkycDAwMCwet1WuFhokDd+A7ABdE0kG0A/FyCHLgSsYhgBAAAw6hWsnzXPngAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div>
             <h3>1. 画面の見方</h3>
             <ul>
               <li><b>真ん中</b>が世界そのもの。ここに物を置きます。</li>
@@ -337,7 +364,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAUElEQVR42mNgGAWMyBwxp7j/xGh6tW8RI1YJMae4//e//sXAyOLolrCgG7Lh8XeshltteoBVnInSMMBqQIE6N2UGTLj5lTIDKPbCwKWDoQkA2BEvNjM0/y4AAAAASUVORK5CYII=" alt="" width="16" height="16"></div>
             <h3>2. 物を置く</h3>
             <ul>
               <li>上のツールバーの形のボタン（立方体・球・地形など）を押すと、画面の真ん中に置かれます。</li>
@@ -347,7 +374,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAW0lEQVR42mNgoCWQXH73P0UGiDnFETSAiRibyXYJyS4gxiZ0NYy4FP6/mAZXyKg/C6c6Fpipf2c3kuQV5tR6hueRyowUuwCv/7DZTFKMkJ0OSAEDn5Bom5mIAQAIozNlWNFsrwAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div>
             <h3>3. 選んで、動かす</h3>
             <ul>
               <li>物を<b>クリック</b>すると選ばれて、色の付いた矢印が出ます。</li>
@@ -358,7 +385,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAASUlEQVR42mNgGAVYgZhT3H90IOYU958kjZLL76JgggahaybWECZcrpFacY/h7+xGhr+zG/G6mgWfJHNqPfmBR3IYUCUWRgF5AAA/WI1q9nH/OQAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div>
             <h3>4. 視点（カメラ）を動かす</h3>
             <ul>
               <li><b>右ドラッグ</b>で世界を回して見回せます。</li>
@@ -369,7 +396,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4.2 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 3-6.8 6-11z"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaklEQVR42mNgGPRAevaN//jkmfBJ+h9+95+QBUyUupCJGNvxeYOJWKfjMoQJl+YNNoJEBShtwmCCET9DwJH3RBnAgi6w0VaIkQFH9D1N1WAkygUbbYUYidFMfdB/48t/yeV3/xOiB1dmAwB+Wj98TFZ56wAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div>
             <h3>5. 色・素材・動き・音を付ける</h3>
             <ul>
               <li>物を選んで、右の Inspector を見ます。</li>
@@ -380,7 +407,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-8 4 5 3-4 4 7z"/><circle cx="18" cy="6" r="2.4"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAcklEQVR42mNgGGjASIri/xfT/sM16s9iZGBgYGAiRzMyn4lSL2A14P////8x/Ap1Mi4+hmZshgxiYL8uC6dzw4/U/Q8/Uvcflx4mYgwhOhbQDcFmM7o6JlyS6JphfHRLGBkYGBi6ovTIcn7ZskuMAx+DAAyeOVU87/7KAAAAAElFTkSuQmCC" alt="" width="16" height="16"></div>
             <h3>6. 地形と、昼夜・天気</h3>
             <ul>
               <li>「地形」を置いて選ぶと、<b>筆</b>で盛る・削る・平らにする・なめらかに、ができます（<kbd>B</kbd> キー）。</li>
@@ -390,7 +417,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h6M7 11h10"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaUlEQVR42mNgGPKAEcbov/HlPykaCzV4GBkYGBiYKHUBE9X8IuYU959YIOYU959qLmBBF5BacQ9D0bMIJQijZzoDQ0kmBWGAphmrC+C2keuFBU+24tWQIOONPSEhhywx4NW+RYwMwwMAAEZKPZYo/pywAAAAAElFTkSuQmCC" alt="" width="16" height="16"></div>
             <h3>7. 画面UIと、ゲームのルール</h3>
             <ul>
               <li>GameObject メニューの「画面UI」から、<b>文字・ボタン・バー・パネル</b>を置けます。ドラッグで位置も動かせます。</li>
@@ -400,7 +427,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAQUlEQVR42mNgGJ5g/uMt/ykyQH9e8n/9eclEGcJEyCCKDCDGECZivUSRARS74GLSXEayDcCnmaABhDRTFH3DCAAAqIgV0Q526bAAAAAASUVORK5CYII=" alt="" width="16" height="16"></div>
             <h3>8. 遊んで確かめる（Play）</h3>
             <ul>
               <li>上の<b>三角ボタン</b>（<kbd>Ctrl</kbd>+<kbd>Enter</kbd>）で、今の世界をそのまま遊べます。</li>
@@ -409,7 +436,7 @@
             </ul>
           </article>
           <article class="howto-card glass reveal">
-            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg></div>
+            <div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAUklEQVR42mNgGNRAcvnd/5LL7/7Hp4aJUkvwGvAsQokyA6RW3KPMALK8gC/QCAUohkLkWCBaMzbbSNZMSjqgGDAic8Sc4oiy7dW+RYxUi8aBBwDd7CZe3baptAAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div>
             <h3>9. 保存して、友達に渡す</h3>
             <ul>
               <li><kbd>Ctrl</kbd>+<kbd>S</kbd> でブラウザ内に保存できます。</li>
@@ -449,12 +476,12 @@
           <p class="lead">特定のジャンルに縛られない、総合型の3D制作基盤。描画・物理・ワールド・ゲームランタイムを組み合わせ、幅広い3Dプロジェクトの土台として利用できます。</p>
         </div>
         <div class="feature-grid">
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><div class="feature-num mono">01 — RENDERING</div><h3>リアルタイム3D描画</h3><p>WebGL 2を基盤に、メッシュ、マテリアル、ライト、影、インスタンシング、ポストプロセスを扱います。</p></article>
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="M8 14v4M5 20h6M16 4v10M13 11l3 3 3-3"/></svg></div><div class="feature-num mono">02 — PHYSICS</div><h3>物理シミュレーション</h3><p>剛体、衝突判定、拘束、固定タイムステップなど。用途に応じて物理機能を組み合わせられます。</p></article>
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M3 19 9 7l4 6 3-4 5 10z"/><circle cx="18" cy="5" r="2"/></svg></div><div class="feature-num mono">03 — OPEN WORLD</div><h3>オープンワールド技術</h3><p>地形チャンク、LOD、ストリーミング、Floating Originなど、大きなワールドを扱うための機能を備えます。</p></article>
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="11" rx="5"/><path d="M8 11v4M6 13h4"/><circle cx="16" cy="11.5" r=".6"/><circle cx="18.5" cy="14" r=".6"/></svg></div><div class="feature-num mono">04 — GAME RUNTIME</div><h3>ゲームランタイム</h3><p>Game Runtime、ECS、入力、シーン管理、キャラクター制御など、ゲームロジックを構成する機能を提供します。</p></article>
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 9v11"/></svg></div><div class="feature-num mono">05 — WORKFLOW</div><h3>制作ワークフロー</h3><p>シーンやリソースを扱うAPIと、ブラウザ上で制作・確認を行う専用環境STUDIOを統合。</p></article>
-          <article class="feature glass"><div class="feature-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg></div><div class="feature-num mono">06 — WEB NATIVE</div><h3>Webネイティブ</h3><p>ブラウザ上で動作するJavaScriptベースのエンジン。WebサイトやWebアプリへの組み込みにも対応します。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAUElEQVR42mNgGAWMyBwxp7j/xGh6tW8RI1YJMae4//e//sXAyOLolrCgG7Lh8XeshltteoBVnInSMMBqQIE6N2UGTLj5lTIDKPbCwKWDoQkA2BEvNjM0/y4AAAAASUVORK5CYII=" alt="" width="16" height="16"></div><div class="feature-num mono">01 — RENDERING</div><h3>リアルタイム3D描画</h3><p>WebGL 2を基盤に、メッシュ、マテリアル、ライト、影、インスタンシング、ポストプロセスを扱います。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAg0lEQVR42mNgGJRAcvnd/8SqZSSk8XmkMiM+A5jQBZ5FKJHkWkZinI3PFUyEFJHsBXTQtXgT3GXhR+r+4w1EZO8g29y1eNP/s4pnUNSstGlixOkCdGefVTzDsMK6kXA0YgPYnI3sCoJhAHMqLnEmuiZxvLEg5hT3nxTDXu1bxEgVVwEAMf8wNjfmLY0AAAAASUVORK5CYII=" alt="" width="16" height="16"></div><div class="feature-num mono">02 — PHYSICS</div><h3>物理シミュレーション</h3><p>剛体、衝突判定、拘束、固定タイムステップなど。用途に応じて物理機能を組み合わせられます。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAcklEQVR42mNgGGjASIri/xfT/sM16s9iZGBgYGAiRzMyn4lSL2A14P////8x/Ap1Mi4+hmZshgxiYL8uC6dzw4/U/Q8/Uvcflx4mYgwhOhbQDcFmM7o6JlyS6JphfHRLGBkYGBi6ovTIcn7ZskuMAx+DAAyeOVU87/7KAAAAAElFTkSuQmCC" alt="" width="16" height="16"></div><div class="feature-num mono">03 — OPEN WORLD</div><h3>オープンワールド技術</h3><p>地形チャンク、LOD、ストリーミング、Floating Originなど、大きなワールドを扱うための機能を備えます。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAYUlEQVR42mNgGAUUA0YYQ8wp7j8pGl/tW8TIwMDAwIIsKMvwgSjNjxkE4GwmdMkzezfi1HjG0wNDjAmbZlyGmGzfgd8AE2d/FBoZxExbBjG8XwJ3IJISBlgDETlwRgHxAAARBBtJbk3gagAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div><div class="feature-num mono">04 — GAME RUNTIME</div><h3>ゲームランタイム</h3><p>Game Runtime、ECS、入力、シーン管理、キャラクター制御など、ゲームロジックを構成する機能を提供します。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbklEQVR42mNgGGjACGOIOcX9R5d8tW8RIyEDWJA5ldOmwdntWVlEuYAFn6Tk8rsYrnoeqcxItAHoirEZiGIAsc7GGoiEALLt6C5jIMcQklyAL4pZiLW9c2EYnF0evwrOZqI0JVJsANFeQHb24AIA0Lsfl8Km4zoAAAAASUVORK5CYII=" alt="" width="16" height="16"></div><div class="feature-num mono">05 — WORKFLOW</div><h3>制作ワークフロー</h3><p>シーンやリソースを扱うAPIと、ブラウザ上で制作・確認を行う専用環境STUDIOを統合。</p></article>
+          <article class="feature glass"><div class="feature-icon dot-icon"><img class="dot" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA3ElEQVR42mNgoBAw4pKQXH73PzL/eaQyVrVM2DRKLr/7v8xQHC5WZigOF8drAEzBMT8FBhiNzMbmMkZkzRtcZRnKDhUwMDAwMHTZTcDp74Ddj+FeQnGBGCczwwL3yXA2Mj725hecjeEFdGcFaHURDH2YHkYYBznQiAFd518yPI9UZmRBFoAF1IbH3xkCZDlRNCCLWW16gDsaSQVM+BIJiguulTEk7MzFSFgsyIpeff8LcaIIG5yN4m+7CRjijLgSErKfYWyY35FdzIQtvcMUWm16gMLG5l2KMxPFAAAXX20qKXmlXAAAAABJRU5ErkJggg==" alt="" width="16" height="16"></div><div class="feature-num mono">06 — WEB NATIVE</div><h3>Webネイティブ</h3><p>ブラウザ上で動作するJavaScriptベースのエンジン。WebサイトやWebアプリへの組み込みにも対応します。</p></article>
         </div>
       </div>
     </section>
