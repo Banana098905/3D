@@ -128,11 +128,12 @@ await T('剛体ヒンジ: 支点維持・角度制限・モーターとトルク
   const tree = w.addBody({ shape: 'box', halfExtents: [0.25, 2, 0.25], position: [0, 7, 0] });
   const joint = w.addConstraint(new ME.HingeConstraint({ a: base, b: tree, anchorB: [0, -2, 0], axisA: [0, 0, 1], axisB: [0, 0, 1], lowerLimit: -0.3, upperLimit: 0.3, motorEnabled: true, motorSpeed: 4, maxMotorTorque: 3 }));
   for (let i = 0; i < 240; i++) w.step(1 / 60);
-  const p = w.getPosition(tree), q = w.getOrientation(tree), ax = 1 - 2 * (q[1] * q[1] + q[2] * q[2]), ay = 2 * (q[0] * q[1] + q[2] * q[3]);
+  const p = w.getPosition(tree), q = w.getOrientation(tree); // anchorB=[0,-2,0] のワールド位置 = p + R*anchorB
+  const ax = p[0] - 4 * (q[0] * q[1] - q[2] * q[3]), ay = p[1] - 2 * (1 - 2 * (q[0] * q[0] + q[2] * q[2])), pivotError = Math.hypot(ax, ay - 5);
   H.assert(joint.angle > 0.15 && joint.angle < 0.38, 'limit/motor angle=' + joint.angle);
-  H.assert(Math.hypot(p[0], p[1] - 5) < 0.12, '支点がずれた: ' + p);
+  H.assert(pivotError < 0.12, '支点がずれた: anchor=' + [ax, ay] + ' err=' + pivotError);
   H.assert(Math.abs(w.getAngularVelocity(tree)[2]) < 4.1, 'motor speed/torque が不正');
-  return { angle: joint.angle, pivotError: Math.hypot(p[0], p[1] - 5), angularVelocity: w.getAngularVelocity(tree)[2] };
+  return { angle: joint.angle, pivotError, angularVelocity: w.getAngularVelocity(tree)[2] };
 }));
 await T('物理(Web Worker): 起動・更新・dispose', p => ev(p, async () => {
   const { ME } = H, c = H.mk(), e = ME.create({ canvas: c, controls: false }); e.addDefaultLights(); const w = e.enablePhysics({ gravity: [0, -9.8, 0], bounds: { min: [-10, 0, -10], max: [10, 20, 10] } }, { worker: true });
@@ -229,6 +230,104 @@ await T('静的バッチング: 結合ジオメトリは1ドローコールで�
   H.assert(dcA === 25 && dcB === 1, 'ドローコール: ' + dcA + ' → ' + dcB); H.assert(d < 30, '見た目が違う: ' + d + 'px'); e.dispose(); return { before: dcA, after: dcB, diffPx: d };
 }));
 
+// ---------- 3.0 ソース拡張（Core / 新ジオメトリ / オクルージョン） ----------
+await T('Core: modules・config・logger・プラグイン・setScene/setCamera・disposeAsync が公開APIで動く', p => ev(p, async () => {
+  const { ME } = H, c = H.mk(), e = ME.create({ canvas: c, controls: false, autoStart: false });
+  H.assert(e.modules && e.modules.has('renderer') && e.modules.get('camera') === e.camera, '組み込みモジュールが未登録');
+  H.assert(ME.API_VERSION === '3.0' && ME.isApiCompatible('3.0') && !ME.isApiCompatible('4.0'), 'API_VERSION の互換判定');
+  const seen = []; e.config.onChange('quality', v => seen.push(v)); e.config.set('quality', 'low');
+  H.assert(e.config.get('quality') === 'low' && seen[0] === 'low', 'Config の通知');
+  const log = [], logger = new ME.Logger({ level: 'info', sink: x => log.push(x.message) }); logger.debug('x'); logger.info('y');
+  H.assert(log.length === 1 && log[0] === 'y', 'Logger のレベル絞り込み');
+  let started = 0, disposed = 0;
+  e.use({ name: 'browser-test-plugin', install(mm) { mm.register('svc', () => ({ start() { started++; }, dispose() { disposed++; } })); } });
+  await e.initialize(); await e.modules.start();
+  H.assert(e.getModule('svc') && started === 1, 'プラグインモジュールが開始されない');
+  const sc = new ME.Scene(), cam = new ME.PerspectiveCamera(60, 0.1, 100); e.setScene(sc); e.setCamera(cam);
+  H.assert(e.scene === sc && e.camera === cam, 'setScene/setCamera');
+  await e.disposeAsync(); H.assert(disposed === 1, 'disposeAsync がプラグインを破棄しない');
+  return { modules: e.modules.list().length, pluginCount: e.modules.plugins.length };
+}), { timeout: 30000 });
+await T('Geometry: 新プリミティブ（torus/capsule/cone/circle/ring）が描画でき GL エラーなし', p => ev(p, () => {
+  const { ME } = H, e = ME.create({ canvas: H.mk(320, 240), controls: false }); e.addDefaultLights();
+  const list = [ME.Geometry.torus(1, .3), ME.Geometry.capsule(.5, 1), ME.Geometry.cone(.7, 1.5), ME.Geometry.circle(1), ME.Geometry.ring(.4, 1)];
+  list.forEach((g, i) => { const m = new ME.Mesh(g, new ME.Material({ color: 0x3388ff })); m.setPosition((i - 2) * 2.5, 0, 0); e.add(m); });
+  e.camera.setPosition(0, 4, 14); e.camera.lookAt(0, 0, 0); e.stop(); const px = e.capture(), n = H.nonBg(px);
+  H.assert(n > 1000, '新プリミティブが描画されない: ' + n); H.assert(e.gl.getError() === 0, 'GL error'); e.dispose(); return { nonBg: n, kinds: list.length };
+}));
+await T('Occlusion: 壁の後ろのメッシュが visibilityFilter で除外され、無効化で戻る', p => ev(p, () => {
+  const { ME } = H, e = ME.create({ canvas: H.mk(320, 240), controls: false, background: 0x000000 }); e.addDefaultLights();
+  const wall = e.addBox({ size: [8, 8, 0.2], position: [0, 0, -5], color: 0x888888 }); e.addBox({ size: [1, 1, 1], position: [0, 0, -10], color: 0xff0000 });
+  e.camera.setPosition(0, 0, 0); e.camera.lookAt(0, 0, -10); e.stop();
+  const oc = e.enableOcclusionCulling({ occluders: [wall], marginPixels: 0 });
+  e.renderOnce(); const st = oc.getStats(), vc = e.getStats().visibilityCulled;
+  H.assert(st.culled >= 1 && vc >= 1, '壁の後ろが除外されない: ' + JSON.stringify(st));
+  e.disableOcclusionCulling(); e.renderOnce();
+  H.assert(e.getStats().visibilityCulled === 0, '無効化後も除外されている');
+  e.dispose(); return { culled: st.culled, tested: st.tested, before: vc };
+}), { timeout: 30000 });
+
+await T('Renderer: WebGL2 バックエンドの共通インターフェース・能力・リソース生成/解放', p => ev(p, () => {
+  const { ME } = H, c = H.mk(320, 240), e = ME.create({ canvas: c, controls: false, backend: 'webgl2' });
+  H.assert(e.backendName === 'webgl2' && e.renderer.backendName === 'webgl2', 'backendName');
+  H.assert(ME.assertRendererBackend(e.renderer), 'Renderer インターフェース未準拠');
+  const caps = e.renderer.capabilities;
+  H.assert(caps.backend === 'webgl2' && caps.limits.maxTextureSize >= 256 && caps.extensions && typeof caps.extensions === 'object' && 'EXT_texture_filter_anisotropic' in caps.extensions, 'capabilities');
+  H.assert(caps.features.core.textured2D === true && caps.features.enhanced.transformFeedback === true && caps.features.enhanced.computeShaders === false, 'features の分類');
+  H.assert(caps.tiers.core.length > 0 && caps.tiers.enhanced.includes('transformFeedback') && Array.isArray(caps.tiers.optional), 'tiers');
+  H.assert(caps.environment.webgpuBackend === false && caps.environment.nativeBackend === false, 'WebGPU/Native を実装済みと偽装');
+  const buf = e.renderer.createBuffer({ data: new Float32Array([1, 2, 3]) });
+  const tex = e.renderer.createTexture({ width: 2, height: 2, data: new Uint8Array(16) });
+  const rt = e.renderer.createRenderTarget({ width: 16, height: 16 });
+  const prog = e.renderer.createProgram({ vertexSource: '#version 300 es\nvoid main(){gl_Position=vec4(0.0,0.0,0.0,1.0);}', fragmentSource: '#version 300 es\nprecision mediump float;\nout vec4 c;\nvoid main(){c=vec4(1.0);}' });
+  H.assert(buf.handle && tex.handle && rt.handle && prog.handle, 'GPU ハンドルが無い');
+  H.assert(e.renderer.statistics.resources === 4, 'リソース数: ' + e.renderer.statistics.resources);
+  buf.dispose(); tex.dispose(); rt.dispose(); prog.dispose();
+  H.assert(e.renderer.statistics.resources === 0, '解放されない: ' + e.renderer.statistics.resources);
+  H.assert(e.gl.getError() === 0, 'GL error'); e.dispose();
+  return { maxTex: caps.limits.maxTextureSize, extensions: Object.keys(caps.extensions).length, coreTiers: caps.tiers.core.length };
+}));
+await T('Renderer: auto は WebGL2 を選び、WebGPU の実装状況と API の有無を区別する', p => ev(p, () => {
+  const { ME } = H, e = ME.create({ canvas: H.mk(), controls: false });
+  H.assert(e.backendName === 'webgl2', 'auto が webgl2 を選ばない: ' + e.backendName);
+  const list = e.backendManager.list(), by = n => list.find(b => b.name === n);
+  H.assert(by('webgl2').implemented === true && by('webgl2').status === 'available', 'webgl2 の状態');
+  H.assert(by('webgpu').implemented === true, 'webgpu は P2 で実装済みのはず');
+  H.assert(by('webgpu').status === (navigator.gpu ? 'available' : 'unavailable'), 'webgpu の状態: ' + by('webgpu').status);
+  H.assert(by('native').implemented === false && by('native').status === 'not-implemented', 'native を実装済みと表示');
+  H.assert(e.backendManager.capabilities.environment.webgpuApi === !!navigator.gpu, 'WebGPU API の有無を偽装');
+  H.assert(e.backendManager.capabilities.environment.webgpuBackend === false, 'WebGL2 使用中に webgpuBackend が true');
+  e.dispose(); return { selected: e.backendName, webgpuApi: !!navigator.gpu, webgpuStatus: by('webgpu').status };
+}));
+await T('Renderer: コンテキスト喪失でユーザー生成リソースは無効になり、復元後も自動再生成されない', p => ev(p, async () => {
+  const { ME } = H, e = ME.create({ canvas: H.mk(), controls: false });
+  const buf = e.renderer.createBuffer({ data: new Float32Array([1, 2, 3]) });
+  H.assert(buf.valid === true, '生成直後に valid でない');
+  const ext = e.gl.getExtension('WEBGL_lose_context'); H.assert(ext, 'WEBGL_lose_context なし');
+  ext.loseContext(); await H.sleep(300);
+  H.assert(buf.valid === false && !!buf.lostReason, 'コンテキスト喪失で無効化されていない');
+  ext.restoreContext(); await H.sleep(900);
+  H.assert(buf.valid === false, '復元後に再生成されたように見える（実際は未対応のはず）');
+  H.assert(buf.dispose() === true, '無効リソースを安全に解放できない');
+  e.dispose(); return { reason: buf.lostReason };
+}), { timeout: 30000 });
+await T('Renderer: WebGPU はアダプタ不可なら明示エラー（WebGL2 へ偽装しない）、Native 未実装、不正名は E_BACKEND_INVALID', p => ev(p, async () => {
+  const { ME } = H, out = {}; let e = null;
+  try {
+    e = ME.create({ canvas: H.mk(), backend: 'webgpu', controls: false, autoStart: false });
+    await e.initializeAsync(); out.webgpu = 'ready:' + e.backendName;
+  } catch (x) {
+    out.webgpu = x.code;
+    H.assert(x.code === 'E_WEBGPU_ADAPTER' || x.code === 'E_WEBGPU_UNAVAILABLE', '想定外: ' + x.code + ' ' + x.message);
+    H.assert(!e || e.backendName === 'webgpu', 'WebGPU を WebGL2 で偽装した');
+  } finally { if (e) e.dispose(); }
+  try { ME.create({ canvas: H.mk(), backend: 'native', controls: false }); out.native = 'none'; } catch (x) { out.native = x.code; }
+  H.assert(out.native === 'E_BACKEND_UNAVAILABLE', 'native: ' + out.native);
+  try { ME.create({ canvas: H.mk(), backend: 'metal', controls: false }); out.bad = 'none'; } catch (x) { out.bad = x.code; }
+  H.assert(out.bad === 'E_BACKEND_INVALID', 'invalid backend: ' + out.bad);
+  return out;
+}));
+
 // ---------- 1.3 Game Runtime Core（実ブラウザ） ----------
 await T('Game: 実ブラウザで起動・描画・停止/再開・一時停止中も描画が続く', p => ev(p, async () => {
   const { ME } = H, c = H.mk(320, 240), g = new ME.Game({ canvas: c, engineOptions: { background: 0x102030 } }); let upd = 0, fix = 0, ren = 0; g.onUpdate(() => upd++); g.onFixedUpdate(() => fix++); g.onRender(() => ren++);
@@ -312,7 +411,7 @@ await T('デモ: オープンワールドが起動し、自動前進でチャン
 }, { timeout: 90000 });
 
 // ---------- 全ページのスモーク（実行時エラーゼロ） ----------
-for (const url of ['/index.html', '/examples/basic-scene.html', '/examples/physics-demo.html', '/examples/resource-demo.html', '/examples/voxel-demo.html', '/examples/embed-example.html', '/examples/module-example.html', '/examples/game-sample.html', '/examples/open-world-demo.html', '/examples/game-input-demo.html', '/examples/game-entity-demo.html', '/examples/game-scene-demo.html', '/bench/index.html?quick=1']) {
+for (const url of ['/index.html', '/examples/basic-scene.html', '/examples/physics-demo.html', '/examples/resource-demo.html', '/examples/voxel-demo.html', '/examples/embed-example.html', '/examples/module-example.html', '/examples/game-sample.html', '/examples/open-world-demo.html', '/examples/game-input-demo.html', '/examples/game-entity-demo.html', '/examples/game-scene-demo.html', '/examples/core-modules-demo.html', '/bench/index.html?quick=1']) {
   if (only && !url.includes(only) && !'ページ'.includes(only)) continue; const t0 = Date.now(); let r;
   try { await fresh(url); await page.waitForTimeout(2500); const canvasOk = await page.evaluate(() => { const cs = [...document.querySelectorAll('canvas')]; return cs.length > 0 && cs.every(c => c.width > 0 && c.height > 0); });
     if (pageErrors.length) throw new Error(pageErrors.join(' | ')); if (!canvasOk) throw new Error('canvas が不正'); r = { name: 'ページ起動 ' + url, ok: true, ms: Date.now() - t0, detail: '' };
@@ -322,6 +421,10 @@ for (const url of ['/index.html', '/examples/basic-scene.html', '/examples/physi
 
 const pass = results.filter(r => r.ok).length, fail = results.length - pass;
 const ua = page ? await page.evaluate(() => navigator.userAgent) : '';
-writeFileSync(path.join(ROOT, 'tests/browser/report.json'), JSON.stringify({ when: new Date().toISOString(), userAgent: ua, renderer: 'SwiftShader(ソフトウェアGL)想定: --use-angle=swiftshader', pass, fail, results }, null, 2));
-console.log(`\n結果: ${pass} PASS / ${fail} FAIL （tests/browser/report.json に保存）`);
+// 出力先: --out 指定 > --only（部分実行）は report-partial.json > 既定 report.json。
+// 部分実行でフルスイートの記録を上書きしない（P1 で report.json が 0/1 に上書きされた再発防止）。
+const outIdx = process.argv.indexOf('--out');
+const outRel = outIdx >= 0 ? process.argv[outIdx + 1] : only ? 'tests/browser/report-partial.json' : 'tests/browser/report.json';
+writeFileSync(path.join(ROOT, outRel), JSON.stringify({ when: new Date().toISOString(), userAgent: ua, renderer: 'SwiftShader(ソフトウェアGL)想定: --use-angle=swiftshader', partial: !!only, pass, fail, results }, null, 2));
+console.log(`\n結果: ${pass} PASS / ${fail} FAIL （${outRel} に保存）`);
 await browser.close(); server.close(); process.exit(fail ? 1 : 0);

@@ -4,7 +4,7 @@ import { CollisionWorld, DynamicTree } from '../../src/collision/index.js';
 import { HandleAllocator, HandlePool } from '../../src/handles.js';
 import { rng } from '../../src/util.js';
 
-const KINDS = ['brute', 'hash', 'tree'];
+const KINDS = ['brute', 'hash', 'tree', 'sap'];
 const pairKey = ([a, b]) => a * 4194304 + b;
 
 /** ブロードフェーズが返すペア == 総当たりの AABB 重なりペア（漏れ・重複・静的どうし 0） */
