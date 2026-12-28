@@ -125,6 +125,11 @@ export function aerialPerspectiveFactor(distance, opts = {}) {
  * 太陽方向は setSunDirection / setTime で「読むだけ」。太陽位置計算はしない。
  */
 export class AtmosphereSky extends SkySystem {
+  update(dtOrCamera, camera) {
+    const cam = camera || (dtOrCamera && typeof dtOrCamera === 'object' ? dtOrCamera : null);
+    if (cam) return super.update(cam);
+    return this;
+  }
   constructor(scene, opts = {}) {
     const o = normalizeAtmosphereOptions(opts);
     super(scene, {
@@ -158,13 +163,6 @@ export class AtmosphereSky extends SkySystem {
     super.setSunDirection(x, y, z);
     this._applyAtmosphere();
     return this;
-  }
-
-  /** Studio 共通の update(dt, camera) 形式。親 SkySystem.update(camera) と両対応。
-   *  以前は override が無く dt(数値)が camera として渡り getWorldPosition で落ちた。 */
-  update(dtOrCamera, camera = null) {
-    const cam = camera || (dtOrCamera && typeof dtOrCamera === 'object' ? dtOrCamera : null);
-    return super.update(cam);
   }
 
   setTime(hours) {

@@ -32,7 +32,7 @@ export const RAIN_DEFAULTS = Object.freeze({
   enabled: false,       // 既定OFF: 既存シーンに影響しない
   rate: 0.6,            // 0..1 雨の量（発生率・筋の本数に比例）
   speed: 18,            // m/s 落下速度
-  streakLength: 0.9,    // m 筋の長さ
+  streakLength: 0.6,    // m 筋の長さ
   windDirection: 30,    // 度 0..360（風が吹く向き。0=+X、90=+Z）
   windStrength: 3,      // m/s 風の強さ（筋の傾き）
   splash: 0.6,          // 0..1 地面の跳ね量。0で無効
@@ -48,8 +48,8 @@ export const RAIN_DEFAULTS = Object.freeze({
   quality: 'medium',    // low / medium / high（筋・跳ね・波紋の本数）
 });
 const QUALITY_COUNTS = {
-  low: { streaks: 600, splashes: 120, ripples: 40 },
-  medium: { streaks: 1600, splashes: 300, ripples: 90 },
+  low: { streaks: 1400, splashes: 220, ripples: 70 },
+  medium: { streaks: 2600, splashes: 450, ripples: 130 },
   high: { streaks: 3500, splashes: 600, ripples: 160 },
 };
 
@@ -183,7 +183,7 @@ export class RainSystem {
     const streakPos = new Float32Array(counts.streaks * 6);
     const streakGeo = new Geometry({ name: 'rain-streaks', mode: 'lines', positions: streakPos });
     this._streaks = new Mesh(streakGeo, new Material({
-      color: [0.75, 0.85, 0.98], transparent: true, opacity: 0.55,
+      color: [0.78, 0.87, 0.98], transparent: true, opacity: 0.42,
       unlit: true, depthWrite: false, name: 'rain-streaks',
     }), { name: 'RainStreaks', frustumCulled: false, renderOrder: 70 });
     this._streaks.skipFog = true;
@@ -317,7 +317,8 @@ export class RainSystem {
         drops[i * 3] = x; drops[i * 3 + 1] = y; drops[i * 3 + 2] = z;
       }
       const o6 = i * 6;
-      if (i < active) {
+      const nearCam = this._camY !== undefined && Math.hypot(x, y - this._camY, z) < 1.8;
+      if (i < active && !nearCam) {
         pos[o6] = this._center[0] + x; pos[o6 + 1] = y; pos[o6 + 2] = this._center[1] + z;
         pos[o6 + 3] = this._center[0] + x - tx; pos[o6 + 4] = y - ty; pos[o6 + 5] = this._center[1] + z - tz;
       } else {
@@ -384,7 +385,7 @@ export class RainSystem {
     const o = this.options;
     if (camera && typeof camera.getWorldPosition === 'function') {
       const p = camera.getWorldPosition();
-      this._center = [p[0], p[2]];
+      this._center = [p[0], p[2]]; this._camY = p[1];
     }
     o.wetness = wetnessStep(o.wetness, this.raining, step, o.dryTime, o.wetnessTarget * (0.4 + 0.6 * o.rate));
     if (this.raining) {

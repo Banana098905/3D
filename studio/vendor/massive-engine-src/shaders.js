@@ -228,7 +228,16 @@ ${f.PBR ? '    Lo += pbrLight(N, V, L, u_spotColor[i].rgb * att, F0, diffCol, a)
     if (nl > 0.0) spec += u_spotColor[i].rgb * att * pow(max(dot(N, normalize(L + V)), 0.0), u_shininess);`}
   }` : ''}
 ${f.IBL ? '  { vec3 irr = max(shEval(N), vec3(0.0)) * u_envIntensity; Lo += diffCol / PI * irr; vec3 R = reflect(-V, N); vec3 pre = envSample(R, u_roughness * (u_envMipCount - 1.0)) * u_envIntensity; Lo += pre * envBRDF(F0, u_roughness, max(dot(N, V), 1e-4)); }' : ''}
-${f.PBR ? '  outColor = vec4(Lo + base.rgb * u_ambient + u_emissive, alpha);' : '  outColor = vec4(base.rgb * light + spec * u_specular + u_emissive, alpha);'}`}
+${f.PBR ? (f.IBL ? '  outColor = vec4(Lo + base.rgb * u_ambient + u_emissive, alpha);' : `  { vec3 R = reflect(-V, N);
+    vec3 sunD = u_numDir > 0 ? normalize(u_dirDir[0]) : normalize(vec3(0.4, 0.8, 0.3));
+    vec3 sunC = u_numDir > 0 ? u_dirColor[0] : vec3(0.0);
+    float horizon = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 skyEnv = mix(u_ambient * 0.55, u_ambient * 1.9 + sunC * 0.35, pow(horizon, 1.6));
+    skyEnv += sunC * pow(max(dot(R, sunD), 0.0), 24.0) * 0.9;
+    skyEnv = mix(skyEnv, u_ambient * 1.1, clamp(u_roughness, 0.0, 1.0) * 0.75);
+    float envF = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    vec3 envCol = skyEnv * (F0 + (vec3(1.0) - F0) * envF) * (0.35 + 0.65 * u_metallic + 0.25 * (1.0 - u_roughness));
+    outColor = vec4(Lo + envCol + base.rgb * u_ambient * (1.0 - u_metallic * 0.7) + u_emissive, alpha); }`) : '  outColor = vec4(base.rgb * light + spec * u_specular + u_emissive, alpha);'}`}
 ${f.SURFACE ? `  {
     vec3 Vv = normalize(u_cam - v_world);
     vec3 Nn = normalize(v_normal); if (!gl_FrontFacing) Nn = -Nn;
@@ -251,23 +260,25 @@ ${f.SURFACE ? `  {
         float ring = exp(-pow((d - radius) * 3.0, 2.0)) * (1.0 - rp.z);
         grad += (d > 0.001 ? dv / d : vec2(0.0)) * ring * sin((d - radius) * 18.0 - rp.z * 12.0) * 0.6;
       }
-      vec3 Nw = normalize(vec3(-grad.x * u_surfA.z * 0.35, 1.0, -grad.y * u_surfA.z * 0.35));
+      { vec2 p3 = v_world.xz * (4.6 * u_surfA.w) + flow * 2.7; float e3 = 0.18;
+        grad += vec2(surfNoise(p3 + vec2(e3,0)) - surfNoise(p3), surfNoise(p3 + vec2(0,e3)) - surfNoise(p3)) / e3 * 0.45; }
+      vec3 Nw = normalize(vec3(-grad.x * u_surfA.z * 0.85, 1.0, -grad.y * u_surfA.z * 0.85));
       float fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, Vv), 0.0), 5.0);
       vec3 R = reflect(-Vv, Nw);
-      vec3 skyRef = mix(u_surfColor2 * 0.75, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+      vec3 skyRef = mix(u_surfColor2 * 0.45, u_surfColor2 * 1.25, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
       vec3 refl = skyRef;
-      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.012 * u_surfA.z, 0.001, 0.999)).rgb;
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.02 * u_surfA.z, 0.001, 0.999)).rgb * 1.12;
       float shore = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y)) * u_surfC.w;
       float depthT = 1.0 - exp(-shore / max(u_surfB.z, 0.05));
-      vec3 body = mix(u_surfColor2, u_surfColor, depthT);
+      vec3 body = mix(mix(u_surfColor2, u_surfColor, 0.55), u_surfColor * 0.72, depthT);
       vec3 refr = body;
       if (u_hasSceneColor == 1) {
         vec3 sceneCol = texture(u_sceneColor, clamp(suv + grad * 0.03 * u_surfA.y, 0.001, 0.999)).rgb;
         float ca = pow(clamp(0.5 + (sin(v_world.x * 2.1 + u_timeF * 1.3) + sin(v_world.z * 1.7 - u_timeF * 1.1) + sin((v_world.x + v_world.z) * 1.3 + u_timeF * 0.7)) / 6.0, 0.0, 1.0), 3.0);
         refr = mix(sceneCol, body, 0.35 + 0.45 * depthT) + ca * u_surfC.y * 0.35;
       }
-      float spec = pow(max(dot(R, sunDir), 0.0), 240.0) * 2.4 + pow(max(dot(R, sunDir), 0.0), 36.0) * 0.35;
-      vec3 col = mix(refr, refl, clamp(fres * 1.6, 0.0, 1.0) * u_surfA.x);
+      float spec = pow(max(dot(R, sunDir), 0.0), 180.0) * 3.2 + pow(max(dot(R, sunDir), 0.0), 24.0) * 0.55;
+      vec3 col = mix(refr, refl, clamp(0.18 + fres * 1.7, 0.0, 1.0) * u_surfA.x);
       col += sunCol * spec * u_surfC.z * u_surfA.x;
       float foamBand = u_surfB.w > 0.001 ? clamp(1.0 - shore / u_surfB.w, 0.0, 1.0) : 0.0;
       float foamTex = smoothstep(0.35, 0.85, surfNoise(v_world.xz * 3.0 + u_timeF * 0.35) + foamBand * 0.55);
@@ -278,7 +289,7 @@ ${f.SURFACE ? `  {
       vec2 dp = v_world.xy * 14.0 + v_world.zx * 9.0;
       float drop = smoothstep(0.72, 0.95, surfNoise(dp)) * u_surfA.w;
       vec2 grad = vec2(surfNoise(dp + vec2(0.4,0)) - surfNoise(dp), surfNoise(dp + vec2(0,0.4)) - surfNoise(dp)) * (0.25 + drop * 2.2);
-      vec2 off = grad * (u_surfA.x - 1.0) * u_surfA.y * u_surfB.y * 0.9;
+      vec2 off = (grad * 2.6 + vec2(0.35, 0.12)) * (u_surfA.x - 1.0) * max(u_surfA.y, 0.06) * u_surfB.y * 0.55;
       vec3 refr = u_surfColor;
       if (u_hasSceneColor == 1) {
         vec2 buv = clamp(suv + off, 0.001, 0.999);
@@ -301,15 +312,19 @@ ${f.SURFACE ? `  {
       vec3 refl = mix(u_surfColor2 * 0.7, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
       if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.01, 0.001, 0.999)).rgb;
       float spec = pow(max(dot(R, sunDir), 0.0), 300.0) * 1.8;
-      vec3 col = mix(refr * tintF, refl, clamp(fres * 1.5, 0.0, 1.0) * u_surfB.x) + sunCol * spec * u_surfB.x;
+      float edge = pow(1.0 - abs(dot(Nn, Vv)), 2.0);
+      float sheen = smoothstep(0.75, 1.0, sin((v_world.x + v_world.y) * 1.4)) * 0.10;
+      vec3 col = mix(refr * tintF, refl, clamp(0.10 + fres * 1.6, 0.0, 1.0) * u_surfB.x) + sunCol * spec * u_surfB.x + edge * vec3(0.55, 0.75, 0.85) * 0.55 + sheen;
       col += drop * 0.18;
-      outColor = vec4(col, clamp(alpha + fres * 0.45 + drop * 0.2, 0.0, 1.0));
+      outColor = vec4(col, clamp(alpha + 0.18 + fres * 0.5 + drop * 0.2, 0.0, 1.0));
     } else if (u_surfType == 3) {
       // 鏡: A=(強さ,0,0,0)
       vec3 refl = u_surfColor2;
       if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv, 0.001, 0.999)).rgb;
       else { vec3 R = reflect(-Vv, Nn); refl = mix(u_surfColor2 * 0.65, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0)); }
-      outColor = vec4(mix(u_surfColor, refl * u_surfColor, u_surfA.x), alpha);
+      float mfres = 0.03 + 0.97 * pow(1.0 - max(dot(Nn, Vv), 0.0), 5.0);
+      vec3 mcol = refl * u_surfColor * 1.18 + mfres * vec3(0.10, 0.13, 0.16);
+      outColor = vec4(mix(u_surfColor, mcol, u_surfA.x), alpha);
     }
   }` : ''}
 ${f.FOG ? '  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRange.y-dist)/max(0.001,u_fogRange.y-u_fogRange.x),0.0,1.0); float avgHeight=(v_world.y+u_cam.y)*0.5; float heightDensity=u_fogDensity*exp(clamp(-u_fogHeightFalloff*(avgHeight-u_fogBaseHeight),-20.0,20.0)); float expFog=exp(-heightDensity*dist); float fog=min(linearFog,expFog); outColor.rgb=mix(u_fogColor,outColor.rgb,fog); }' : ''}

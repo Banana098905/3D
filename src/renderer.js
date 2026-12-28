@@ -763,9 +763,10 @@ void main(){
     gl.uniform2f(L('u_screenSize'), this._surfaceW || this.canvas.width, this._surfaceH || this.canvas.height);
     gl.uniform1i(L('u_sceneColor'), 6); gl.uniform1i(L('u_reflectTex'), 7);
     gl.uniform1i(L('u_hasSceneColor'), this._sceneColorTex ? 1 : 0);
-    gl.uniform1i(L('u_hasReflect'), this._reflectTex ? 1 : 0);
+    const reflTex = type === 3 ? (this._reflectTexMirror || this._reflectTex) : type === 1 ? (this._reflectTexWater || this._reflectTex) : this._reflectTex;
+    gl.uniform1i(L('u_hasReflect'), reflTex ? 1 : 0);
     if (this._sceneColorTex) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this._sceneColorTex); }
-    if (this._reflectTex) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this._reflectTex); }
+    if (reflTex) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, reflTex); }
     const col = (c, d) => { try { return parseColor(c === undefined ? d : c, [0,0,0]); } catch { return parseColor(d, [0,0,0]); } };
     if (type === 1) {
       gl.uniform4f(L('u_surfA'), st.reflectionStrength ?? 0.85, st.refractionStrength ?? 0.55, st.normalStrength ?? 1, st.normalScale ?? 1);
@@ -988,13 +989,16 @@ void main(){
     };
     // 段階3: 水・ガラス・鏡があるフレームだけ追加パス（無いシーンは従来どおり1パス）
     const surfaceMeshes = [...opaque, ...transp].filter(o => o.material.surface);
-    this._sceneColorTex = null; this._reflectTex = null; this._surfaceTime = base.time; this._surfaceW = postW; this._surfaceH = postH;
+    this._sceneColorTex = null; this._reflectTex = null; this._reflectTexWater = null; this._reflectTexMirror = null; this._surfaceTime = base.time; this._surfaceW = postW; this._surfaceH = postH;
     this.stats.surfacePasses = 0;
     if (surfaceMeshes.length && !ctx.disableSurfaces) {
       const savedVp = base.vpF, savedShadow = base.shadowOn;
       const needRefraction = surfaceMeshes.some(o => (o.material.surface.type === 'water' && (o.material.surface.settings.refractionStrength ?? 0.55) > 0) || (o.material.surface.type === 'glass' && (o.material.surface.settings.refractionStrength ?? 0.8) > 0));
-      const reflMesh = surfaceMeshes.find(o => o.material.surface.type === 'mirror' && (o.material.surface.settings.strength ?? 1) > 0)
-        || surfaceMeshes.find(o => o.material.surface.type === 'water' && (o.material.surface.settings.reflectionStrength ?? 0.85) > 0 && (o.material.surface.settings.reflectionResolution ?? 512) > 0);
+      const reflMeshes = [];
+      const mirrorMesh = surfaceMeshes.find(o => o.material.surface.type === 'mirror' && (o.material.surface.settings.strength ?? 1) > 0);
+      const waterMesh = surfaceMeshes.find(o => o.material.surface.type === 'water' && (o.material.surface.settings.reflectionStrength ?? 0.85) > 0 && (o.material.surface.settings.reflectionResolution ?? 512) > 0);
+      if (mirrorMesh) reflMeshes.push(['_reflectTargetMirror', '_reflectTexMirror', mirrorMesh]);
+      if (waterMesh) reflMeshes.push(['_reflectTargetWater', '_reflectTexWater', waterMesh]);
       const surfRes = Math.max(256, Math.min(2048, Math.max(...surfaceMeshes.map(o => o.material.surface.settings.resolution || o.material.surface.settings.reflectionResolution || 512))));
       const sw = Math.max(1, Math.round(surfRes * postW / Math.max(postW, postH))), sh2 = Math.max(1, Math.round(surfRes * postH / Math.max(postW, postH)));
       const renderAux = (target, vpF, flip) => {
@@ -1008,17 +1012,20 @@ void main(){
         this.stats.surfacePasses++;
       };
       if (needRefraction) { const t = this._ensureSurfaceTarget('_sceneColorTarget', sw, sh2); if (t) { renderAux(t, savedVp, false); this._sceneColorTex = t.tex; } }
-      if (reflMesh) {
+      for (const [targetKey, texKey, reflMesh] of reflMeshes) {
         const w = reflMesh._world;
-        // 平面法線: ローカル +Y をワールドへ（水面・鏡板は XZ 平面が基準）
-        let n = [w[4], w[5], w[6]]; const nl = Math.hypot(...n) || 1; n = n.map(v => v / nl);
+        // 平面法線: 一番薄い軸を法線とみなす（水面=XZ平面でY、立てた鏡板=Z等）。
+        const axes = [[w[0], w[1], w[2]], [w[4], w[5], w[6]], [w[8], w[9], w[10]]];
+        const lens = axes.map(a => Math.hypot(...a) || 1e-6);
+        const thin = lens.indexOf(Math.min(...lens));
+        let n = axes[thin].map(v => v / lens[thin]);
         const R = reflectionMatrix([w[12], w[13], w[14]], n);
         const view = new Float64Array(16); mat4.invert(view, camera._world);
         const rv = new Float64Array(16); mat4.multiply(rv, view, R);
         const proj = new Float64Array(16); mat4.invert(proj, view); mat4.multiply(proj, camera.viewProjection, proj);
         const rvp = new Float64Array(16); mat4.multiply(rvp, proj, rv);
-        const t = this._ensureSurfaceTarget('_reflectTarget', sw, sh2);
-        if (t) { renderAux(t, Float32Array.from(rvp), true); this._reflectTex = t.tex; }
+        const t = this._ensureSurfaceTarget(targetKey, sw, sh2);
+        if (t) { renderAux(t, Float32Array.from(rvp), true); this[texKey] = t.tex; this._reflectTex = t.tex; }
       }
       base.vpF = savedVp; base.shadowOn = savedShadow;
       // 本パスの描画先へ戻す
@@ -1071,7 +1078,7 @@ void main(){
       for (const r of Array.from(this._resources)) { if (r.positions) this._freeGeometry(r); else if (r.wrapS) this._freeTexture(r); else this._freeInstanced(r); }
       this._freeShadow(); this._freeLocal(); if (this._white) gl.deleteTexture(this._white);
       this._freePostTarget();if(this._postProgram)gl.deleteProgram(this._postProgram);if(this._postVao)gl.deleteVertexArray(this._postVao);
-      for (const t of [this._sceneColorTarget, this._reflectTarget]) if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); }
+      for (const t of [this._sceneColorTarget, this._reflectTarget, this._reflectTargetWater, this._reflectTargetMirror]) if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.depth); }
       for (const t of [this._bloomA, this._bloomB, this._aoA, this._aoB]) if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); }
       if (this._brightProgram) gl.deleteProgram(this._brightProgram.p); if (this._blurProgram) gl.deleteProgram(this._blurProgram.p); if (this._aoProgram) gl.deleteProgram(this._aoProgram.p); if (this._aoBlurProgram) gl.deleteProgram(this._aoBlurProgram.p);
       for (const p of this.programs.values()) gl.deleteProgram(p.program);
