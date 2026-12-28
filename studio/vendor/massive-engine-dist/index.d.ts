@@ -129,13 +129,24 @@ export class Node {
   traverse(fn: (node: Node) => void): this;
 }
 export class Group extends Node { constructor(name?: string); }
-export class Scene extends Group { background: Float64Array; fog: unknown; environment: EnvironmentMap | null; }
+export class Scene extends Group { shadowSettings?: { softness?: number; darkness?: number }; background: Float64Array; fog: unknown; environment: EnvironmentMap | null; }
 export class Mesh extends Node { constructor(geometry: Geometry, material?: Material, options?: { castShadow?: boolean; receiveShadow?: boolean; name?: string }); geometry: Geometry; material: Material; castShadow: boolean; receiveShadow: boolean; }
 export class InstancedMesh extends Node { constructor(geometry: Geometry, material: Material, capacity: number); count: number; readonly capacity: number; setMatrixAt(index: number, matrix: Mat4): this; setPositionAt(index: number, x: number, y: number, z: number): this; markInstancesDirty(lo?: number, hi?: number): this; }
 export class Light extends Node { color: Float64Array; intensity: number; }
 export class AmbientLight extends Light { constructor(color?: ColorInput, intensity?: number); }
 export class DirectionalLight extends Light { constructor(color?: ColorInput, intensity?: number, options?: { direction?: Vec3 }); direction: Float64Array; castShadow: boolean; }
 export class PointLight extends Light { constructor(color?: ColorInput, intensity?: number, options?: { range?: number }); range: number; }
+export class SpotLight extends Light { constructor(color?: ColorInput, intensity?: number, range?: number, options?: { angle?: number; penumbra?: number; direction?: Vec3; castShadow?: boolean; shadow?: { bias?: number } }); range: number; angle: number; penumbra: number; direction: Float64Array; castShadow: boolean; }
+/** 方位 0 度 = -Z、+90 度 = +X、上から見て時計回りが正。高度 0 = 地平線、90 = 真上。 */
+export function sunVector(azimuthDeg: number, elevationDeg: number): [number, number, number];
+export function sunAnglesFromVector(x: number, y: number, z: number): { azimuthDeg: number; elevationDeg: number };
+export function sunAnglesFromTime(hours: number): { azimuthDeg: number; elevationDeg: number };
+export interface SunLighting { elevationDeg: number; azimuthDeg: number; moon: boolean; lightAzimuthDeg: number; lightElevationDeg: number; sunColor: number[]; sunIntensity: number; ambientColor: number[]; ambientIntensity: number; skyTop: number[]; skyHorizon: number[]; fogColor: number[]; daylight: number; starOpacity: number; discVisibility: number; }
+export function sunLighting(elevationDeg: number, azimuthDeg?: number): SunLighting;
+export const SUN_AZIMUTH_RANGE: readonly [number, number];
+export const SUN_ELEVATION_RANGE: readonly [number, number];
+export class DayNightCycle { constructor(options?: Record<string, unknown>); time: number; setTime(hours: number): this; update(dt: number): this; setSunAngles(azimuthDeg: number, elevationDeg: number): this; clearSunAngles(): this; }
+export class SkySystem { constructor(scene: Scene | null, options?: Record<string, unknown>); setTime(hours: number): this; setSunDirection(x: number, y: number, z: number): this; setSunAngles(azimuthDeg: number, elevationDeg: number): this; setSunDisc(options?: { enabled?: boolean; sizeDeg?: number; glow?: number; intensity?: number; color?: number[] | null }): this; setColors(colors: { topColor: number[]; horizonColor: number[]; starOpacity?: number }): this; update(camera: Camera): this; dispose(): void; }
 export class Camera extends Node { fov: number; near: number; far: number; setPosition(x: number, y: number, z: number): this; lookAt(x: number | Vec3, y?: number, z?: number): this; }
 export class PerspectiveCamera extends Camera { constructor(fov?: number, near?: number, far?: number); }
 export class OrthographicCamera extends Camera { constructor(size?: number, near?: number, far?: number); }
@@ -146,7 +157,7 @@ export class PostProcessPipeline {
   constructor(options?: PostProcessOptions);
   enabled: boolean; resolutionScale: number; revision: number;
   setEnabled(enabled: boolean): this;
-  setEffect(name: 'posterize' | 'dithering' | 'outline' | 'pixelation' | 'toneMapping' | 'bloom', options?: Record<string, unknown>): this;
+  setEffect(name: 'posterize' | 'dithering' | 'outline' | 'pixelation' | 'toneMapping' | 'bloom' | 'ao', options?: Record<string, unknown>): this;
   registerShader(name: string, fragmentBody: string, uniforms?: Record<string, unknown>): this;
   readonly active: boolean;
 }
@@ -343,3 +354,236 @@ export function decodeRGBE(r: number, g: number, b: number, e: number): number[]
 
 export class WebGL2Renderer { readonly stats: Record<string, unknown>; readonly gl: WebGL2RenderingContext; hdrSupported: boolean; hdrFallbackReason: string | null; capture?: () => Uint8Array; }
 export class WebGPURenderer { readonly stats: Record<string, unknown>; readonly device: GPUDevice | null; }
+
+/* 段階3: 水・ガラス・鏡（water/glass/mirror 系） */
+export interface WaterSettings { normalStrength: number; normalScale: number; flowSpeed: number; flowDirectionDeg: number; reflectionStrength: number; reflectionResolution: number; refractionStrength: number; depthDistance: number; shallowColor: string; deepColor: string; skyColor: string; foamWidth: number; foamStrength: number; causticsStrength: number; rippleSize: number; rippleLife: number; sunGlitter: number; }
+export interface GlassSettings { ior: number; thickness: number; tintColor: string; tintStrength: number; frost: number; droplet: number; reflectionStrength: number; refractionStrength: number; opacity: number; }
+export interface MirrorSettings { resolution: number; strength: number; tintColor: string; opacity: number; }
+export const DEFAULT_WATER_SETTINGS: Readonly<WaterSettings>;
+export const DEFAULT_GLASS_SETTINGS: Readonly<GlassSettings>;
+export const DEFAULT_MIRROR_SETTINGS: Readonly<MirrorSettings>;
+export const MIRROR_RESOLUTIONS: readonly number[];
+export const WATER_STATUS: Readonly<Record<string, string>>;
+export const GLASS_STATUS: Readonly<Record<string, string>>;
+export const MIRROR_STATUS: Readonly<Record<string, string>>;
+export const TRANSPARENT_MODES: Readonly<Record<string, string>>;
+export function normalizeWaterSettings(o?: Partial<WaterSettings>): WaterSettings;
+export function normalizeGlassSettings(o?: Partial<GlassSettings>): GlassSettings;
+export function normalizeMirrorSettings(o?: Partial<MirrorSettings>): MirrorSettings;
+export function waterDepthColor(depthM: number, settings?: Partial<WaterSettings>): number[];
+export function foamFactor(shoreDistanceM: number, settings?: Partial<WaterSettings>): number;
+export function causticsPattern(x: number, z: number, time?: number): number;
+export function glassTintFactor(settings?: Partial<GlassSettings>): number[];
+export function refractionOffset(settings?: Partial<GlassSettings>, normalXY?: number[]): number[];
+export function frostBlurRadius(settings?: Partial<GlassSettings>): number;
+export function fresnelSchlick(cosTheta: number, f0?: number): number;
+export function reflectionMatrix(point: number[], normal: number[]): Float64Array;
+export function reflectPoint(point: number[], planePoint: number[], normal: number[]): number[];
+export function reflectDirection(dir: number[], normal: number[]): number[];
+export function sortTransparent<T>(objects: T[], cam: number[]): T[];
+export class RippleField {
+  constructor(options?: { maxRipples?: number });
+  ripples: Array<{ x: number; z: number; size: number; life: number; strength: number; born: number }>;
+  addRipple(x: number, z: number, options?: { size?: number; life?: number; strength?: number }): unknown;
+  update(dt: number): this; sample(x: number, z: number): number; toUniformArray(): Float32Array;
+}
+export class RealisticWater {
+  constructor(scene: Scene | null, options?: Record<string, unknown> & { water?: Partial<WaterSettings> });
+  mesh: Mesh; settings: WaterSettings; rippleField: RippleField; reflection: boolean; refraction: boolean;
+  setSettings(patch?: Partial<WaterSettings>): this;
+  addRipple(x: number, z: number, options?: Record<string, unknown>): unknown;
+  addRainRipples(count?: number, radius?: number, seed?: number): this;
+  update(dt: number): this; serialize(): Record<string, unknown>; restore(s: Record<string, unknown>): this; dispose(): void;
+}
+export function createWaterMaterial(settings?: Partial<WaterSettings>, base?: Record<string, unknown>): Material;
+export function createGlassMaterial(settings?: Partial<GlassSettings>, base?: Record<string, unknown>): Material;
+export function createMirrorMaterial(settings?: Partial<MirrorSettings>, base?: Record<string, unknown>): Material;
+export function createMirrorMesh(width?: number, height?: number, settings?: Partial<MirrorSettings>): Mesh;
+// ---- 段階4: 空・雲・霧・雨（sky/cloud/fog/rain 担当の追記） ----
+export interface AtmosphereOptions {
+  enabled?: boolean; scattering?: number; haze?: number;
+  hazeNear?: number; hazeFar?: number; redness?: number;
+  topColor?: ColorInput; horizonColor?: ColorInput; nightColor?: ColorInput;
+  stars?: boolean; starCount?: number; size?: number; starSeed?: number;
+}
+export interface AtmosphereColors {
+  top: number[]; horizon: number[]; sunSide: number[]; antiSun: number[];
+  night: number[]; daylight: number; twilight: number; sunElevation: number;
+}
+export const ATMOSPHERE_DEFAULTS: Readonly<Required<Omit<AtmosphereOptions, 'starSeed'>>>;
+export function normalizeAtmosphereOptions(opts?: AtmosphereOptions): Required<Omit<AtmosphereOptions, 'starSeed'>>;
+export function atmosphereColors(sunDirection: Vec3, opts?: AtmosphereOptions): AtmosphereColors;
+export function aerialPerspectiveFactor(distance: number, opts?: AtmosphereOptions): number;
+/** SkySystem を拡張した大気散乱らしい空（近似）。既定OFFで従来の空と同一。 */
+export class AtmosphereSky {
+  constructor(scene: Scene | null, opts?: AtmosphereOptions);
+  atmosphere: Required<Omit<AtmosphereOptions, 'starSeed'>>;
+  sunDirection: number[]; timeOfDay: number; size: number;
+  mesh: Mesh | null; starMesh: Mesh | null;
+  setAtmosphere(opts?: AtmosphereOptions): this;
+  setSunDirection(x: number, y: number, z: number): this;
+  setTime(hours: number): this;
+  colors(): AtmosphereColors;
+  aerialFactor(distance: number): number;
+  update(camera?: Node | null): this;
+  serialize(): Record<string, unknown>;
+  restore(save: Record<string, unknown>): this;
+  dispose(): void;
+}
+
+export type CloudQuality = 'low' | 'medium' | 'high';
+export interface CloudOptions {
+  enabled?: boolean; coverage?: number; high?: number; low?: number; storm?: number;
+  windDirection?: number; windSpeed?: number; seed?: number;
+  baseHeight?: number; thickness?: number; size?: number;
+  shadowStrength?: number; quality?: CloudQuality; groundY?: number;
+}
+export const CLOUD_DEFAULTS: Readonly<Required<CloudOptions>>;
+export const CLOUD_QUALITIES: readonly CloudQuality[];
+export function normalizeCloudOptions(opts?: CloudOptions): Required<CloudOptions>;
+export function cloudNoise(x: number, y: number, opts?: { seed?: number; octaves?: number; period?: number }): number;
+export function generateCloudTextureData(opts?: { size?: number; seed?: number; kind?: 'high' | 'low' | 'storm'; coverage?: number }): { data: Uint8Array; width: number; height: number; alphaMean: number };
+export function cloudColor(sunDirection: Vec3, opts?: { storm?: number; kind?: 'high' | 'low' | 'storm' }): number[];
+/** 手続きFBMアルファの水平レイヤー雲。影は地面の暗がり平面（代替）。既定OFF。 */
+export class CloudSystem {
+  constructor(scene: Scene | null, opts?: CloudOptions);
+  options: Required<CloudOptions>; group: Group; sunDirection: number[];
+  setOptions(opts?: CloudOptions): this;
+  setSunDirection(x: number | Vec3, y?: number, z?: number): this;
+  update(dt: number, camera?: Node | null, sunDirection?: Vec3 | null): this;
+  serialize(): Record<string, unknown>;
+  restore(save: Record<string, unknown>): this;
+  dispose(): void;
+}
+
+export type FogQuality = 'low' | 'medium' | 'high';
+export interface LocalFogOptions {
+  shape?: 'sphere' | 'box'; position?: number[]; size?: number[];
+  density?: number; color?: ColorInput; softness?: number; quality?: FogQuality;
+}
+export const LOCAL_FOG_MAX: 16;
+export const FOG_QUALITIES: readonly FogQuality[];
+export const LOCAL_FOG_DEFAULTS: Readonly<{ shape: 'sphere'; position: number[]; size: number[]; density: number; color: number[]; softness: number; quality: FogQuality }>;
+export function normalizeLocalFogOptions(opts?: LocalFogOptions): { shape: 'sphere' | 'box'; position: number[]; size: number[]; density: number; color: number[]; softness: number; quality: FogQuality };
+export function fogVolumeDensityAt(point: Vec3, volumes: LocalFogOptions[]): number;
+/** 局所霧ひとつ（入れ子シェルの代替表現）。group/mesh を公開する。 */
+export class LocalFogVolume {
+  constructor(opts?: LocalFogOptions);
+  id: string; group: Group; mesh: Mesh | null;
+  options: ReturnType<typeof normalizeLocalFogOptions>;
+  readonly position: number[];
+  setOptions(opts?: LocalFogOptions): this;
+  serialize(): Record<string, unknown>;
+  dispose(): void;
+}
+export interface FogVolumeSystemOptions {
+  enabled?: boolean; strength?: number; godrayStrength?: number;
+  quality?: FogQuality; shaftLength?: number; shaftArea?: number; seed?: number;
+}
+export const FOG_VOLUME_SYSTEM_DEFAULTS: Readonly<Required<FogVolumeSystemOptions>>;
+/** 局所霧の集合＋ボリュームフォグ代替（加算シャフト）。上限 LOCAL_FOG_MAX。既定OFF。 */
+export class FogVolumeSystem {
+  constructor(scene: Scene | null, opts?: FogVolumeSystemOptions);
+  options: Required<FogVolumeSystemOptions>; group: Group; volumes: LocalFogVolume[];
+  setOptions(opts?: FogVolumeSystemOptions): this;
+  add(opts?: LocalFogOptions | LocalFogVolume): LocalFogVolume;
+  remove(target: string | LocalFogVolume): boolean;
+  clear(): this;
+  densityAt(point: Vec3): number;
+  update(dt: number, camera?: Node | null, sunDirection?: Vec3 | null, skyColor?: ColorInput | null): this;
+  serialize(): Record<string, unknown>;
+  restore(save: Record<string, unknown>): this;
+  dispose(): void;
+}
+
+export interface RainOptions {
+  enabled?: boolean; rate?: number; speed?: number; streakLength?: number;
+  windDirection?: number; windStrength?: number; splash?: number;
+  puddleCoverage?: number; seed?: number; wetness?: number; wetnessTarget?: number;
+  dryTime?: number; area?: number; height?: number; groundY?: number;
+  skyColor?: ColorInput; quality?: CloudQuality;
+}
+export const RAIN_DEFAULTS: Readonly<Required<RainOptions>>;
+export const RAIN_HAZE_MAX: number;
+/** 屋根遮蔽の実装状況（未実装の明示）。 */
+export const RAIN_ROOF_OCCLUSION: 'NOT IMPLEMENTED';
+export function normalizeRainOptions(opts?: RainOptions): Required<RainOptions>;
+export function wetnessStep(current: number, raining: boolean, dt: number, dryTime?: number, target?: number): number;
+export function rainHazeAmount(rate: number): number;
+export function snowAccumulationColor(normalY: number, amount: number, baseColor?: ColorInput, snowColor?: ColorInput): number[];
+/** 雨の筋・跳ね・波紋・水たまり（空色映り込み風の代替）・濡れ上乗せ。既定OFF。 */
+export class RainSystem {
+  constructor(scene: Scene | null, opts?: RainOptions);
+  options: Required<RainOptions>; group: Group;
+  readonly wetness: number; readonly raining: boolean; readonly hazeAmount: number;
+  setOptions(opts?: RainOptions): this;
+  update(dt: number, camera?: Node | null): this;
+  serialize(): Record<string, unknown>;
+  restore(save: Record<string, unknown>): this;
+  dispose(): void;
+}
+export interface SnowAccumulationOptions {
+  enabled?: boolean; amount?: number; color?: ColorInput;
+  size?: number; groundY?: number; seed?: number;
+}
+export const SNOW_ACCUMULATION_DEFAULTS: Readonly<Required<SnowAccumulationOptions>>;
+/** 雪の積もり平面（上向き面の白さの代替）。既定OFF。 */
+export class SnowAccumulation {
+  constructor(scene: Scene | null, opts?: SnowAccumulationOptions);
+  options: Required<SnowAccumulationOptions>; group: Group; mesh: Mesh | null;
+  setOptions(opts?: SnowAccumulationOptions): this;
+  update(dt: number, camera?: Node | null): this;
+  serialize(): Record<string, unknown>;
+  restore(save: Record<string, unknown>): this;
+  dispose(): void;
+}
+
+// 段階5: カメラの仕上げ（camera-finish。既存行は書き換えず追記のみ）
+export type AntialiasMode = 'fxaa' | 'msaa' | 'both';
+export type ColorGradePresetName = 'custom' | 'natural' | 'warm' | 'cool' | 'vivid' | 'mono';
+export const ANTIALIAS_MODES: readonly AntialiasMode[];
+export const COLOR_GRADE_PRESET_NAMES: readonly ColorGradePresetName[];
+export interface ColorGradeValues { saturation: number; contrast: number; temperature: number; tint: number; }
+export const COLOR_GRADE_PRESETS: Readonly<Record<Exclude<ColorGradePresetName, 'custom'>, Readonly<ColorGradeValues>>>;
+export interface AntialiasSettings { enabled: boolean; mode: AntialiasMode; samples: number; strength: number; }
+export interface DepthOfFieldSettings { enabled: boolean; focusDistance: number; focusRange: number; aperture: number; focalLength: number; maxBlur: number; }
+export interface MotionBlurSettings { enabled: boolean; strength: number; shutter: number; samples: number; }
+export interface VignetteSettings { enabled: boolean; strength: number; radius: number; softness: number; }
+export interface ColorGradeSettings extends ColorGradeValues { enabled: boolean; preset: ColorGradePresetName; }
+export interface BloomFinishSettings { softKnee: number; radius: number; }
+export const DEFAULT_ANTIALIAS_SETTINGS: Readonly<AntialiasSettings>;
+export const DEFAULT_DEPTH_OF_FIELD_SETTINGS: Readonly<DepthOfFieldSettings>;
+export const DEFAULT_MOTION_BLUR_SETTINGS: Readonly<MotionBlurSettings>;
+export const DEFAULT_VIGNETTE_SETTINGS: Readonly<VignetteSettings>;
+export const DEFAULT_COLOR_GRADE_SETTINGS: Readonly<ColorGradeSettings>;
+export const DEFAULT_BLOOM_FINISH_SETTINGS: Readonly<BloomFinishSettings>;
+export const CAMERA_FINISH_DEFAULTS: Readonly<{
+  antialias: Readonly<AntialiasSettings>; depthOfField: Readonly<DepthOfFieldSettings>;
+  motionBlur: Readonly<MotionBlurSettings>; vignette: Readonly<VignetteSettings>;
+  colorGrade: Readonly<ColorGradeSettings>;
+}>;
+export function normalizeAntialiasSettings(opts?: Partial<AntialiasSettings>): AntialiasSettings;
+export function normalizeDepthOfFieldSettings(opts?: Partial<DepthOfFieldSettings>): DepthOfFieldSettings;
+export function normalizeMotionBlurSettings(opts?: Partial<MotionBlurSettings>): MotionBlurSettings;
+export function normalizeVignetteSettings(opts?: Partial<VignetteSettings>): VignetteSettings;
+export function normalizeColorGradeSettings(opts?: Partial<ColorGradeSettings>): ColorGradeSettings;
+export function normalizeBloomFinishSettings(opts?: Partial<BloomFinishSettings>): BloomFinishSettings;
+export function normalizeCameraFinishSettings(opts?: {
+  antialias?: Partial<AntialiasSettings>; depthOfField?: Partial<DepthOfFieldSettings>;
+  motionBlur?: Partial<MotionBlurSettings>; vignette?: Partial<VignetteSettings>;
+  colorGrade?: Partial<ColorGradeSettings>;
+}): { antialias: AntialiasSettings; depthOfField: DepthOfFieldSettings; motionBlur: MotionBlurSettings; vignette: VignetteSettings; colorGrade: ColorGradeSettings };
+export function resolveColorGrade(settings?: Partial<ColorGradeSettings>): ColorGradeValues;
+export function circleOfConfusionPx(depth: number, settings?: Partial<DepthOfFieldSettings>): number;
+export function colorGradeRGB(rgb: Vec3, settings?: Partial<ColorGradeSettings>): number[];
+export function vignetteFactor(uv: Vec2, settings?: Partial<VignetteSettings>, aspect?: number): number;
+export function motionBlurVelocity(uv: Vec2, depth: number, prevViewProjection: Mat4 | null, inverseViewProjection: Mat4 | null, settings?: Partial<MotionBlurSettings>): [number, number];
+export const CAMERA_FINISH_STATUS: Readonly<Record<string, string>>;
+/** setEffect へ段階5の効果名を追加する宣言マージ（既存シグネチャはそのまま）。 */
+export interface PostProcessPipeline {
+  setEffect(name: 'antialias', options?: Partial<AntialiasSettings>): this;
+  setEffect(name: 'depthOfField', options?: Partial<DepthOfFieldSettings>): this;
+  setEffect(name: 'motionBlur', options?: Partial<MotionBlurSettings>): this;
+  setEffect(name: 'vignette', options?: Partial<VignetteSettings>): this;
+  setEffect(name: 'colorGrade', options?: Partial<ColorGradeSettings>): this;
+}

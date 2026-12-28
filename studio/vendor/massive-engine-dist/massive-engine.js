@@ -26,7 +26,9 @@ var MassiveEngine = (() => {
     ADVANCED_RENDERING_FEATURES: () => ADVANCED_RENDERING_FEATURES,
     ADVANCED_RENDERING_MODES: () => ADVANCED_RENDERING_MODES,
     ADVANCED_RENDERING_PIPELINE: () => ADVANCED_RENDERING_PIPELINE,
+    ANTIALIAS_MODES: () => ANTIALIAS_MODES,
     API_VERSION: () => API_VERSION,
+    ATMOSPHERE_DEFAULTS: () => ATMOSPHERE_DEFAULTS,
     AUTO_CPU_THRESHOLD: () => AUTO_CPU_THRESHOLD,
     AUTO_GPU_THRESHOLD: () => AUTO_GPU_THRESHOLD,
     AdaptiveQuality: () => AdaptiveQuality,
@@ -36,6 +38,7 @@ var MassiveEngine = (() => {
     Animator: () => Animator,
     ArrayPool: () => ArrayPool,
     AssetManager: () => AssetManager,
+    AtmosphereSky: () => AtmosphereSky,
     AudioSystem: () => AudioSystem,
     BACKEND_ORDER: () => BACKEND_ORDER,
     BACKEND_STATUS: () => BACKEND_STATUS,
@@ -52,14 +55,20 @@ var MassiveEngine = (() => {
     BoundingSphere: () => BoundingSphere,
     BruteForceBroadphase: () => BruteForceBroadphase,
     BufferResource: () => BufferResource,
+    CAMERA_FINISH_DEFAULTS: () => CAMERA_FINISH_DEFAULTS,
+    CAMERA_FINISH_STATUS: () => CAMERA_FINISH_STATUS,
     CAPABILITY_TIER: () => CAPABILITY_TIER,
     CCDSolver: () => CCDSolver,
     CHUNK_STATE: () => CHUNK_STATE,
+    CLOUD_DEFAULTS: () => CLOUD_DEFAULTS,
+    CLOUD_QUALITIES: () => CLOUD_QUALITIES,
     COLLIDER_AABB: () => SHAPE_AABB,
     COLLIDER_CAPSULE: () => SHAPE_CAPSULE,
     COLLIDER_OBB: () => SHAPE_OBB,
     COLLIDER_PLANE: () => SHAPE_PLANE,
     COLLIDER_SPHERE: () => SHAPE_SPHERE2,
+    COLOR_GRADE_PRESETS: () => COLOR_GRADE_PRESETS,
+    COLOR_GRADE_PRESET_NAMES: () => COLOR_GRADE_PRESET_NAMES,
     COMPUTE_DEFAULT_ENTRY_POINT: () => COMPUTE_DEFAULT_ENTRY_POINT,
     COMPUTE_DEFAULT_WORKGROUP_SIZE: () => COMPUTE_DEFAULT_WORKGROUP_SIZE,
     CULLING_MODES: () => CULLING_MODES,
@@ -71,6 +80,7 @@ var MassiveEngine = (() => {
     ChunkEntityManager: () => ChunkEntityManager,
     ChunkPhysics: () => ChunkPhysics,
     ChunkScheduler: () => ChunkScheduler,
+    CloudSystem: () => CloudSystem,
     CollisionWorld: () => CollisionWorld,
     ComputeBindGroup: () => ComputeBindGroup,
     ComputePipeline: () => ComputePipeline,
@@ -80,7 +90,16 @@ var MassiveEngine = (() => {
     CullingBuffer: () => CullingBuffer,
     CullingManager: () => CullingManager,
     CullingPipeline: () => CullingPipeline,
+    DEFAULT_ANTIALIAS_SETTINGS: () => DEFAULT_ANTIALIAS_SETTINGS,
     DEFAULT_BACKEND_PREFERENCE: () => DEFAULT_BACKEND_PREFERENCE,
+    DEFAULT_BLOOM_FINISH_SETTINGS: () => DEFAULT_BLOOM_FINISH_SETTINGS,
+    DEFAULT_COLOR_GRADE_SETTINGS: () => DEFAULT_COLOR_GRADE_SETTINGS,
+    DEFAULT_DEPTH_OF_FIELD_SETTINGS: () => DEFAULT_DEPTH_OF_FIELD_SETTINGS,
+    DEFAULT_GLASS_SETTINGS: () => DEFAULT_GLASS_SETTINGS,
+    DEFAULT_MIRROR_SETTINGS: () => DEFAULT_MIRROR_SETTINGS,
+    DEFAULT_MOTION_BLUR_SETTINGS: () => DEFAULT_MOTION_BLUR_SETTINGS,
+    DEFAULT_VIGNETTE_SETTINGS: () => DEFAULT_VIGNETTE_SETTINGS,
+    DEFAULT_WATER_SETTINGS: () => DEFAULT_WATER_SETTINGS,
     DayNightCycle: () => DayNightCycle,
     DebugDraw: () => DebugDraw,
     DirectionalLight: () => DirectionalLight,
@@ -99,6 +118,8 @@ var MassiveEngine = (() => {
     EnvironmentMap: () => EnvironmentMap,
     FLUID_DEFAULTS: () => FLUID_DEFAULTS,
     FLUID_MODES: () => FLUID_MODES,
+    FOG_QUALITIES: () => FOG_QUALITIES,
+    FOG_VOLUME_SYSTEM_DEFAULTS: () => FOG_VOLUME_SYSTEM_DEFAULTS,
     FixedConstraint: () => FixedConstraint,
     FixedTimestep: () => FixedTimestep,
     FloatingOrigin: () => FloatingOrigin,
@@ -115,10 +136,12 @@ var MassiveEngine = (() => {
     FluidSolver: () => FluidSolver,
     FluidWorld: () => FluidWorld,
     FogSystem: () => FogSystem,
+    FogVolumeSystem: () => FogVolumeSystem,
     Frustum: () => Frustum,
     FrustumPlane: () => FrustumPlane,
     GAME_OBJECT_KIND: () => KIND,
     GAME_SAVE_VERSION: () => GAME_SAVE_VERSION,
+    GLASS_STATUS: () => GLASS_STATUS,
     GLTFAnimationPlayer: () => GLTFAnimationPlayer,
     GPUCollisionSolver: () => GPUCollisionSolver,
     GPUComputeBroadphase: () => GPUComputeBroadphase,
@@ -183,10 +206,13 @@ var MassiveEngine = (() => {
     JobQueue: () => JobQueue,
     JointIndexBuffer: () => JointIndexBuffer,
     JointMatrixBuffer: () => JointMatrixBuffer,
+    LOCAL_FOG_DEFAULTS: () => LOCAL_FOG_DEFAULTS,
+    LOCAL_FOG_MAX: () => LOCAL_FOG_MAX,
     LODGroup: () => LODGroup,
     LODManager: () => LODManager,
     LOG_LEVELS: () => LOG_LEVELS,
     Light: () => Light,
+    LocalFogVolume: () => LocalFogVolume,
     Logger: () => Logger,
     MATERIALS: () => MATERIALS,
     MATERIAL_INFO: () => MATERIAL_INFO,
@@ -194,6 +220,8 @@ var MassiveEngine = (() => {
     MESHLET_DEFAULT_MAX_VERTICES: () => MESHLET_DEFAULT_MAX_VERTICES,
     MESHLET_DESCRIPTOR_BYTES: () => MESHLET_DESCRIPTOR_BYTES,
     MESHLET_MODES: () => MESHLET_MODES,
+    MIRROR_RESOLUTIONS: () => MIRROR_RESOLUTIONS,
+    MIRROR_STATUS: () => MIRROR_STATUS,
     MODULE_STATE: () => MODULE_STATE,
     MainThreadMonitor: () => MainThreadMonitor,
     MassiveEngineError: () => MassiveEngineError2,
@@ -242,15 +270,21 @@ var MassiveEngine = (() => {
     Profiler: () => Profiler,
     PropLibrary: () => PropLibrary,
     QUALITY_PRESETS: () => QUALITY_PRESETS,
+    RAIN_DEFAULTS: () => RAIN_DEFAULTS,
+    RAIN_HAZE_MAX: () => RAIN_HAZE_MAX,
+    RAIN_ROOF_OCCLUSION: () => RAIN_ROOF_OCCLUSION,
     RENDERER_INTERFACE: () => RENDERER_INTERFACE,
+    RainSystem: () => RainSystem,
     Ray: () => Ray,
     RayHit: () => RayHit,
+    RealisticWater: () => RealisticWater,
     RenderTargetResource: () => RenderTargetResource,
     RendererBackend: () => RendererBackend,
     ResourceManager: () => ResourceManager,
     ResourceRegistry: () => ResourceRegistry,
     RigidBodyWorld: () => RigidBodyWorld,
     RingStat: () => RingStat,
+    RippleField: () => RippleField,
     SAPBroadphase: () => SAPBroadphase,
     SCENE_FORMAT: () => SCENE_FORMAT,
     SCENE_VERSION: () => SCENE_VERSION,
@@ -259,10 +293,13 @@ var MassiveEngine = (() => {
     SIMULATION_MODES: () => SIMULATION_MODES,
     SKINNING_MODES: () => SKINNING_MODES,
     SKIN_DEFAULT_AUTO_THRESHOLD: () => SKIN_DEFAULT_AUTO_THRESHOLD,
+    SNOW_ACCUMULATION_DEFAULTS: () => SNOW_ACCUMULATION_DEFAULTS,
     SOFT_BODY_MODES: () => SOFT_BODY_MODES,
     SOFT_CONSTRAINT_BYTES: () => SOFT_CONSTRAINT_BYTES,
     SOFT_NODE_FLOATS: () => SOFT_NODE_FLOATS,
     SOFT_NODE_STRIDE: () => SOFT_NODE_STRIDE,
+    SUN_AZIMUTH_RANGE: () => SUN_AZIMUTH_RANGE,
+    SUN_ELEVATION_RANGE: () => SUN_ELEVATION_RANGE,
     Scene: () => Scene,
     SceneContext: () => SceneContext,
     SceneManager: () => SceneManager,
@@ -276,6 +313,7 @@ var MassiveEngine = (() => {
     SkinningMaterialIntegration: () => SkinningMaterialIntegration,
     SkySystem: () => SkySystem,
     SliderConstraint: () => SliderConstraint,
+    SnowAccumulation: () => SnowAccumulation,
     SoftBody: () => SoftBody,
     SoftBodyBuffer: () => SoftBodyBuffer,
     SoftBodyConstraint: () => SoftBodyConstraint,
@@ -288,12 +326,14 @@ var MassiveEngine = (() => {
     SourceVertexBuffer: () => SourceVertexBuffer,
     SparseSet: () => SparseSet,
     SpatialHashBroadphase: () => SpatialHashBroadphase,
+    SpotLight: () => SpotLight,
     SpringConstraint: () => SpringConstraint,
     StatWindow: () => StatWindow,
     StorageBuffer: () => StorageBuffer,
     StreamingStats: () => StreamingStats,
     StreamingWorld: () => StreamingWorld,
     TONEMAP_MODES: () => TONEMAP_MODES,
+    TRANSPARENT_MODES: () => TRANSPARENT_MODES,
     TerrainChunkData: () => TerrainChunkData,
     TerrainGenerator: () => TerrainGenerator,
     TerrainOcclusion: () => TerrainOcclusion,
@@ -305,24 +345,36 @@ var MassiveEngine = (() => {
     TwoBoneIK: () => TwoBoneIK,
     VisibilityResult: () => VisibilityResult,
     VoxelWorld: () => VoxelWorld,
+    WATER_STATUS: () => WATER_STATUS,
     WEBGL2_EXTENSIONS: () => WEBGL2_EXTENSIONS,
     WaterSystem: () => WaterSystem,
     WebGL2Backend: () => WebGL2Backend,
     WebGPUBackend: () => WebGPUBackend,
+    aerialPerspectiveFactor: () => aerialPerspectiveFactor,
     assertRendererBackend: () => assertRendererBackend,
+    atmosphereColors: () => atmosphereColors,
     broadphasePairs: () => broadphasePairs,
     buildCollisionTiles: () => buildCollisionTiles,
     buildTerrainArrays: () => buildTerrainArrays,
     buildTerrainGeometry: () => buildTerrainGeometry,
     canCollide: () => canCollide,
     captureBodyDef: () => captureBodyDef,
+    causticsPattern: () => causticsPattern,
     chunkKey: () => chunkKey,
+    circleOfConfusionPx: () => circleOfConfusionPx,
+    cloudColor: () => cloudColor,
+    cloudNoise: () => cloudNoise,
     collide: () => collide,
+    colorGradeRGB: () => colorGradeRGB,
     computeLocalInertia: () => computeLocalInertia,
     create: () => create,
     createDecal: () => createDecal,
+    createGlassMaterial: () => createGlassMaterial,
     createGridHelper: () => createGridHelper,
+    createMirrorMaterial: () => createMirrorMaterial,
+    createMirrorMesh: () => createMirrorMesh,
     createText3D: () => createText3D,
+    createWaterMaterial: () => createWaterMaterial,
     cullInstancesCPU: () => cullInstancesCPU,
     cullMeshletsCPU: () => cullMeshletsCPU,
     cullObjectsCPU: () => cullObjectsCPU,
@@ -337,11 +389,17 @@ var MassiveEngine = (() => {
     encodeRGBE: () => encodeRGBE,
     exportSTL: () => exportSTL,
     extractFrustumPlanes: () => extractFrustumPlanes,
+    foamFactor: () => foamFactor,
+    fogVolumeDensityAt: () => fogVolumeDensityAt,
     formatVersion: () => formatVersion,
+    fresnelSchlick: () => fresnelSchlick,
+    frostBlurRadius: () => frostBlurRadius,
+    generateCloudTextureData: () => generateCloudTextureData,
     generateContactsCPU: () => generateContactsCPU,
     generateDrawCommandsCPU: () => generateDrawCommandsCPU,
     generateManifold: () => generateManifold,
     getParticlePreset: () => getParticlePreset,
+    glassTintFactor: () => glassTintFactor,
     gltfMaterialToOptions: () => gltfMaterialToOptions,
     gltfSkinToSkeleton: () => gltfSkinToSkeleton,
     hashInts: () => hashInts,
@@ -357,8 +415,23 @@ var MassiveEngine = (() => {
     makeTreeGeometry: () => makeTreeGeometry,
     mat4: () => mat4,
     mergeGeometries: () => mergeGeometries,
+    motionBlurVelocity: () => motionBlurVelocity,
     mulberry32: () => mulberry32,
+    normalizeAntialiasSettings: () => normalizeAntialiasSettings,
+    normalizeAtmosphereOptions: () => normalizeAtmosphereOptions,
+    normalizeBloomFinishSettings: () => normalizeBloomFinishSettings,
+    normalizeCameraFinishSettings: () => normalizeCameraFinishSettings,
+    normalizeCloudOptions: () => normalizeCloudOptions,
+    normalizeColorGradeSettings: () => normalizeColorGradeSettings,
+    normalizeDepthOfFieldSettings: () => normalizeDepthOfFieldSettings,
+    normalizeGlassSettings: () => normalizeGlassSettings,
+    normalizeLocalFogOptions: () => normalizeLocalFogOptions,
+    normalizeMirrorSettings: () => normalizeMirrorSettings,
+    normalizeMotionBlurSettings: () => normalizeMotionBlurSettings,
+    normalizeRainOptions: () => normalizeRainOptions,
     normalizeSource: () => normalizeSource,
+    normalizeVignetteSettings: () => normalizeVignetteSettings,
+    normalizeWaterSettings: () => normalizeWaterSettings,
     normalizeWorkgroupSize: () => normalizeWorkgroupSize,
     packJobResult: () => packJobResult,
     pairKey: () => pairKey,
@@ -373,9 +446,15 @@ var MassiveEngine = (() => {
     parseWorkgroupSize: () => parseWorkgroupSize,
     pointDistance: () => pointDistance,
     quat: () => quat,
+    rainHazeAmount: () => rainHazeAmount,
     rayFromCamera: () => rayFromCamera,
     rayShape: () => rayShape,
     raycast: () => raycast,
+    reflectDirection: () => reflectDirection,
+    reflectPoint: () => reflectPoint,
+    reflectionMatrix: () => reflectionMatrix,
+    refractionOffset: () => refractionOffset,
+    resolveColorGrade: () => resolveColorGrade,
     runTerrainJob: () => runTerrainJob,
     sampleHeightfield: () => sampleHeightfield,
     samplerOptions: () => samplerOptions,
@@ -387,15 +466,24 @@ var MassiveEngine = (() => {
     shConvolveIrradiance: () => shConvolveIrradiance,
     shIrradiance: () => shIrradiance,
     skinVertexCPU: () => skinVertexCPU,
+    snowAccumulationColor: () => snowAccumulationColor,
+    sortTransparent: () => sortTransparent,
     stringifyGameSave: () => stringifyGameSave,
     summarizeCapabilities: () => summarizeCapabilities,
+    sunAnglesFromTime: () => sunAnglesFromTime,
+    sunAnglesFromVector: () => sunAnglesFromVector,
+    sunLighting: () => sunLighting,
+    sunVector: () => sunVector,
     sweepSphere: () => sweepSphere,
     toneMapRGB: () => toneMapRGB,
     unpackJobResult: () => unpackJobResult,
     validateGameSave: () => validateGameSave,
     validateGeometry: () => validateGeometry,
     vec3: () => vec3,
-    version: () => VERSION
+    version: () => VERSION,
+    vignetteFactor: () => vignetteFactor,
+    waterDepthColor: () => waterDepthColor,
+    wetnessStep: () => wetnessStep
   });
 
   // src/util.js
@@ -1890,6 +1978,7 @@ var MassiveEngine = (() => {
           case "AmbientLight":
           case "DirectionalLight":
           case "PointLight":
+          case "SpotLight":
             out.lights.push(n);
             break;
         }
@@ -2194,6 +2283,22 @@ var MassiveEngine = (() => {
       super(color, intensity);
       this.type = "PointLight";
       this.range = range;
+      this.castShadow = false;
+      this.shadow = { bias: 15e-4, normalBias: 1 };
+    }
+  };
+  var SpotLight = class extends Light {
+    constructor(color, intensity = 1, range = 20, o = {}) {
+      super(color, intensity);
+      this.type = "SpotLight";
+      this.range = range;
+      const angle = o.angle === void 0 ? 35 : o.angle, penumbra = o.penumbra === void 0 ? 0.3 : o.penumbra;
+      if (![range, angle, penumbra].every(Number.isFinite) || !(range > 0)) throw new RangeError("SpotLight: range \u306F\u6B63\u306E\u6709\u9650\u5024\u3001angle / penumbra \u306F\u6709\u9650\u5024\u304C\u5FC5\u8981\u3067\u3059\u3002");
+      this.angle = Math.max(1, Math.min(80, angle));
+      this.penumbra = Math.max(0, Math.min(1, penumbra));
+      this.direction = Float64Array.from(o.direction || [0, -1, 0]);
+      this.castShadow = !!o.castShadow;
+      this.shadow = Object.assign({ bias: 8e-4, normalBias: 1 }, o.shadow);
     }
   };
   var Camera = class extends Node {
@@ -2905,6 +3010,22 @@ var MassiveEngine = (() => {
   // src/shaders.js
   var MAX_DIR = 2;
   var MAX_POINT = 8;
+  var MAX_SPOT = 4;
+  var MAX_SHADOW_POINT = 2;
+  var MAX_SHADOW_SPOT = 2;
+  var LOCAL_TILES = 4;
+  var pcf = (coord) => `
+  float s = 0.0;
+  if (abs(u_shadowSoft - 1.0) < 0.001) {
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(float(x), float(y)) * u_shadowTexel; s += ${coord}; }
+    s /= 9.0;
+  } else if (u_shadowSoft < 0.05) {
+    vec2 o = vec2(0.0); s = ${coord};
+  } else {
+    float wsum = 0.0;
+    for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) { vec2 g = vec2(float(x), float(y)) / 3.0; float w = 1.0 - 0.3 * dot(g, g); vec2 o = g * u_shadowSoft * u_shadowTexel; s += w * ${coord}; wsum += w; }
+    s /= wsum;
+  }`;
   function vertexSource(f) {
     return `#version 300 es
 precision highp float;
@@ -2963,37 +3084,143 @@ ${f.TANGENT ? "in vec4 v_tangent;" : ""}
 out vec4 outColor;
 uniform vec3 u_color; uniform float u_opacity; uniform vec3 u_emissive;
 uniform float u_specular; uniform float u_shininess; uniform float u_alphaTest;
+${f.SURFACE ? `uniform float u_timeF; uniform int u_surfType; uniform vec4 u_surfA; uniform vec4 u_surfB; uniform vec4 u_surfC;
+uniform vec3 u_surfColor; uniform vec3 u_surfColor2; uniform vec2 u_screenSize;
+uniform sampler2D u_sceneColor; uniform sampler2D u_reflectTex; uniform int u_hasSceneColor; uniform int u_hasReflect;
+uniform vec4 u_ripples[8];
+float surfHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float surfNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(surfHash(i), surfHash(i + vec2(1,0)), f.x), mix(surfHash(i + vec2(0,1)), surfHash(i + vec2(1,1)), f.x), f.y); }` : ""}
 uniform vec3 u_ambient; uniform vec3 u_cam;
+${f.SURFACE ? `  {
+    vec3 Vv = normalize(u_cam - v_world);
+    vec3 Nn = normalize(v_normal); if (!gl_FrontFacing) Nn = -Nn;
+    vec2 suv = gl_FragCoord.xy / max(u_screenSize, vec2(1.0));
+    vec3 sunDir = u_numDir > 0 ? normalize(u_dirDir[0]) : normalize(vec3(0.4, 0.8, 0.3));
+    vec3 sunCol = u_numDir > 0 ? u_dirColor[0] : vec3(1.0, 0.9, 0.75);
+    if (u_surfType == 1) {
+      // \u6C34: u_surfA=(\u53CD\u5C04,\u5C48\u6298,\u6CD5\u7DDA\u5F37\u3055,\u6CD5\u7DDA\u7D30\u304B\u3055) B=(\u6D41\u308C\u901F\u3055,\u5411\u304Drad,\u6DF1\u3055\u8DDD\u96E2,\u6CE1\u5E45) C=(\u6CE1\u5F37\u3055,\u30B3\u30FC\u30B9\u30C6\u30A3\u30AF\u30B9\u4EE3\u66FF,\u592A\u967D\u304D\u3089\u3081\u304D,\u30B5\u30A4\u30BA)
+      vec2 flow = vec2(cos(u_surfB.y), sin(u_surfB.y)) * u_timeF * u_surfB.x;
+      vec2 p1 = v_world.xz * (0.55 * u_surfA.w) + flow;
+      vec2 p2 = v_world.xz * (1.7 * u_surfA.w) - flow * 1.6;
+      float e = 0.35;
+      float h0 = surfNoise(p1) + 0.55 * surfNoise(p2);
+      float hx = surfNoise(p1 + vec2(e,0)) + 0.55 * surfNoise(p2 + vec2(e,0));
+      float hz = surfNoise(p1 + vec2(0,e)) + 0.55 * surfNoise(p2 + vec2(0,e));
+      vec2 grad = vec2(hx - h0, hz - h0) / e;
+      for (int i = 0; i < 8; i++) {
+        vec4 rp = u_ripples[i]; if (rp.w <= 0.0) continue;
+        vec2 dv = v_world.xz - rp.xy; float d = length(dv); float radius = rp.w * (0.25 + rp.z);
+        float ring = exp(-pow((d - radius) * 3.0, 2.0)) * (1.0 - rp.z);
+        grad += (d > 0.001 ? dv / d : vec2(0.0)) * ring * sin((d - radius) * 18.0 - rp.z * 12.0) * 0.6;
+      }
+      vec3 Nw = normalize(vec3(-grad.x * u_surfA.z * 0.35, 1.0, -grad.y * u_surfA.z * 0.35));
+      float fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, Vv), 0.0), 5.0);
+      vec3 R = reflect(-Vv, Nw);
+      vec3 skyRef = mix(u_surfColor2 * 0.75, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+      vec3 refl = skyRef;
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.012 * u_surfA.z, 0.001, 0.999)).rgb;
+      float shore = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y)) * u_surfC.w;
+      float depthT = 1.0 - exp(-shore / max(u_surfB.z, 0.05));
+      vec3 body = mix(u_surfColor2, u_surfColor, depthT);
+      vec3 refr = body;
+      if (u_hasSceneColor == 1) {
+        vec3 sceneCol = texture(u_sceneColor, clamp(suv + grad * 0.03 * u_surfA.y, 0.001, 0.999)).rgb;
+        float ca = pow(clamp(0.5 + (sin(v_world.x * 2.1 + u_timeF * 1.3) + sin(v_world.z * 1.7 - u_timeF * 1.1) + sin((v_world.x + v_world.z) * 1.3 + u_timeF * 0.7)) / 6.0, 0.0, 1.0), 3.0);
+        refr = mix(sceneCol, body, 0.35 + 0.45 * depthT) + ca * u_surfC.y * 0.35;
+      }
+      float spec = pow(max(dot(R, sunDir), 0.0), 240.0) * 2.4 + pow(max(dot(R, sunDir), 0.0), 36.0) * 0.35;
+      vec3 col = mix(refr, refl, clamp(fres * 1.6, 0.0, 1.0) * u_surfA.x);
+      col += sunCol * spec * u_surfC.z * u_surfA.x;
+      float foamBand = u_surfB.w > 0.001 ? clamp(1.0 - shore / u_surfB.w, 0.0, 1.0) : 0.0;
+      float foamTex = smoothstep(0.35, 0.85, surfNoise(v_world.xz * 3.0 + u_timeF * 0.35) + foamBand * 0.55);
+      col = mix(col, vec3(0.97), foamBand * foamTex * u_surfC.x);
+      outColor = vec4(col, clamp(alpha + fres * 0.25, 0.0, 1.0));
+    } else if (u_surfType == 2) {
+      // \u30AC\u30E9\u30B9: A=(\u5C48\u6298\u7387,\u539A\u307F,\u3059\u308A,\u6C34\u6EF4) B=(\u53CD\u5C04,\u5C48\u6298,\u8272\u6FC3\u3055,0)
+      vec2 dp = v_world.xy * 14.0 + v_world.zx * 9.0;
+      float drop = smoothstep(0.72, 0.95, surfNoise(dp)) * u_surfA.w;
+      vec2 grad = vec2(surfNoise(dp + vec2(0.4,0)) - surfNoise(dp), surfNoise(dp + vec2(0,0.4)) - surfNoise(dp)) * (0.25 + drop * 2.2);
+      vec2 off = grad * (u_surfA.x - 1.0) * u_surfA.y * u_surfB.y * 0.9;
+      vec3 refr = u_surfColor;
+      if (u_hasSceneColor == 1) {
+        vec2 buv = clamp(suv + off, 0.001, 0.999);
+        float br = u_surfA.z * 0.012;
+        vec3 acc = texture(u_sceneColor, buv).rgb * 0.25;
+        acc += texture(u_sceneColor, buv + vec2(br, 0.0)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv - vec2(br, 0.0)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv + vec2(0.0, br)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv - vec2(0.0, br)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv + vec2(br, br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv - vec2(br, br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv + vec2(br, -br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv - vec2(br, -br)).rgb * 0.0625;
+        refr = acc;
+      }
+      float k = u_surfB.z * min(4.0, u_surfA.y * 8.0);
+      vec3 tintF = exp(-(vec3(1.0) - u_surfColor) * k);
+      float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Nn, Vv), 0.0), 5.0);
+      vec3 R = reflect(-Vv, normalize(Nn + vec3(grad.x, grad.y, 0.0) * 0.35));
+      vec3 refl = mix(u_surfColor2 * 0.7, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.01, 0.001, 0.999)).rgb;
+      float spec = pow(max(dot(R, sunDir), 0.0), 300.0) * 1.8;
+      vec3 col = mix(refr * tintF, refl, clamp(fres * 1.5, 0.0, 1.0) * u_surfB.x) + sunCol * spec * u_surfB.x;
+      col += drop * 0.18;
+      outColor = vec4(col, clamp(alpha + fres * 0.45 + drop * 0.2, 0.0, 1.0));
+    } else if (u_surfType == 3) {
+      // \u93E1: A=(\u5F37\u3055,0,0,0)
+      vec3 refl = u_surfColor2;
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv, 0.001, 0.999)).rgb;
+      else { vec3 R = reflect(-Vv, Nn); refl = mix(u_surfColor2 * 0.65, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0)); }
+      outColor = vec4(mix(u_surfColor, refl * u_surfColor, u_surfA.x), alpha);
+    }
+  }` : ""}
 ${f.FOG ? "uniform vec3 u_fogColor; uniform vec2 u_fogRange; uniform float u_fogDensity; uniform float u_fogHeightFalloff; uniform float u_fogBaseHeight;" : ""}
 ${f.FADE ? `uniform float u_fade; uniform float u_fadeOut;
 float bayer4(vec2 p){ ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4; float m[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0); return (m[i] + 0.5) / 16.0; }` : ""}
 uniform int u_numDir; uniform vec3 u_dirDir[${MAX_DIR}]; uniform vec3 u_dirColor[${MAX_DIR}];
 uniform int u_numPoint; uniform vec3 u_pointPos[${MAX_POINT}]; uniform vec4 u_pointColor[${MAX_POINT}];
+${f.SPOT ? `uniform int u_numSpot; uniform vec4 u_spotPos[${MAX_SPOT}]; uniform vec4 u_spotDir[${MAX_SPOT}]; uniform vec4 u_spotColor[${MAX_SPOT}]; uniform vec4 u_spotParam[${MAX_SPOT}];` : ""}
+${f.LSHADOW ? `precision highp sampler2DShadow;
+uniform sampler2DShadow u_localMap; uniform mat4 u_localMats[${MAX_SHADOW_POINT * 6 + MAX_SHADOW_SPOT}]; uniform float u_pointShadow[${MAX_POINT}]; uniform float u_localSoft; uniform float u_localDark; uniform float u_localTile;
+float localShadow(int tile, vec3 P, float bias){
+  vec4 sp = u_localMats[tile] * vec4(P, 1.0); if (sp.w <= 0.0) return 1.0;
+  vec3 sc = sp.xyz / sp.w; if (sc.z > 1.0) return 1.0;
+  float n = float(${LOCAL_TILES}); vec2 origin = vec2(float(tile % ${LOCAL_TILES}), float(tile / ${LOCAL_TILES})) / n;
+  float px = 1.0 / (u_localTile * n); vec2 lo = origin + px * 0.5, hi = origin + 1.0 / n - px * 0.5;
+  vec2 uv = origin + sc.xy / n; float s = 0.0;
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) s += texture(u_localMap, vec3(clamp(uv + vec2(float(x), float(y)) * 0.5 * u_localSoft * px, lo, hi), sc.z - bias));
+  return mix(1.0, s / 25.0, u_localDark);
+}
+int cubeFace(vec3 d){ vec3 a = abs(d); if (a.x >= a.y && a.x >= a.z) return d.x > 0.0 ? 0 : 1; if (a.y >= a.z) return d.y > 0.0 ? 2 : 3; return d.z > 0.0 ? 4 : 5; }` : ""}
+${f.SUNDISC ? "uniform vec3 u_sunDir; uniform vec3 u_sunTint; uniform vec4 u_sunParam;" : ""}
 ${f.MAP ? "uniform sampler2D u_map;" : ""}
 ${f.NORMALMAP ? "uniform sampler2D u_normalMap; uniform float u_normalScale;" : ""}
 ${f.PBR ? "uniform float u_metallic; uniform float u_roughness; const float PI = 3.14159265359;" : ""}
 ${f.SHADOW_RECV && f.CSM ? `precision highp sampler2DArrayShadow;
-uniform sampler2DArrayShadow u_shadowMap; uniform mat4 u_shadowMats[4]; uniform vec4 u_cascadeSplits; uniform vec4 u_cascadeScale; uniform int u_numCascades; uniform float u_shadowTexel; uniform float u_shadowBias; uniform float u_normalBias;
+uniform sampler2DArrayShadow u_shadowMap; uniform mat4 u_shadowMats[4]; uniform vec4 u_cascadeSplits; uniform vec4 u_cascadeScale; uniform vec4 u_cascadeDepth; uniform int u_numCascades; uniform float u_shadowTexel; uniform float u_shadowBias; uniform float u_normalBias; uniform float u_shadowSoft; uniform float u_shadowDark;
+float cascadeShadow(vec3 N, int ci){
+  float sc0 = u_cascadeScale[ci];
+  vec4 sp = u_shadowMats[ci] * vec4(v_world + N * u_normalBias * sc0 * max(1.0, u_shadowSoft), 1.0); vec3 sc = sp.xyz / sp.w;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
+${pcf("texture(u_shadowMap, vec4(sc.xy + o, float(ci), sc.z - u_shadowBias * u_cascadeDepth[ci]))")}
+  return s;
+}
 float shadowFactor(vec3 N){
   float dist = length(v_world - u_cam); int ci = u_numCascades - 1;
   for (int i = 0; i < 4; i++) { if (i >= u_numCascades - 1) break; if (dist < u_cascadeSplits[i]) { ci = i; break; } }
   float far = u_cascadeSplits[u_numCascades - 1]; if (dist >= far) return 1.0;
-  float sc0 = u_cascadeScale[ci];
-  vec4 sp = u_shadowMats[ci] * vec4(v_world + N * u_normalBias * sc0, 1.0); vec3 sc = sp.xyz / sp.w;
-  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
-  float s = 0.0;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
-    s += texture(u_shadowMap, vec4(sc.xy + vec2(float(x), float(y)) * u_shadowTexel, float(ci), sc.z - u_shadowBias * sc0));
-  s /= 9.0; return mix(s, 1.0, smoothstep(far * 0.88, far, dist));
+  float v = cascadeShadow(N, ci);
+  if (ci < u_numCascades - 1) { float edge = u_cascadeSplits[ci]; float b = smoothstep(edge * 0.85, edge, dist); if (b > 0.0) v = mix(v, cascadeShadow(N, ci + 1), b); }
+  v = mix(v, 1.0, smoothstep(far * 0.88, far, dist));
+  return mix(1.0, v, u_shadowDark);
 }` : ""}
-${f.SHADOW_RECV && !f.CSM ? `uniform sampler2DShadow u_shadowMap; uniform float u_shadowTexel; uniform float u_shadowBias; in vec4 v_shadow;
+${f.SHADOW_RECV && !f.CSM ? `uniform sampler2DShadow u_shadowMap; uniform float u_shadowTexel; uniform float u_shadowBias; uniform float u_shadowSoft; uniform float u_shadowDark; in vec4 v_shadow;
 float shadowFactor(){
   vec3 sc = v_shadow.xyz / v_shadow.w;
   if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
-  float s = 0.0;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
-    s += texture(u_shadowMap, vec3(sc.xy + vec2(float(x), float(y)) * u_shadowTexel, sc.z - u_shadowBias));
-  return s / 9.0;
+${pcf("texture(u_shadowMap, vec3(sc.xy + o, sc.z - u_shadowBias))")}
+  return mix(1.0, s, u_shadowDark);
 }` : ""}
 ${f.NORMALMAP ? `
 // \u63A5\u7DDA\u7A7A\u9593\u3078\u5909\u63DB\uFF08TANGENT \u5C5E\u6027\u304C\u3042\u308C\u3070\u305D\u308C\u3001\u7121\u3051\u308C\u3070\u753B\u9762\u5FAE\u5206\u304B\u3089 cotangent frame\uFF09
@@ -3052,6 +3279,10 @@ ${f.MAP ? "  base *= texture(u_map, v_uv);" : ""}
 ${f.FADE ? "  { float th = bayer4(gl_FragCoord.xy); if (u_fadeOut > 0.5 ? (th < u_fade) : (th >= u_fade)) discard; }" : ""}
   float alpha = u_opacity * base.a;
 ${f.ALPHATEST ? "  if (alpha < u_alphaTest) discard;" : ""}
+${f.SUNDISC ? `  { vec3 vd = normalize(v_world - u_cam); float ang = acos(clamp(dot(vd, u_sunDir), -1.0, 1.0)); float above = smoothstep(-0.008, 0.008, vd.y) * u_sunParam.w;
+    float disc = 1.0 - smoothstep(u_sunParam.x * 0.92, u_sunParam.x * 1.08, ang);
+    float halo = exp(-ang * ang / 0.0045) * 0.55 + exp(-ang * ang / 0.09) * 0.22;
+    base.rgb += u_sunTint * above * (disc * u_sunParam.z + halo * u_sunParam.y); }` : ""}
 ${f.UNLIT ? "  outColor = vec4(base.rgb + u_emissive, alpha);" : `  vec3 N = normalize(v_normal);
   if (!gl_FrontFacing) N = -N;
 ${f.NORMALMAP ? "  N = perturbNormal(N);" : ""}
@@ -3074,14 +3305,317 @@ ${f.PBR ? "    Lo += pbrLight(N, V, L, u_dirColor[i] * sh, F0, diffCol, a);" : `
     vec3 d = u_pointPos[i] - v_world; float dist = length(d); vec3 L = d / max(dist, 1e-4);
     float w = clamp(1.0 - (dist * dist) / (u_pointColor[i].w * u_pointColor[i].w), 0.0, 1.0);
     float att = w * w; float nl = max(dot(N, L), 0.0);
+${f.LSHADOW ? `    if (u_pointShadow[i] >= 0.0 && att > 0.0) { vec3 P = v_world + N * (dist * 3.0 / u_localTile); att *= localShadow(int(u_pointShadow[i]) + cubeFace(P - u_pointPos[i]), P, 0.0006); }` : ""}
 ${f.PBR ? "    Lo += pbrLight(N, V, L, u_pointColor[i].rgb * att, F0, diffCol, a);" : `    light += u_pointColor[i].rgb * nl * att;
     if (nl > 0.0) spec += u_pointColor[i].rgb * att * pow(max(dot(N, normalize(L + V)), 0.0), u_shininess);`}
   }
+${f.SPOT ? `  for (int i = 0; i < ${MAX_SPOT}; i++) {
+    if (i >= u_numSpot) break;
+    vec3 d = u_spotPos[i].xyz - v_world; float dist = length(d); vec3 L = d / max(dist, 1e-4);
+    float w = clamp(1.0 - (dist * dist) / (u_spotColor[i].w * u_spotColor[i].w), 0.0, 1.0);
+    float att = w * w * smoothstep(u_spotDir[i].w, u_spotParam[i].x, dot(-L, u_spotDir[i].xyz)); float nl = max(dot(N, L), 0.0);
+${f.LSHADOW ? `    if (u_spotParam[i].y >= 0.0 && att > 0.0) att *= localShadow(int(u_spotParam[i].y), v_world + N * (dist * 2.0 / u_localTile), u_spotParam[i].z);` : ""}
+${f.PBR ? "    Lo += pbrLight(N, V, L, u_spotColor[i].rgb * att, F0, diffCol, a);" : `    light += u_spotColor[i].rgb * nl * att;
+    if (nl > 0.0) spec += u_spotColor[i].rgb * att * pow(max(dot(N, normalize(L + V)), 0.0), u_shininess);`}
+  }` : ""}
 ${f.IBL ? "  { vec3 irr = max(shEval(N), vec3(0.0)) * u_envIntensity; Lo += diffCol / PI * irr; vec3 R = reflect(-V, N); vec3 pre = envSample(R, u_roughness * (u_envMipCount - 1.0)) * u_envIntensity; Lo += pre * envBRDF(F0, u_roughness, max(dot(N, V), 1e-4)); }" : ""}
 ${f.PBR ? "  outColor = vec4(Lo + base.rgb * u_ambient + u_emissive, alpha);" : "  outColor = vec4(base.rgb * light + spec * u_specular + u_emissive, alpha);"}`}
+${f.SURFACE ? `  {
+    vec3 Vv = normalize(u_cam - v_world);
+    vec3 Nn = normalize(v_normal); if (!gl_FrontFacing) Nn = -Nn;
+    vec2 suv = gl_FragCoord.xy / max(u_screenSize, vec2(1.0));
+    vec3 sunDir = u_numDir > 0 ? normalize(u_dirDir[0]) : normalize(vec3(0.4, 0.8, 0.3));
+    vec3 sunCol = u_numDir > 0 ? u_dirColor[0] : vec3(1.0, 0.9, 0.75);
+    if (u_surfType == 1) {
+      // \u6C34: u_surfA=(\u53CD\u5C04,\u5C48\u6298,\u6CD5\u7DDA\u5F37\u3055,\u6CD5\u7DDA\u7D30\u304B\u3055) B=(\u6D41\u308C\u901F\u3055,\u5411\u304Drad,\u6DF1\u3055\u8DDD\u96E2,\u6CE1\u5E45) C=(\u6CE1\u5F37\u3055,\u30B3\u30FC\u30B9\u30C6\u30A3\u30AF\u30B9\u4EE3\u66FF,\u592A\u967D\u304D\u3089\u3081\u304D,\u30B5\u30A4\u30BA)
+      vec2 flow = vec2(cos(u_surfB.y), sin(u_surfB.y)) * u_timeF * u_surfB.x;
+      vec2 p1 = v_world.xz * (0.55 * u_surfA.w) + flow;
+      vec2 p2 = v_world.xz * (1.7 * u_surfA.w) - flow * 1.6;
+      float e = 0.35;
+      float h0 = surfNoise(p1) + 0.55 * surfNoise(p2);
+      float hx = surfNoise(p1 + vec2(e,0)) + 0.55 * surfNoise(p2 + vec2(e,0));
+      float hz = surfNoise(p1 + vec2(0,e)) + 0.55 * surfNoise(p2 + vec2(0,e));
+      vec2 grad = vec2(hx - h0, hz - h0) / e;
+      for (int i = 0; i < 8; i++) {
+        vec4 rp = u_ripples[i]; if (rp.w <= 0.0) continue;
+        vec2 dv = v_world.xz - rp.xy; float d = length(dv); float radius = rp.w * (0.25 + rp.z);
+        float ring = exp(-pow((d - radius) * 3.0, 2.0)) * (1.0 - rp.z);
+        grad += (d > 0.001 ? dv / d : vec2(0.0)) * ring * sin((d - radius) * 18.0 - rp.z * 12.0) * 0.6;
+      }
+      vec3 Nw = normalize(vec3(-grad.x * u_surfA.z * 0.35, 1.0, -grad.y * u_surfA.z * 0.35));
+      float fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, Vv), 0.0), 5.0);
+      vec3 R = reflect(-Vv, Nw);
+      vec3 skyRef = mix(u_surfColor2 * 0.75, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+      vec3 refl = skyRef;
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.012 * u_surfA.z, 0.001, 0.999)).rgb;
+      float shore = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y)) * u_surfC.w;
+      float depthT = 1.0 - exp(-shore / max(u_surfB.z, 0.05));
+      vec3 body = mix(u_surfColor2, u_surfColor, depthT);
+      vec3 refr = body;
+      if (u_hasSceneColor == 1) {
+        vec3 sceneCol = texture(u_sceneColor, clamp(suv + grad * 0.03 * u_surfA.y, 0.001, 0.999)).rgb;
+        float ca = pow(clamp(0.5 + (sin(v_world.x * 2.1 + u_timeF * 1.3) + sin(v_world.z * 1.7 - u_timeF * 1.1) + sin((v_world.x + v_world.z) * 1.3 + u_timeF * 0.7)) / 6.0, 0.0, 1.0), 3.0);
+        refr = mix(sceneCol, body, 0.35 + 0.45 * depthT) + ca * u_surfC.y * 0.35;
+      }
+      float spec = pow(max(dot(R, sunDir), 0.0), 240.0) * 2.4 + pow(max(dot(R, sunDir), 0.0), 36.0) * 0.35;
+      vec3 col = mix(refr, refl, clamp(fres * 1.6, 0.0, 1.0) * u_surfA.x);
+      col += sunCol * spec * u_surfC.z * u_surfA.x;
+      float foamBand = u_surfB.w > 0.001 ? clamp(1.0 - shore / u_surfB.w, 0.0, 1.0) : 0.0;
+      float foamTex = smoothstep(0.35, 0.85, surfNoise(v_world.xz * 3.0 + u_timeF * 0.35) + foamBand * 0.55);
+      col = mix(col, vec3(0.97), foamBand * foamTex * u_surfC.x);
+      outColor = vec4(col, clamp(alpha + fres * 0.25, 0.0, 1.0));
+    } else if (u_surfType == 2) {
+      // \u30AC\u30E9\u30B9: A=(\u5C48\u6298\u7387,\u539A\u307F,\u3059\u308A,\u6C34\u6EF4) B=(\u53CD\u5C04,\u5C48\u6298,\u8272\u6FC3\u3055,0)
+      vec2 dp = v_world.xy * 14.0 + v_world.zx * 9.0;
+      float drop = smoothstep(0.72, 0.95, surfNoise(dp)) * u_surfA.w;
+      vec2 grad = vec2(surfNoise(dp + vec2(0.4,0)) - surfNoise(dp), surfNoise(dp + vec2(0,0.4)) - surfNoise(dp)) * (0.25 + drop * 2.2);
+      vec2 off = grad * (u_surfA.x - 1.0) * u_surfA.y * u_surfB.y * 0.9;
+      vec3 refr = u_surfColor;
+      if (u_hasSceneColor == 1) {
+        vec2 buv = clamp(suv + off, 0.001, 0.999);
+        float br = u_surfA.z * 0.012;
+        vec3 acc = texture(u_sceneColor, buv).rgb * 0.25;
+        acc += texture(u_sceneColor, buv + vec2(br, 0.0)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv - vec2(br, 0.0)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv + vec2(0.0, br)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv - vec2(0.0, br)).rgb * 0.125;
+        acc += texture(u_sceneColor, buv + vec2(br, br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv - vec2(br, br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv + vec2(br, -br)).rgb * 0.0625;
+        acc += texture(u_sceneColor, buv - vec2(br, -br)).rgb * 0.0625;
+        refr = acc;
+      }
+      float k = u_surfB.z * min(4.0, u_surfA.y * 8.0);
+      vec3 tintF = exp(-(vec3(1.0) - u_surfColor) * k);
+      float fres = 0.04 + 0.96 * pow(1.0 - max(dot(Nn, Vv), 0.0), 5.0);
+      vec3 R = reflect(-Vv, normalize(Nn + vec3(grad.x, grad.y, 0.0) * 0.35));
+      vec3 refl = mix(u_surfColor2 * 0.7, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv + grad * 0.01, 0.001, 0.999)).rgb;
+      float spec = pow(max(dot(R, sunDir), 0.0), 300.0) * 1.8;
+      vec3 col = mix(refr * tintF, refl, clamp(fres * 1.5, 0.0, 1.0) * u_surfB.x) + sunCol * spec * u_surfB.x;
+      col += drop * 0.18;
+      outColor = vec4(col, clamp(alpha + fres * 0.45 + drop * 0.2, 0.0, 1.0));
+    } else if (u_surfType == 3) {
+      // \u93E1: A=(\u5F37\u3055,0,0,0)
+      vec3 refl = u_surfColor2;
+      if (u_hasReflect == 1) refl = texture(u_reflectTex, clamp(suv, 0.001, 0.999)).rgb;
+      else { vec3 R = reflect(-Vv, Nn); refl = mix(u_surfColor2 * 0.65, u_surfColor2, clamp(R.y * 0.5 + 0.5, 0.0, 1.0)); }
+      outColor = vec4(mix(u_surfColor, refl * u_surfColor, u_surfA.x), alpha);
+    }
+  }` : ""}
 ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRange.y-dist)/max(0.001,u_fogRange.y-u_fogRange.x),0.0,1.0); float avgHeight=(v_world.y+u_cam.y)*0.5; float heightDensity=u_fogDensity*exp(clamp(-u_fogHeightFalloff*(avgHeight-u_fogBaseHeight),-20.0,20.0)); float expFog=exp(-heightDensity*dist); float fog=min(linearFog,expFog); outColor.rgb=mix(u_fogColor,outColor.rgb,fog); }" : ""}
 }`;
   }
+
+  // src/transparent.js
+  var clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+  var clampRange = (v, lo, hi, d) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d;
+  function fresnelSchlick(cosTheta, f0 = 0.02) {
+    const c = clamp01(cosTheta), f = clamp01(f0);
+    return f + (1 - f) * Math.pow(1 - c, 5);
+  }
+  function reflectionMatrix(point, normal) {
+    const l = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+    const n = [normal[0] / l, normal[1] / l, normal[2] / l];
+    const d = n[0] * point[0] + n[1] * point[1] + n[2] * point[2];
+    const m = new Float64Array(16);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 4 + r] = (r === c ? 1 : 0) - 2 * n[r] * n[c];
+    m[12] = 2 * d * n[0];
+    m[13] = 2 * d * n[1];
+    m[14] = 2 * d * n[2];
+    m[15] = 1;
+    return m;
+  }
+  function reflectPoint(point, planePoint, normal) {
+    const l = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+    const n = [normal[0] / l, normal[1] / l, normal[2] / l];
+    const d = (point[0] - planePoint[0]) * n[0] + (point[1] - planePoint[1]) * n[1] + (point[2] - planePoint[2]) * n[2];
+    return [point[0] - 2 * d * n[0], point[1] - 2 * d * n[1], point[2] - 2 * d * n[2]];
+  }
+  function reflectDirection(dir, normal) {
+    const l = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+    const n = [normal[0] / l, normal[1] / l, normal[2] / l];
+    const d = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+    return [dir[0] - 2 * d * n[0], dir[1] - 2 * d * n[1], dir[2] - 2 * d * n[2]];
+  }
+  function sortTransparent(objects, cam) {
+    for (const o of objects) {
+      let cx, cy, cz;
+      if (o.wmin && o.wmax && Number.isFinite(o.wmin[0])) {
+        cx = (o.wmin[0] + o.wmax[0]) / 2;
+        cy = (o.wmin[1] + o.wmax[1]) / 2;
+        cz = (o.wmin[2] + o.wmax[2]) / 2;
+      } else {
+        const w = o._world || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        cx = w[12];
+        cy = w[13];
+        cz = w[14];
+      }
+      o._sortKey = Math.hypot(cx - cam[0], cy - cam[1], cz - cam[2]);
+    }
+    return objects.sort((a, b) => (a.renderOrder || 0) - (b.renderOrder || 0) || b._sortKey - a._sortKey);
+  }
+  var TRANSPARENT_MODES = Object.freeze({ status: "IMPLEMENTED", sorting: "renderOrder then bounds-center distance (far to near)", depthWrite: "surface materials default depthWrite=false" });
+
+  // src/camera-finish.js
+  var ANTIALIAS_MODES = Object.freeze(["fxaa", "msaa", "both"]);
+  var COLOR_GRADE_PRESET_NAMES = Object.freeze(["custom", "natural", "warm", "cool", "vivid", "mono"]);
+  var COLOR_GRADE_PRESETS = Object.freeze({
+    natural: Object.freeze({ saturation: 1.05, contrast: 1.03, temperature: 0.05, tint: 0 }),
+    warm: Object.freeze({ saturation: 1.08, contrast: 1.02, temperature: 0.35, tint: 0.05 }),
+    cool: Object.freeze({ saturation: 0.95, contrast: 1.04, temperature: -0.35, tint: -0.05 }),
+    vivid: Object.freeze({ saturation: 1.35, contrast: 1.12, temperature: 0.1, tint: 0 }),
+    mono: Object.freeze({ saturation: 0, contrast: 1.08, temperature: 0, tint: 0 })
+  });
+  var DEFAULT_ANTIALIAS_SETTINGS = Object.freeze({ enabled: false, mode: "fxaa", samples: 4, strength: 1 });
+  var DEFAULT_DEPTH_OF_FIELD_SETTINGS = Object.freeze({ enabled: false, focusDistance: 10, focusRange: 6, aperture: 2.8, focalLength: 35, maxBlur: 12 });
+  var DEFAULT_MOTION_BLUR_SETTINGS = Object.freeze({ enabled: false, strength: 0.5, shutter: 0.5, samples: 12 });
+  var DEFAULT_VIGNETTE_SETTINGS = Object.freeze({ enabled: false, strength: 0.35, radius: 0.75, softness: 0.45 });
+  var DEFAULT_COLOR_GRADE_SETTINGS = Object.freeze({ enabled: false, preset: "custom", saturation: 1, contrast: 1, temperature: 0, tint: 0 });
+  var DEFAULT_BLOOM_FINISH_SETTINGS = Object.freeze({ softKnee: 0, radius: 1 });
+  var CAMERA_FINISH_DEFAULTS = Object.freeze({
+    antialias: DEFAULT_ANTIALIAS_SETTINGS,
+    depthOfField: DEFAULT_DEPTH_OF_FIELD_SETTINGS,
+    motionBlur: DEFAULT_MOTION_BLUR_SETTINGS,
+    vignette: DEFAULT_VIGNETTE_SETTINGS,
+    colorGrade: DEFAULT_COLOR_GRADE_SETTINGS
+  });
+  var bool = (v, d) => v === void 0 ? d : !!v;
+  var intRange = (v, lo, hi, d) => Math.round(clampRange(v, lo, hi, d));
+  function normalizeAntialiasSettings(o = {}) {
+    const d = DEFAULT_ANTIALIAS_SETTINGS;
+    return {
+      enabled: bool(o.enabled, d.enabled),
+      mode: ANTIALIAS_MODES.includes(o.mode) ? o.mode : d.mode,
+      samples: intRange(o.samples, 2, 8, d.samples),
+      strength: clampRange(o.strength, 0, 1, d.strength)
+    };
+  }
+  function normalizeDepthOfFieldSettings(o = {}) {
+    const d = DEFAULT_DEPTH_OF_FIELD_SETTINGS;
+    return {
+      enabled: bool(o.enabled, d.enabled),
+      focusDistance: clampRange(o.focusDistance, 0.1, 500, d.focusDistance),
+      focusRange: clampRange(o.focusRange, 0.1, 200, d.focusRange),
+      aperture: clampRange(o.aperture, 0.7, 22, d.aperture),
+      focalLength: clampRange(o.focalLength, 8, 200, d.focalLength),
+      maxBlur: clampRange(o.maxBlur, 0, 32, d.maxBlur)
+    };
+  }
+  function normalizeMotionBlurSettings(o = {}) {
+    const d = DEFAULT_MOTION_BLUR_SETTINGS;
+    return {
+      enabled: bool(o.enabled, d.enabled),
+      strength: clampRange(o.strength, 0, 2, d.strength),
+      shutter: clampRange(o.shutter, 0, 1, d.shutter),
+      samples: intRange(o.samples, 4, 24, d.samples)
+    };
+  }
+  function normalizeVignetteSettings(o = {}) {
+    const d = DEFAULT_VIGNETTE_SETTINGS;
+    return {
+      enabled: bool(o.enabled, d.enabled),
+      strength: clampRange(o.strength, 0, 1, d.strength),
+      radius: clampRange(o.radius, 0, 1.5, d.radius),
+      softness: clampRange(o.softness, 0.01, 1, d.softness)
+    };
+  }
+  function normalizeColorGradeSettings(o = {}) {
+    const d = DEFAULT_COLOR_GRADE_SETTINGS;
+    return {
+      enabled: bool(o.enabled, d.enabled),
+      preset: COLOR_GRADE_PRESET_NAMES.includes(o.preset) ? o.preset : d.preset,
+      saturation: clampRange(o.saturation, 0, 2, d.saturation),
+      contrast: clampRange(o.contrast, 0, 2, d.contrast),
+      temperature: clampRange(o.temperature, -1, 1, d.temperature),
+      tint: clampRange(o.tint, -1, 1, d.tint)
+    };
+  }
+  function normalizeBloomFinishSettings(o = {}) {
+    const d = DEFAULT_BLOOM_FINISH_SETTINGS;
+    return {
+      softKnee: clampRange(o.softKnee, 0, 1, d.softKnee),
+      radius: clampRange(o.radius, 0.25, 4, d.radius)
+    };
+  }
+  function normalizeCameraFinishSettings(o = {}) {
+    return {
+      antialias: normalizeAntialiasSettings(o.antialias || {}),
+      depthOfField: normalizeDepthOfFieldSettings(o.depthOfField || {}),
+      motionBlur: normalizeMotionBlurSettings(o.motionBlur || {}),
+      vignette: normalizeVignetteSettings(o.vignette || {}),
+      colorGrade: normalizeColorGradeSettings(o.colorGrade || {})
+    };
+  }
+  function resolveColorGrade(settings = {}) {
+    const s = normalizeColorGradeSettings(settings);
+    if (s.preset !== "custom") return { ...COLOR_GRADE_PRESETS[s.preset] };
+    return { saturation: s.saturation, contrast: s.contrast, temperature: s.temperature, tint: s.tint };
+  }
+  function circleOfConfusionPx(depth, settings = {}) {
+    const s = normalizeDepthOfFieldSettings(settings);
+    if (!Number.isFinite(depth) || depth <= 0) return s.maxBlur;
+    const excess = Math.max(0, Math.abs(depth - s.focusDistance) - s.focusRange / 2);
+    if (excess === 0) return 0;
+    const strength = 2.8 / s.aperture * (s.focalLength / 35);
+    const rel = excess / Math.max(depth, s.focusDistance);
+    return s.maxBlur * Math.min(1, rel * 2 * strength);
+  }
+  var clamp012 = (v) => Math.max(0, Math.min(1, v));
+  function colorGradeRGB(rgb, settings = {}) {
+    const g = resolveColorGrade(settings);
+    const gains = [
+      (1 + 0.15 * g.temperature) * (1 + 0.08 * g.tint),
+      (1 + 0.03 * g.temperature) * (1 - 0.1 * g.tint),
+      (1 - 0.15 * g.temperature) * (1 + 0.08 * g.tint)
+    ];
+    const c = [rgb[0] * gains[0], rgb[1] * gains[1], rgb[2] * gains[2]].map((v) => (v - 0.5) * g.contrast + 0.5);
+    const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    return c.map((v) => clamp012(l + (v - l) * g.saturation));
+  }
+  function vignetteFactor(uv, settings = {}, aspect = 1) {
+    const s = normalizeVignetteSettings(settings);
+    const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+    const px = (uv[0] - 0.5) * 2 * a, py = (uv[1] - 0.5) * 2;
+    const dist = Math.hypot(px, py) / Math.hypot(a, 1) * Math.SQRT2;
+    const t = clamp012((dist - s.radius) / Math.max(s.softness, 1e-4));
+    return 1 - s.strength * (t * t * (3 - 2 * t));
+  }
+  function transformVec4(m, x, y, z, w) {
+    return [
+      m[0] * x + m[4] * y + m[8] * z + m[12] * w,
+      m[1] * x + m[5] * y + m[9] * z + m[13] * w,
+      m[2] * x + m[6] * y + m[10] * z + m[14] * w,
+      m[3] * x + m[7] * y + m[11] * z + m[15] * w
+    ];
+  }
+  function motionBlurVelocity(uv, depth, prevViewProjection, inverseViewProjection, settings) {
+    if (!prevViewProjection || !inverseViewProjection) return [0, 0];
+    const ndc = [uv[0] * 2 - 1, uv[1] * 2 - 1, clamp012(Number.isFinite(depth) ? depth : 1) * 2 - 1];
+    const world = transformVec4(inverseViewProjection, ndc[0], ndc[1], ndc[2], 1);
+    if (!world[3]) return [0, 0];
+    const prev = transformVec4(prevViewProjection, world[0] / world[3], world[1] / world[3], world[2] / world[3], 1);
+    if (!prev[3]) return [0, 0];
+    let vx = uv[0] - (prev[0] / prev[3] * 0.5 + 0.5);
+    let vy = uv[1] - (prev[1] / prev[3] * 0.5 + 0.5);
+    if (settings) {
+      const s = normalizeMotionBlurSettings(settings);
+      vx *= s.strength * s.shutter;
+      vy *= s.strength * s.shutter;
+    }
+    return [vx, vy];
+  }
+  var CAMERA_FINISH_STATUS = Object.freeze({
+    fxaa: "PARTIAL (luminance-edge blur on HDR values before tonemap; approximation, not full FXAA 3.11)",
+    msaa: "PARTIAL (multisample render target resolve; sample count capped by MAX_SAMPLES and context antialias option)",
+    depthOfField: "PARTIAL (depth-texture gather; foreground bleed is incomplete, no bokeh shape)",
+    motionBlur: "PARTIAL (camera motion only via previous view-projection; no per-object velocity buffer)",
+    vignette: "IMPLEMENTED",
+    colorGrade: "IMPLEMENTED (applied after tonemap)",
+    bloomSoftKneeRadius: "IMPLEMENTED (softKnee 0 / radius 1 reproduce previous bloom)",
+    objectVelocityBuffer: "NOT IMPLEMENTED",
+    realGpuRendering: "NOT VERIFIED"
+  });
 
   // src/renderer.js
   var WRAP = (g) => ({ repeat: g.REPEAT, clamp: g.CLAMP_TO_EDGE, mirror: g.MIRRORED_REPEAT });
@@ -3157,6 +3691,32 @@ ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRan
       this._bloomB = null;
       this._brightProgram = null;
       this._blurProgram = null;
+      this._msaa = null;
+      this._aoA = null;
+      this._aoB = null;
+      this._aoProgram = null;
+      this._aoBlurProgram = null;
+      this._spotP = new Float32Array(MAX_SPOT * 4);
+      this._spotD = new Float32Array(MAX_SPOT * 4);
+      this._spotC = new Float32Array(MAX_SPOT * 4);
+      this._spotX = new Float32Array(MAX_SPOT * 4);
+      this._nSpot = 0;
+      this._pointShadow = new Float32Array(MAX_POINT).fill(-1);
+      this._localMats = new Float32Array((MAX_SHADOW_POINT * 6 + MAX_SHADOW_SPOT) * 16);
+      this._local = null;
+      this._localOn = false;
+      this._shadowSoft = 1;
+      this._shadowDark = 1;
+      this._lightWarnKey = "";
+      this.stats.lightWarnings = [];
+      this.stats.localShadows = 0;
+      this.stats.msaa = 0;
+      this.stats.ao = "off";
+      this.stats.antialias = "off";
+      this.stats.dof = "off";
+      this.stats.motionBlur = "off";
+      this._prevViewProjection = null;
+      this._invViewProjection = mat4.create();
     }
     /** コンテキスト消失時: すべてのGPUハンドルを無効化（CPU側データは保持）。 */
     handleContextLost() {
@@ -3233,13 +3793,10 @@ ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRan
       const gl = this.gl;
       let t = this._postTarget;
       if (t && t.w === w && t.h === h && t.float === float) return t;
-      if (t) {
-        gl.deleteFramebuffer(t.fbo);
-        gl.deleteTexture(t.tex);
-        gl.deleteRenderbuffer(t.depth);
-      }
+      this._freePostTarget();
       const make = (isFloat) => {
-        const nt2 = { w, h, float: isFloat, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
+        const nt2 = { w, h, float: isFloat, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createTexture() };
+        gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, nt2.tex);
         if (isFloat) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
         else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -3247,19 +3804,23 @@ ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRan
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.bindRenderbuffer(gl.RENDERBUFFER, nt2.depth);
-        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+        gl.bindTexture(gl.TEXTURE_2D, nt2.depth);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.bindFramebuffer(gl.FRAMEBUFFER, nt2.fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, nt2.tex, 0);
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, nt2.depth);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, nt2.depth, 0);
         const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
         gl.bindTexture(gl.TEXTURE_2D, null);
+        this._invalidateTexState();
         if (!ok) {
           gl.deleteFramebuffer(nt2.fbo);
           gl.deleteTexture(nt2.tex);
-          gl.deleteRenderbuffer(nt2.depth);
+          gl.deleteTexture(nt2.depth);
           return null;
         }
         return nt2;
@@ -3275,6 +3836,112 @@ ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRan
       this._postTarget = nt;
       return nt;
     }
+    _freePostTarget() {
+      const gl = this.gl, t = this._postTarget;
+      if (t) {
+        gl.deleteFramebuffer(t.fbo);
+        gl.deleteTexture(t.tex);
+        gl.deleteTexture(t.depth);
+        this._postTarget = null;
+      }
+      const m = this._msaa;
+      if (m) {
+        gl.deleteFramebuffer(m.fbo);
+        gl.deleteRenderbuffer(m.color);
+        gl.deleteRenderbuffer(m.depth);
+        this._msaa = null;
+      }
+    }
+    /**
+     * マルチサンプル描画先。HDR 経路の既定は従来どおり RGBA16F / 4サンプル。
+     * 段階5: antialias の MSAA 指定時は samples と format（RGBA16F / RGBA8）を受け取る。
+     * 作れない環境では null（MSAAなし。偽装しない）。
+     */
+    _ensureMsaa(w, h, wantSamples = 4, float = true) {
+      const gl = this.gl;
+      if (this.opts.antialias === false) return null;
+      const samples = Math.min(Math.max(2, Math.round(wantSamples) || 4), gl.getParameter(gl.MAX_SAMPLES) || 0);
+      if (this._msaa && this._msaa.w === w && this._msaa.h === h && this._msaa.samples === samples && this._msaa.float === float) return this._msaa.ok ? this._msaa : null;
+      const old = this._msaa;
+      if (old) {
+        gl.deleteFramebuffer(old.fbo);
+        gl.deleteRenderbuffer(old.color);
+        gl.deleteRenderbuffer(old.depth);
+      }
+      const m = this._msaa = { w, h, samples, float, ok: false, fbo: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer() };
+      if (samples < 2) return null;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, m.color);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, float ? gl.RGBA16F : gl.RGBA8, w, h);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, m.depth);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, m.color);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, m.depth);
+      m.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      return m.ok ? m : null;
+    }
+    /** 深度だけから求める画面空間 AO（半解像度 + 深度を考慮したぼかし）。 */
+    _renderAO(depthTex, w, h, ao, camera) {
+      const gl = this.gl, w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1);
+      const A = this._ensureFxTarget("_aoA", w2, h2, false), B = this._ensureFxTarget("_aoB", w2, h2, false);
+      const common = `uniform sampler2D uDepth; uniform vec2 uResolution; uniform vec4 uCam;
+float viewZ(float d){ float n = uCam.x, f = uCam.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
+vec3 viewPos(vec2 uv){ vec2 sz = vec2(textureSize(uDepth, 0)); uv = (floor(uv * sz) + 0.5) / sz; float z = viewZ(texture(uDepth, uv).r); return vec3((uv * 2.0 - 1.0) * vec2(uCam.z * uCam.w, uCam.z) * z, -z); }`;
+      const main = this._fullscreenProgram("_aoProgram", `#version 300 es
+precision highp float; precision highp sampler2D;
+${common}
+uniform float uRadius; uniform float uStrength; out vec4 outColor;
+void main(){ vec2 uv = gl_FragCoord.xy / uResolution; float d = texture(uDepth, uv).r; if (d >= 0.99999) { outColor = vec4(1.0); return; }
+  uv = (floor(uv * vec2(textureSize(uDepth, 0))) + 0.5) / vec2(textureSize(uDepth, 0)); vec3 P = viewPos(uv); vec2 t = 1.0 / vec2(textureSize(uDepth, 0));
+  vec3 r = viewPos(uv + vec2(t.x, 0.0)) - P, l = P - viewPos(uv - vec2(t.x, 0.0)), u = viewPos(uv + vec2(0.0, t.y)) - P, b = P - viewPos(uv - vec2(0.0, t.y));
+  vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
+  float screenR = min(0.25, uRadius / (2.0 * uCam.z * -P.z));
+  float ang = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, occ = 0.0;
+  for (int i = 0; i < 16; i++) { float k = (float(i) + 0.5) / 16.0, a = ang + float(i) * 2.399963;
+    vec2 o = vec2(cos(a) / uCam.w, sin(a)) * screenR * sqrt(k); vec3 v = viewPos(uv + o) - P; float len = length(v);
+    occ += max(dot(N, v / max(len, 1e-4)) - 0.12, 0.0) * (1.0 - smoothstep(uRadius * 0.6, uRadius * 1.6, len)); }
+  float fade = 1.0 - smoothstep(60.0, 140.0, -P.z);
+  outColor = vec4(vec3(clamp(1.0 - occ / 16.0 * 2.2 * uStrength * fade, 0.0, 1.0)), 1.0); }`);
+      const blur = this._fullscreenProgram("_aoBlurProgram", `#version 300 es
+precision highp float; precision highp sampler2D;
+${common}
+uniform sampler2D uSource; out vec4 outColor;
+void main(){ vec2 uv = gl_FragCoord.xy / uResolution; float z = viewZ(texture(uDepth, uv).r), s = 0.0, ws = 0.0;
+  for (int x = -2; x <= 1; x++) for (int y = -2; y <= 1; y++) { vec2 q = uv + (vec2(float(x), float(y)) + 0.5) / uResolution; float w = 1.0 / (1.0 + 30.0 * abs(viewZ(texture(uDepth, q).r) - z) / z); s += texture(uSource, q).r * w; ws += w; }
+  outColor = vec4(vec3(s / ws), 1.0); }`);
+      const cam = [camera.near, camera.far, Math.tan(camera.fov * Math.PI / 360), camera.aspect || 1];
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(this._postVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, depthTex);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fbo);
+      gl.viewport(0, 0, w2, h2);
+      gl.useProgram(main.p);
+      gl.uniform1i(main.u("uDepth"), 0);
+      gl.uniform2f(main.u("uResolution"), w2, h2);
+      gl.uniform4fv(main.u("uCam"), cam);
+      gl.uniform1f(main.u("uRadius"), ao.radius);
+      gl.uniform1f(main.u("uStrength"), ao.strength);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, B.fbo);
+      gl.useProgram(blur.p);
+      gl.uniform1i(blur.u("uDepth"), 0);
+      gl.uniform1i(blur.u("uSource"), 1);
+      gl.uniform2f(blur.u("uResolution"), w2, h2);
+      gl.uniform4fv(blur.u("uCam"), cam);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, A.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      this._invalidateTexState();
+      return B.tex;
+    }
     /** 追加のフルスクリーン用ターゲット（Bloom など）。 */
     _ensureFxTarget(name, w, h, float = false) {
       const gl = this.gl;
@@ -3285,6 +3952,7 @@ ${f.FOG ? "  { float dist=length(v_world-u_cam); float linearFog=clamp((u_fogRan
         gl.deleteTexture(t.tex);
       }
       t = { w, h, float, fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+      gl.activeTexture(gl.TEXTURE5);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
       else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -3331,9 +3999,15 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
       const A = this._ensureFxTarget("_bloomA", w2, h2, hdr), B = this._ensureFxTarget("_bloomB", w2, h2, hdr);
       const bright = this._fullscreenProgram("_brightProgram", `#version 300 es
 precision highp float;
-uniform sampler2D uSource; uniform vec2 uResolution; uniform float uThreshold; uniform float uIntensity;
+uniform sampler2D uSource; uniform vec2 uResolution; uniform float uThreshold; uniform float uIntensity; uniform float uSoftKnee;
 out vec4 outColor;
-void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec3 c = texture(uSource, uv).rgb; float l = max(c.r, max(c.g, c.b)); float k = max(l - uThreshold, 0.0) / max(l, 1e-4); outColor = vec4(c * k * uIntensity, 1.0); }`);
+void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec3 c = texture(uSource, uv).rgb; float l = max(c.r, max(c.g, c.b));
+  // \u6BB5\u968E5 softKnee: \u95BE\u5024\u306E\u524D\u5F8C softKnee*threshold \u306E\u5E45\u3067\u306A\u3081\u3089\u304B\u306B\u7ACB\u3061\u4E0A\u3052\u308B\u30020 \u306E\u3068\u304D\u5F93\u6765\u5F0F\u3068\u540C\u4E00\u3002
+  float knee = uSoftKnee * uThreshold;
+  float soft = clamp(l - uThreshold + knee, 0.0, 2.0 * knee);
+  float w = knee > 0.0 ? (soft * soft) / (4.0 * knee + 1e-4) : max(l - uThreshold, 0.0);
+  float k = max(w, max(l - uThreshold, 0.0)) / max(l, 1e-4);
+  outColor = vec4(c * k * uIntensity, 1.0); }`);
       const blur = this._fullscreenProgram("_blurProgram", `#version 300 es
 precision highp float;
 uniform sampler2D uSource; uniform vec2 uResolution; uniform vec2 uDir;
@@ -3358,7 +4032,9 @@ void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec2 t = uDir / uResolutio
       gl.uniform2f(bright.u("uResolution"), w2, h2);
       gl.uniform1f(bright.u("uThreshold"), bloom.threshold);
       gl.uniform1f(bright.u("uIntensity"), 1);
+      gl.uniform1f(bright.u("uSoftKnee"), normalizeBloomFinishSettings(bloom).softKnee);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const bloomRadius = normalizeBloomFinishSettings(bloom).radius;
       gl.useProgram(blur.p);
       gl.uniform1i(blur.u("uSource"), 0);
       gl.uniform2f(blur.u("uResolution"), w2, h2);
@@ -3367,13 +4043,13 @@ void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec2 t = uDir / uResolutio
         gl.viewport(0, 0, w2, h2);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, A.tex);
-        gl.uniform2f(blur.u("uDir"), 1, 0);
+        gl.uniform2f(blur.u("uDir"), (1 + i * 0.75) * bloomRadius, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindFramebuffer(gl.FRAMEBUFFER, A.fbo);
         gl.viewport(0, 0, w2, h2);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, B.tex);
-        gl.uniform2f(blur.u("uDir"), 0, 1);
+        gl.uniform2f(blur.u("uDir"), 0, (1 + i * 0.75) * bloomRadius);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       this._invalidateTexState();
@@ -3381,10 +4057,32 @@ void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec2 t = uDir / uResolutio
     }
     _postPass(pipeline, w, h, { hdr = false } = {}) {
       const gl = this.gl, t = this._postTarget;
+      this._postVao = this._postVao || gl.createVertexArray();
       const pipe = pipeline || { effects: /* @__PURE__ */ new Map(), customShaders: /* @__PURE__ */ new Map(), revision: 0 };
       const effect = (n) => pipe.effects.get(n) || {};
       const bloom = effect("bloom"), tone = effect("toneMapping");
-      let bloomTex = null;
+      let bloomTex = null, aoTex = null;
+      const ao = effect("ao");
+      const aa = normalizeAntialiasSettings(effect("antialias"));
+      const dof = normalizeDepthOfFieldSettings(effect("depthOfField"));
+      const motion = normalizeMotionBlurSettings(effect("motionBlur"));
+      const vignette = normalizeVignetteSettings(effect("vignette"));
+      const grade = normalizeColorGradeSettings(effect("colorGrade"));
+      const gradeValues = resolveColorGrade(grade);
+      const perspective = !!(this._camera && this._camera.fov);
+      const fxaaOn = aa.enabled && (aa.mode === "fxaa" || aa.mode === "both") && aa.strength > 0;
+      const dofOn = dof.enabled && dof.maxBlur > 0 && perspective;
+      const motionOn = motion.enabled && motion.strength > 0 && motion.shutter > 0 && perspective && !!this._prevViewProjection;
+      this.stats.antialias = !aa.enabled ? "off" : aa.mode === "fxaa" ? "fxaa" : aa.mode === "msaa" ? this.stats.msaa ? "msaa" + this.stats.msaa : "msaa unavailable" : "fxaa+msaa" + (this.stats.msaa || " unavailable");
+      this.stats.dof = !dof.enabled ? "off" : perspective ? "on" : "unsupported (perspective camera only)";
+      this.stats.motionBlur = !motion.enabled ? "off" : !perspective ? "unsupported (perspective camera only)" : this._prevViewProjection ? "on (camera only)" : "warming up (first frame)";
+      this.stats.ao = "off";
+      if (ao.enabled && this._camera) {
+        if (this._camera.fov) {
+          aoTex = this._renderAO(t.depth, w, h, ao, this._camera);
+          this.stats.ao = "on";
+        } else this.stats.ao = "unsupported (perspective camera only)";
+      }
       if (bloom.enabled) bloomTex = this._renderBloom(t.tex, w, h, bloom, hdr);
       const custom = [...pipe.customShaders].filter(([, s]) => s.enabled), decl = [], body = [], bindings = [];
       for (const [name, s] of custom) {
@@ -3402,6 +4100,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / uResolution; vec2 t = uDir / uResolutio
 precision highp float;
 uniform sampler2D uSource;
 uniform sampler2D uBloom;
+uniform sampler2D uDepth;
 uniform vec2 uResolution;
 uniform vec2 uOutputResolution;
 uniform int uPosterize; uniform float uLevels;
@@ -3410,6 +4109,14 @@ uniform int uPixelate; uniform float uPixelSize;
 uniform int uOutline; uniform float uEdge; uniform vec3 uOutlineColor;
 uniform int uToneMap; uniform float uExposure; uniform int uToneMode;
 uniform float uBloomIntensity;
+uniform sampler2D uAO; uniform int uUseAO;
+// \u6BB5\u968E5: \u30AB\u30E1\u30E9\u4ED5\u4E0A\u3052\uFF08\u3059\u3079\u3066 OFF \u306E\u3068\u304D\u4E0B\u306E\u5206\u5C90\u306F\u4E00\u5207\u901A\u3089\u305A\u5F93\u6765\u7D4C\u8DEF\uFF09
+uniform int uFxaa; uniform float uFxaaStrength;
+uniform int uDof; uniform vec4 uDofParams; uniform vec2 uDofLens; uniform vec2 uCamNearFar;
+uniform int uMotion; uniform vec2 uMotionParams; uniform int uMotionSamples;
+uniform mat4 uPrevViewProj; uniform mat4 uInvViewProj;
+uniform int uGrade; uniform vec4 uGradeParams;
+uniform int uVignette; uniform vec3 uVignetteParams;
 ${decl.join("\n")}
 out vec4 outColor;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -3419,12 +4126,110 @@ vec3 toneMap(vec3 x, int mode){
   if (mode == 2) { vec3 t = x / (x + 2.2); return t * (t * 1.4 + 0.1) / (t * 1.4 + 0.25); }
   vec3 q = x * 0.6; return clamp((q * (2.51 * q + 0.03)) / (q * (2.43 * q + 0.59) + 0.14), 0.0, 1.0);
 }
+float viewDepth(vec2 uv){
+  float d = texture(uDepth, uv).r;
+  float n = uCamNearFar.x, f = uCamNearFar.y;
+  return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n));
+}
+// camera-finish.js circleOfConfusionPx \u3068\u540C\u3058\u5F0F\uFF08px\uFF09
+float cocPx(float depth){
+  float excess = max(0.0, abs(depth - uDofParams.x) - uDofParams.y * 0.5);
+  float strength = (2.8 / uDofParams.z) * (uDofLens.x / 35.0);
+  float rel = excess / max(depth, uDofParams.x);
+  return uDofLens.y * min(1.0, rel * 2.0 * strength);
+}
+vec2 motionVelocity(vec2 uv){
+  float d = texture(uDepth, uv).r;
+  vec4 world = uInvViewProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+  if (world.w == 0.0) return vec2(0.0);
+  vec4 prev = uPrevViewProj * vec4(world.xyz / world.w, 1.0);
+  if (prev.w == 0.0) return vec2(0.0);
+  return uv - (prev.xy / prev.w * 0.5 + 0.5);
+}
 void main(){
   vec2 uv = gl_FragCoord.xy / uOutputResolution;
   if (uPixelate == 1) { vec2 px = max(vec2(1.0), uResolution / uPixelSize); uv = (floor(uv * px) + .5) / px; }
+  vec2 texel = 1.0 / uResolution;
   vec4 c = texture(uSource, uv);
+  // \u6BB5\u968E5 \u30B5\u30F3\u30D7\u30EA\u30F3\u30B0\u6BB5: DOF / \u30E2\u30FC\u30B7\u30E7\u30F3\u30D6\u30E9\u30FC / FXAA\uFF08\u9806\u306B\u4E0A\u66F8\u304D\u3067\u5408\u6210\uFF09
+  if (uDof == 1) {
+    float centerDepth = viewDepth(uv);
+    float coc = cocPx(centerDepth);
+    if (coc > 0.5) {
+      vec3 sum = c.rgb; float wsum = 1.0;
+      for (int i = 0; i < 16; i++) {
+        float a = float(i) * 2.399963;
+        float r = coc * sqrt((float(i) + 0.5) / 16.0);
+        vec2 suv = uv + vec2(cos(a), sin(a)) * r * texel;
+        float sDepth = viewDepth(suv);
+        float sCoc = cocPx(sDepth);
+        // \u6DF1\u5EA6\u8003\u616E: \u81EA\u5206\u3088\u308A\u624B\u524D\u3067\u307C\u3051\u3066\u3044\u306A\u3044\u30B5\u30F3\u30D7\u30EB\u306F\u6DF7\u305C\u306A\u3044\uFF08\u524D\u666F\u306E\u306B\u3058\u307F\u306F\u8FD1\u4F3C\uFF09
+        float wgt = clamp(sCoc / max(r, 1.0), 0.0, 1.0);
+        if (sDepth < centerDepth && sCoc < coc * 0.5) wgt *= 0.25;
+        sum += texture(uSource, suv).rgb * wgt; wsum += wgt;
+      }
+      c.rgb = sum / wsum;
+    }
+  }
+  if (uMotion == 1) {
+    vec2 vel = motionVelocity(uv) * uMotionParams.x * uMotionParams.y;
+    float vlen = length(vel * uResolution);
+    if (vlen > 0.5) {
+      vel *= min(1.0, 64.0 / vlen);
+      vec3 sum = vec3(0.0);
+      for (int i = 0; i < 24; i++) {
+        if (i >= uMotionSamples) break;
+        float t = uMotionSamples > 1 ? float(i) / float(uMotionSamples - 1) - 0.5 : 0.0;
+        sum += texture(uSource, uv - vel * t).rgb;
+      }
+      c.rgb = sum / float(uMotionSamples);
+    }
+  }
+  if (uFxaa == 1) {
+    // \u8F1D\u5EA6\u30A8\u30C3\u30B8\u306E\u65B9\u5411\u306B\u6CBF\u3063\u3066\u307C\u304B\u3059\u8FD1\u4F3C\uFF08HDR \u8F1D\u5EA6\u3067\u5224\u5B9A\u3002\u5B8C\u5168\u306A FXAA 3.11 \u3067\u306F\u306A\u3044\uFF09
+    float lC = lum(c.rgb);
+    float lL = lum(texture(uSource, uv - vec2(texel.x, 0.0)).rgb);
+    float lR = lum(texture(uSource, uv + vec2(texel.x, 0.0)).rgb);
+    float lU = lum(texture(uSource, uv + vec2(0.0, texel.y)).rgb);
+    float lD = lum(texture(uSource, uv - vec2(0.0, texel.y)).rgb);
+    float lMin = min(lC, min(min(lL, lR), min(lU, lD)));
+    float lMax = max(lC, max(max(lL, lR), max(lU, lD)));
+    float range = lMax - lMin;
+    if (range > max(0.0312, lMax * 0.125)) {
+      vec2 dir = vec2(-(lU - lD), lR - lL);
+      float dirLen = max(abs(dir.x), abs(dir.y));
+      if (dirLen > 1e-6) {
+        dir = clamp(dir / dirLen, vec2(-2.0), vec2(2.0)) * texel;
+        vec3 avg = (texture(uSource, uv + dir * (1.0 / 3.0 - 0.5)).rgb
+                  + texture(uSource, uv + dir * (2.0 / 3.0 - 0.5)).rgb) * 0.5;
+        vec3 avg2 = avg * 0.5 + (texture(uSource, uv + dir * -0.5).rgb
+                  + texture(uSource, uv + dir * 0.5).rgb) * 0.25;
+        float lAvg = lum(avg2);
+        vec3 fxaa = (lAvg < lMin || lAvg > lMax) ? avg : avg2;
+        c.rgb = mix(c.rgb, fxaa, uFxaaStrength);
+      }
+    }
+  }
+  if (uUseAO == 1) c.rgb *= texture(uAO, uv).r;
   if (uBloomIntensity > 0.0) c.rgb += texture(uBloom, uv).rgb * uBloomIntensity;
   if (uToneMap == 1) c.rgb = toneMap(c.rgb * uExposure, uToneMode);
+  if (uGrade == 1) {
+    // camera-finish.js colorGradeRGB \u3068\u540C\u3058\u5F0F\u30FB\u540C\u3058\u9806\u5E8F\uFF08\u30C8\u30FC\u30F3\u30DE\u30C3\u30D7\u5F8C\uFF09
+    vec3 gains = vec3(
+      (1.0 + 0.15 * uGradeParams.z) * (1.0 + 0.08 * uGradeParams.w),
+      (1.0 + 0.03 * uGradeParams.z) * (1.0 - 0.10 * uGradeParams.w),
+      (1.0 - 0.15 * uGradeParams.z) * (1.0 + 0.08 * uGradeParams.w));
+    c.rgb = (c.rgb * gains - 0.5) * uGradeParams.y + 0.5;
+    float gl2 = lum(c.rgb);
+    c.rgb = clamp(gl2 + (c.rgb - gl2) * uGradeParams.x, 0.0, 1.0);
+  }
+  if (uVignette == 1) {
+    float aspect = uOutputResolution.x / max(uOutputResolution.y, 1.0);
+    vec2 p = (uv - 0.5) * 2.0; p.x *= aspect;
+    float dist = length(p) / length(vec2(aspect, 1.0)) * 1.41421356;
+    float vt = clamp((dist - uVignetteParams.y) / max(uVignetteParams.z, 1e-4), 0.0, 1.0);
+    c.rgb *= 1.0 - uVignetteParams.x * (vt * vt * (3.0 - 2.0 * vt));
+  }
   if (uPosterize == 1) c.rgb = floor(c.rgb * uLevels + .5) / uLevels;
   if (uDither == 1) { float b[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); ivec2 q = ivec2(gl_FragCoord.xy) & ivec2(3); float d = (b[q.y * 4 + q.x] / 16. - .5) * uDitherStrength; c.rgb += d; }
   if (uOutline == 1) { vec2 tt = 1.0 / uResolution; float ee = abs(lum(texture(uSource, uv + vec2(tt.x, 0.)).rgb) - lum(texture(uSource, uv - vec2(tt.x, 0.)).rgb)) + abs(lum(texture(uSource, uv + vec2(0., tt.y)).rgb) - lum(texture(uSource, uv - vec2(0., tt.y)).rgb)); if (ee > uEdge) c.rgb = uOutlineColor; }
@@ -3450,7 +4255,6 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new MassiveEngineError2(gl.getProgramInfoLog(p) || "post shader link failed", "E_SHADER");
         this._postProgram = p;
         this._postRevision = pipe.revision;
-        this._postVao = this._postVao || gl.createVertexArray();
       }
       const get = (n) => gl.getUniformLocation(this._postProgram, n);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -3472,6 +4276,30 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
       gl.uniform1i(get("uToneMap"), tone.enabled ? 1 : 0);
       gl.uniform1f(get("uExposure"), tone.exposure || 1);
       gl.uniform1i(get("uToneMode"), tone.mode === "reinhard" ? 1 : tone.mode === "filmic" ? 2 : 0);
+      gl.uniform1i(get("uAO"), 6);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, aoTex);
+      gl.uniform1i(get("uUseAO"), aoTex ? 1 : 0);
+      gl.uniform1i(get("uDepth"), 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, t.depth);
+      gl.uniform1i(get("uFxaa"), fxaaOn ? 1 : 0);
+      gl.uniform1f(get("uFxaaStrength"), aa.strength);
+      gl.uniform1i(get("uDof"), dofOn ? 1 : 0);
+      gl.uniform4f(get("uDofParams"), dof.focusDistance, dof.focusRange, dof.aperture, 0);
+      gl.uniform2f(get("uDofLens"), dof.focalLength, dof.maxBlur);
+      gl.uniform2f(get("uCamNearFar"), this._camera ? this._camera.near : 0.1, this._camera ? this._camera.far : 2e3);
+      gl.uniform1i(get("uMotion"), motionOn ? 1 : 0);
+      gl.uniform2f(get("uMotionParams"), motion.strength, motion.shutter);
+      gl.uniform1i(get("uMotionSamples"), motion.samples);
+      if (motionOn) {
+        gl.uniformMatrix4fv(get("uPrevViewProj"), false, Float32Array.from(this._prevViewProjection));
+        gl.uniformMatrix4fv(get("uInvViewProj"), false, Float32Array.from(this._invViewProjection));
+      }
+      gl.uniform1i(get("uGrade"), grade.enabled ? 1 : 0);
+      gl.uniform4f(get("uGradeParams"), gradeValues.saturation, gradeValues.contrast, gradeValues.temperature, gradeValues.tint);
+      gl.uniform1i(get("uVignette"), vignette.enabled && vignette.strength > 0 ? 1 : 0);
+      gl.uniform3f(get("uVignetteParams"), vignette.strength, vignette.radius, vignette.softness);
       const po = effect("posterize"), di = effect("dithering"), pi = effect("pixelation"), ou = effect("outline");
       gl.uniform1i(get("uPosterize"), po.enabled ? 1 : 0);
       gl.uniform1f(get("uLevels"), po.levels || 6);
@@ -3488,6 +4316,15 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         else gl["uniform" + type.slice(-1) + "fv"](loc, v);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindVertexArray(null);
       gl.depthMask(true);
       gl.enable(gl.DEPTH_TEST);
@@ -3811,9 +4648,9 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
       fx /= fl2;
       fy /= fl2;
       fz /= fl2;
-      const aspect = this.canvas.width / Math.max(1, this.canvas.height), diag = Math.hypot(1, aspect) * Math.tan(camera.fov * Math.PI / 360), D = sh.distance > 0 ? sh.distance : sh.extent * 1.5;
-      const splits = [], mats = new Float32Array(64), sp = new Float32Array(4), sc = new Float32Array(4);
-      for (let i = 0; i < nC; i++) splits.push(sh.cascadeSplits && sh.cascadeSplits[i] > 0 ? sh.cascadeSplits[i] : D * Math.pow((i + 1) / nC, 2));
+      const aspect = this.canvas.width / Math.max(1, this.canvas.height), diag = Math.hypot(1, aspect) * Math.tan(camera.fov * Math.PI / 360), D2 = sh.distance > 0 ? sh.distance : sh.extent * 1.5;
+      const splits = [], mats = new Float32Array(64), sp = new Float32Array(4), sc = new Float32Array(4), sd = new Float32Array(4);
+      for (let i = 0; i < nC; i++) splits.push(sh.cascadeSplits && sh.cascadeSplits[i] > 0 ? sh.cascadeSplits[i] : D2 * Math.pow((i + 1) / nC, 2));
       gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo);
       gl.viewport(0, 0, size, size);
       gl.colorMask(false, false, false, false);
@@ -3832,8 +4669,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         const n = i ? splits[i - 1] : camera.near, f = splits[i], mid = (n + f) / 2, r = Math.max(1, Math.ceil(Math.hypot((f - n) / 2, f * diag)));
         if (i === 0) r0 = r;
         const c = [cam[0] + fx * mid, cam[1] + fy * mid, cam[2] + fz * mid];
-        mat4.lookAt(_lv, [c[0] - L[0] * r * 2, c[1] - L[1] * r * 2, c[2] - L[2] * r * 2], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
-        mat4.ortho(_lp, -r, r, -r, r, 0.01, r * 4.5);
+        mat4.lookAt(_lv, [c[0] - L[0] * (r * 2 + D2), c[1] - L[1] * (r * 2 + D2), c[2] - L[2] * (r * 2 + D2)], c, Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0]);
+        mat4.ortho(_lp, -r, r, -r, r, 0.01, r * 4.5 + D2);
         mat4.multiply(_lvp, _lp, _lv);
         const cw = vec3.transformMat4(new Float64Array(3), c, _lvp), tx = cw[0] * 0.5 * size, ty = cw[1] * 0.5 * size;
         _lvp[12] += (Math.round(tx) - tx) / (0.5 * size);
@@ -3841,16 +4678,18 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         mat4.multiply(_sm, _bias, _lvp);
         mats.set(_sm, i * 16);
         sp[i] = f;
-        sc[i] = r / r0;
+        sc[i] = Math.min(r / r0, Math.max(1, r / sh.extent * 1.5));
+        sd[i] = sc[i] * (r * 4.5) / (r * 4.5 + D2);
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, S.tex, 0, i);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         this._pass++;
-        const sphere = [c[0], c[1], c[2], r * 1.75], sctx = Object.assign({}, base, { vpF: Float32Array.from(_lvp) });
+        const sphere = [c[0], c[1], c[2], r * 1.75 + D2], sctx = Object.assign({}, base, { vpF: Float32Array.from(_lvp) });
         for (const m of lists.meshes) {
           if (!m.castShadow || m.material.transparent || m.material.alphaTest > 0 || m.geometry.mode !== "triangles") continue;
           m.updateWorldBounds();
           const cx = (m.wmin[0] + m.wmax[0]) / 2, cy = (m.wmin[1] + m.wmax[1]) / 2, cz = (m.wmin[2] + m.wmax[2]) / 2, rr = Math.hypot(m.wmax[0] - m.wmin[0], m.wmax[1] - m.wmin[1], m.wmax[2] - m.wmin[2]) / 2;
-          if (Math.hypot(cx - sphere[0], cy - sphere[1], cz - sphere[2]) > rr + sphere[3]) continue;
+          const dx = cx - c[0], dy = cy - c[1], dz = cz - c[2], along = dx * L[0] + dy * L[1] + dz * L[2];
+          if (Math.hypot(dx - L[0] * along, dy - L[1] * along, dz - L[2] * along) > rr + r * 1.5 || along > rr + r * 2.5 || along < -(rr + r * 2 + D2)) continue;
           this._drawMesh(m, sctx, true);
         }
         for (const m of lists.instanced) {
@@ -3861,7 +4700,98 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.colorMask(true, true, true, true);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      Object.assign(base, { shadowOn: true, cascadeMatF: mats, cascadeSplits: sp, cascadeScale: sc, cascades: nC, shadowSize: size, shadowBias: sh.bias, normalBias: sh.normalBias });
+      Object.assign(base, { shadowOn: true, cascadeMatF: mats, cascadeSplits: sp, cascadeScale: sc, cascadeDepth: sd, cascades: nC, shadowSize: size, shadowBias: sh.bias, normalBias: sh.normalBias });
+    }
+    /* ---------- 点光源・スポットの影（1枚の深度アトラス） ---------- */
+    _ensureLocal(tile) {
+      const gl = this.gl;
+      if (this._local && this._local.tile === tile) return this._local;
+      this._freeLocal();
+      const size = tile * LOCAL_TILES;
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) {
+        gl.deleteTexture(tex);
+        gl.deleteFramebuffer(fbo);
+        return null;
+      }
+      return this._local = { tex, fbo, tile };
+    }
+    _freeLocal() {
+      const s = this._local;
+      if (!s) return;
+      if (!this.gl.isContextLost()) {
+        this.gl.deleteTexture(s.tex);
+        this.gl.deleteFramebuffer(s.fbo);
+      }
+      this._local = null;
+    }
+    /** points / spots: 影を持つライト（上限内に絞り込み済み）。{ light, index(シェーダ上の番号) } */
+    _renderLocalShadows(points, spots, lists, base, tile) {
+      const gl = this.gl, S = this._ensureLocal(tile);
+      if (!S) return false;
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo);
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      this._st.depthWrite = true;
+      gl.enable(gl.DEPTH_TEST);
+      this._st.depthTest = true;
+      gl.disable(gl.BLEND);
+      this._st.blend = false;
+      gl.enable(gl.CULL_FACE);
+      this._st.cull = true;
+      gl.viewport(0, 0, tile * LOCAL_TILES, tile * LOCAL_TILES);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.5, 3);
+      const draw = (slot2, pos, dir, up, fovDeg, range) => {
+        mat4.lookAt(_lv, pos, [pos[0] + dir[0], pos[1] + dir[1], pos[2] + dir[2]], up);
+        mat4.perspective(_lp, fovDeg * Math.PI / 180, 1, 0.05, Math.max(0.1, range));
+        mat4.multiply(_lvp, _lp, _lv);
+        mat4.multiply(_sm, _bias, _lvp);
+        this._localMats.set(_sm, slot2 * 16);
+        gl.viewport(slot2 % LOCAL_TILES * tile, Math.floor(slot2 / LOCAL_TILES) * tile, tile, tile);
+        this._pass++;
+        const sctx = Object.assign({}, base, { vpF: Float32Array.from(_lvp) }), sphere = [pos[0], pos[1], pos[2], range];
+        for (const m of lists.meshes) {
+          if (!m.castShadow || m.material.transparent || m.material.alphaTest > 0 || m.geometry.mode !== "triangles") continue;
+          m.updateWorldBounds();
+          const cx = (m.wmin[0] + m.wmax[0]) / 2, cy = (m.wmin[1] + m.wmax[1]) / 2, cz = (m.wmin[2] + m.wmax[2]) / 2, rr = Math.hypot(m.wmax[0] - m.wmin[0], m.wmax[1] - m.wmin[1], m.wmax[2] - m.wmin[2]) / 2;
+          if (Math.hypot(cx - pos[0], cy - pos[1], cz - pos[2]) > rr + range) continue;
+          this._drawMesh(m, sctx, true);
+        }
+        for (const m of lists.instanced) if (m.castShadow && !m.material.transparent && m.geometry.mode === "triangles") this._drawInstanced(m, sctx, true, sphere);
+      };
+      const faces = [[[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, -1, 0], [0, 0, 1]], [[0, 0, 1], [0, 1, 0]], [[0, 0, -1], [0, 1, 0]]];
+      let slot = 0;
+      for (const { light, index } of points) {
+        const pos = [light._world[12], light._world[13], light._world[14]];
+        this._pointShadow[index] = slot;
+        for (const [dir, up] of faces) draw(slot++, pos, dir, up, 93, light.range);
+      }
+      slot = MAX_SHADOW_POINT * 6;
+      for (const { light, index } of spots) {
+        const pos = [light._world[12], light._world[13], light._world[14]], d = light.direction, l = Math.hypot(d[0], d[1], d[2]) || 1, dir = [d[0] / l, d[1] / l, d[2] / l];
+        this._spotX[index * 4 + 1] = slot;
+        this._spotX[index * 4 + 2] = light.shadow.bias;
+        draw(slot++, pos, dir, Math.abs(dir[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0], Math.min(165, light.angle * 2 + 4), light.range);
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.colorMask(true, true, true, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return true;
     }
     /* ---------- GPUタイマ ---------- */
     _timerBegin() {
@@ -3918,7 +4848,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     }
     _flagsFor(mesh, geo, mat, instanced, shadowRecv) {
       const normalMap = !!(mat.normalMap && !mat.unlit);
-      return { INSTANCED: instanced, MAP: !!mat.map, VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === "lines", ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== void 0 && mesh.fade !== null && !mat.transparent, FOG: !!(this._fog && !mesh.skipFog), PBR: !!(mat.pbr && !mat.unlit), NORMALMAP: normalMap, TANGENT: !!(normalMap && geo.tangents), IBL: !!(this._env && mat.pbr && !mat.unlit) };
+      return { INSTANCED: instanced, MAP: !!mat.map, VCOLOR: !!(mat.vertexColors && geo.colors), UNLIT: mat.unlit || geo.mode === "lines", ALPHATEST: mat.alphaTest > 0, SHADOW_RECV: !!(shadowRecv && mesh.receiveShadow && !mat.unlit), CSM: !!(shadowRecv && mesh.receiveShadow && !mat.unlit && this._csmN > 1), MORPH: !!(geo.morph && mesh.morphRange), FADE: mesh.fade !== void 0 && mesh.fade !== null && !mat.transparent, FOG: !!(this._fog && !mesh.skipFog), PBR: !!(mat.pbr && !mat.unlit), NORMALMAP: normalMap, TANGENT: !!(normalMap && geo.tangents), IBL: !!(this._env && mat.pbr && !mat.unlit), SURFACE: !!(mat.surface && !mat.unlit), SPOT: !!(this._nSpot && !mat.unlit && geo.mode !== "lines"), LSHADOW: !!(this._localOn && mesh.receiveShadow && !mat.unlit && geo.mode !== "lines"), SUNDISC: !!(mat.sunDisc && mat.sunDisc.enabled) };
     }
     _setFrame(p, ctx) {
       if (p.pass === this._pass) return;
@@ -3949,7 +4879,26 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         gl.uniform1f(L("u_envIntensity"), this._env.intensity);
         gl.uniform1f(L("u_envMipCount"), this._env.mipCount);
       }
+      if (p.flags.SPOT) {
+        gl.uniform1i(L("u_numSpot"), this._nSpot);
+        gl.uniform4fv(L("u_spotPos"), this._spotP);
+        gl.uniform4fv(L("u_spotDir"), this._spotD);
+        gl.uniform4fv(L("u_spotColor"), this._spotC);
+        gl.uniform4fv(L("u_spotParam"), this._spotX);
+      }
+      if (p.flags.LSHADOW) {
+        gl.uniformMatrix4fv(L("u_localMats"), false, this._localMats);
+        gl.uniform1fv(L("u_pointShadow"), this._pointShadow);
+        gl.uniform1f(L("u_localSoft"), Math.max(0, this._shadowSoft));
+        gl.uniform1f(L("u_localDark"), this._shadowDark);
+        gl.uniform1f(L("u_localTile"), this._local.tile);
+        gl.uniform1i(L("u_localMap"), 8);
+        gl.activeTexture(gl.TEXTURE8);
+        gl.bindTexture(gl.TEXTURE_2D, this._local.tex);
+      }
       if (p.flags.SHADOW_RECV) {
+        gl.uniform1f(L("u_shadowSoft"), this._shadowSoft);
+        gl.uniform1f(L("u_shadowDark"), this._shadowDark);
         gl.uniform1f(L("u_normalBias"), ctx.normalBias);
         gl.uniform1f(L("u_shadowTexel"), 1 / ctx.shadowSize);
         gl.uniform1f(L("u_shadowBias"), ctx.shadowBias);
@@ -3957,6 +4906,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
           gl.uniformMatrix4fv(L("u_shadowMats"), false, ctx.cascadeMatF);
           gl.uniform4fv(L("u_cascadeSplits"), ctx.cascadeSplits);
           gl.uniform4fv(L("u_cascadeScale"), ctx.cascadeScale);
+          gl.uniform4fv(L("u_cascadeDepth"), ctx.cascadeDepth);
           gl.uniform1i(L("u_numCascades"), ctx.cascades);
           gl.uniform1i(L("u_shadowMap"), 1);
           gl.activeTexture(gl.TEXTURE1);
@@ -3987,10 +4937,101 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         gl.uniform1f(L("u_normalScale"), mat.normalScale);
         this._bindTex(2, this._tex(mat.normalMap));
       }
+      if (p.flags.SUNDISC) {
+        const d = mat.sunDisc;
+        gl.uniform3fv(L("u_sunDir"), d.dir);
+        gl.uniform3fv(L("u_sunTint"), d.tint);
+        gl.uniform4f(L("u_sunParam"), d.sizeDeg * Math.PI / 360, d.glow, d.intensity, d.visibility);
+      }
       if (mat.map) {
         gl.uniform1i(L("u_map"), 0);
         this._bindTex(0, this._tex(mat.map));
       }
+      if (p.flags.SURFACE && mat.surface) this._setSurface(p, mat);
+    }
+    /* 段階3: 水・ガラス・鏡の uniform。設定は material.surface.settings（water/glass/mirror 系）。 */
+    _setSurface(p, mat) {
+      const gl = this.gl, L = (n) => this._loc(p, n), surf = mat.surface, st = surf.settings || {};
+      const type = surf.type === "water" ? 1 : surf.type === "glass" ? 2 : surf.type === "mirror" ? 3 : 0;
+      gl.uniform1i(L("u_surfType"), type);
+      gl.uniform1f(L("u_timeF"), this._surfaceTime || 0);
+      gl.uniform2f(L("u_screenSize"), this._surfaceW || this.canvas.width, this._surfaceH || this.canvas.height);
+      gl.uniform1i(L("u_sceneColor"), 6);
+      gl.uniform1i(L("u_reflectTex"), 7);
+      gl.uniform1i(L("u_hasSceneColor"), this._sceneColorTex ? 1 : 0);
+      gl.uniform1i(L("u_hasReflect"), this._reflectTex ? 1 : 0);
+      if (this._sceneColorTex) {
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, this._sceneColorTex);
+      }
+      if (this._reflectTex) {
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, this._reflectTex);
+      }
+      const col = (c, d) => {
+        try {
+          return parseColor(c === void 0 ? d : c, [0, 0, 0]);
+        } catch {
+          return parseColor(d, [0, 0, 0]);
+        }
+      };
+      if (type === 1) {
+        gl.uniform4f(L("u_surfA"), st.reflectionStrength ?? 0.85, st.refractionStrength ?? 0.55, st.normalStrength ?? 1, st.normalScale ?? 1);
+        gl.uniform4f(L("u_surfB"), st.flowSpeed ?? 0.35, (st.flowDirectionDeg ?? 35) * Math.PI / 180, st.depthDistance ?? 6, st.foamWidth ?? 0.6);
+        gl.uniform4f(L("u_surfC"), st.foamStrength ?? 0.7, st.causticsStrength ?? 0.35, st.sunGlitter ?? 1, surf.size || 100);
+        gl.uniform3fv(L("u_surfColor"), col(st.deepColor, "#0b4a63"));
+        gl.uniform3fv(L("u_surfColor2"), col(st.skyColor, "#bfe3f2"));
+        const rip = surf.ripples && surf.ripples.length === 32 ? surf.ripples : new Float32Array(32);
+        gl.uniform4fv(L("u_ripples[0]"), rip);
+      } else if (type === 2) {
+        gl.uniform4f(L("u_surfA"), st.ior ?? 1.5, st.thickness ?? 0.08, st.frost ?? 0, st.droplet ?? 0);
+        gl.uniform4f(L("u_surfB"), st.reflectionStrength ?? 0.55, st.refractionStrength ?? 0.8, st.tintStrength ?? 0.35, 0);
+        gl.uniform4f(L("u_surfC"), 0, 0, 0, 0);
+        gl.uniform3fv(L("u_surfColor"), col(st.tintColor, "#cfeef5"));
+        gl.uniform3fv(L("u_surfColor2"), [0.75, 0.88, 0.95]);
+        gl.uniform4fv(L("u_ripples[0]"), new Float32Array(32));
+      } else if (type === 3) {
+        gl.uniform4f(L("u_surfA"), st.strength ?? 1, 0, 0, 0);
+        gl.uniform4f(L("u_surfB"), 0, 0, 0, 0);
+        gl.uniform4f(L("u_surfC"), 0, 0, 0, 0);
+        gl.uniform3fv(L("u_surfColor"), col(st.tintColor, "#ffffff"));
+        gl.uniform3fv(L("u_surfColor2"), [0.7, 0.82, 0.9]);
+        gl.uniform4fv(L("u_ripples[0]"), new Float32Array(32));
+      }
+    }
+    _ensureSurfaceTarget(key, w, h) {
+      const gl = this.gl;
+      let t = this[key];
+      if (t && t.w === w && t.h === h) return t;
+      if (t) {
+        gl.deleteFramebuffer(t.fbo);
+        gl.deleteTexture(t.tex);
+        gl.deleteRenderbuffer(t.depth);
+      }
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const depth = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) {
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(tex);
+        gl.deleteRenderbuffer(depth);
+        return null;
+      }
+      return this[key] = { fbo, tex, depth, w, h };
     }
     _drawMesh(mesh, ctx, depth) {
       const gl = this.gl, geo = mesh.geometry, mat = mesh.material, g = this._geo(geo);
@@ -4105,7 +5146,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
       this._timerBegin();
       const amb = this._ambient;
       amb[0] = amb[1] = amb[2] = 0;
-      const dirs = [], pts = [];
+      const dirs = [], pts = [], spots = [];
       let caster = null;
       for (const l of lists.lights) {
         if (l.type === "AmbientLight") {
@@ -4118,6 +5159,9 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         } else if (l.type === "PointLight") {
           l.updateWorldMatrix();
           pts.push(l);
+        } else if (l.type === "SpotLight") {
+          l.updateWorldMatrix();
+          spots.push(l);
         }
       }
       if (caster) {
@@ -4146,7 +5190,46 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         this._ptC[i * 4 + 2] = c[2] * l.intensity;
         this._ptC[i * 4 + 3] = Math.max(1e-3, l.range);
       }
+      const near = (l) => Math.hypot(l._world[12] - cam[0], l._world[13] - cam[1], l._world[14] - cam[2]);
+      if (spots.length > MAX_SPOT) spots.sort((a, b) => near(a) - near(b));
+      this._nSpot = Math.min(MAX_SPOT, spots.length);
+      for (let i = 0; i < this._nSpot; i++) {
+        const l = spots[i], k = i * 4, c = l.color, d = l.direction, dl = Math.hypot(d[0], d[1], d[2]) || 1, outer = l.angle * Math.PI / 180;
+        this._spotP.set([l._world[12], l._world[13], l._world[14], 0], k);
+        this._spotD.set([d[0] / dl, d[1] / dl, d[2] / dl, Math.cos(outer)], k);
+        this._spotC.set([c[0] * l.intensity, c[1] * l.intensity, c[2] * l.intensity, Math.max(1e-3, l.range)], k);
+        this._spotX.set([Math.max(Math.cos(outer * (1 - l.penumbra)), Math.cos(outer) + 1e-4), -1, 0, 0], k);
+      }
+      const ss = scene.shadowSettings || {};
+      this._shadowSoft = Number.isFinite(ss.softness) ? Math.max(0, Math.min(4, ss.softness)) : 1;
+      this._shadowDark = Number.isFinite(ss.darkness) ? Math.max(0, Math.min(1, ss.darkness)) : 1;
       const base = { time: ctx.time || 0, cam, lodBias: ctx.lodBias || 1, vpF: new Float32Array(16), shadowOn: false };
+      this._pointShadow.fill(-1);
+      this._localOn = false;
+      st.localShadows = 0;
+      const warnings = [];
+      const casters = (list, n, max, label) => {
+        const all = list.slice(0, n).map((light, index) => ({ light, index })).filter((x) => x.light.castShadow).sort((a, b) => near(a.light) - near(b.light));
+        if (all.length > max) warnings.push(`${label}\u306E\u5F71\u306F\u6700\u5927 ${max} \u706F\u3067\u3059\u3002${all.length - max} \u706F\u306F\u5F71\u306A\u3057\u3067\u7167\u3089\u3057\u3066\u3044\u307E\u3059\u3002`);
+        return all.slice(0, max);
+      };
+      if (pts.length > MAX_POINT) warnings.push(`\u70B9\u5149\u6E90\u306F\u6700\u5927 ${MAX_POINT} \u706F\u3067\u3059\u3002\u9060\u3044 ${pts.length - MAX_POINT} \u706F\u306F\u63CF\u753B\u3057\u3066\u3044\u307E\u305B\u3093\u3002`);
+      if (spots.length > MAX_SPOT) warnings.push(`\u30B9\u30DD\u30C3\u30C8\u30E9\u30A4\u30C8\u306F\u6700\u5927 ${MAX_SPOT} \u706F\u3067\u3059\u3002\u9060\u3044 ${spots.length - MAX_SPOT} \u706F\u306F\u63CF\u753B\u3057\u3066\u3044\u307E\u305B\u3093\u3002`);
+      if (ctx.shadows) {
+        const sp = casters(pts, this._nPt, MAX_SHADOW_POINT, "\u70B9\u5149\u6E90"), ss2 = casters(spots, this._nSpot, MAX_SHADOW_SPOT, "\u30B9\u30DD\u30C3\u30C8\u30E9\u30A4\u30C8");
+        if (sp.length || ss2.length) {
+          const tile = Math.max(256, Math.min(1024, (ctx.shadowMapSize || 2048) >> 2));
+          this._localOn = this._renderLocalShadows(sp, ss2, lists, base, tile);
+          if (this._localOn) st.localShadows = sp.length + ss2.length;
+          else warnings.push("\u70B9\u5149\u6E90/\u30B9\u30DD\u30C3\u30C8\u306E\u5F71\u30D0\u30C3\u30D5\u30A1\u3092\u4F5C\u6210\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u5F71\u306A\u3057\u3067\u63CF\u753B\u3057\u307E\u3059\u3002");
+        }
+      }
+      st.lightWarnings = warnings;
+      const wk = warnings.join("|");
+      if (wk !== this._lightWarnKey) {
+        this._lightWarnKey = wk;
+        for (const w of warnings) console.warn("[MASSIVE] " + w);
+      }
       const wantShadow = !!(ctx.shadows && caster && !this._shadowFailed);
       this._csmN = 0;
       if (!wantShadow) this.stats.shadowCascades = 0;
@@ -4201,9 +5284,15 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         }
       }
       st.shadows = base.shadowOn;
-      const wantHdr = !!ctx.hdr;
-      let hdr = wantHdr && this.hdrSupported;
       const post = ctx.postProcessing && ctx.postProcessing.active ? ctx.postProcessing : null;
+      const wantHdr = !!ctx.hdr || !!(post && post.effects && (post.effects.get("toneMapping")?.enabled || post.effects.get("bloom")?.enabled));
+      let hdr = wantHdr && this.hdrSupported;
+      this._camera = camera;
+      const aaSettings = post && post.effects ? normalizeAntialiasSettings(post.effects.get("antialias") || {}) : null;
+      const wantMsaa = !!(aaSettings && aaSettings.enabled && (aaSettings.mode === "msaa" || aaSettings.mode === "both"));
+      this.stats.antialias = "off";
+      this.stats.dof = "off";
+      this.stats.motionBlur = "off";
       const needPost = !!(post || hdr);
       let postW = W, postH = H;
       if (needPost) {
@@ -4215,7 +5304,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
           hdr = false;
           this.stats.hdrReason = this.hdrFallbackReason || "RGBA16F target unavailable";
         }
-        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+        var msaa = wantMsaa ? this._ensureMsaa(postW, postH, aaSettings.samples, hdr) : hdr ? this._ensureMsaa(postW, postH) : null;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, msaa ? msaa.fbo : t.fbo);
         gl.viewport(0, 0, postW, postH);
       } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, postW, postH);
@@ -4250,22 +5340,107 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         st.visibleObjects++;
         (m.material.transparent ? transp : opaque).push(m);
       }
-      for (const o of transp) {
-        const w = o._world;
-        o._sortKey = Math.hypot(w[12] - cam[0], w[13] - cam[1], w[14] - cam[2]);
-      }
       opaque.sort((a, b) => (a.renderOrder || 0) - (b.renderOrder || 0) || a.material.id - b.material.id || a.geometry.id - b.geometry.id);
-      transp.sort((a, b) => (a.renderOrder || 0) - (b.renderOrder || 0) || b._sortKey - a._sortKey);
-      for (const o of opaque) {
-        this._renderState(o.material, false);
-        o.type === "Mesh" ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false);
+      sortTransparent(transp, cam);
+      const drawLists = (excludeSurface) => {
+        for (const o of opaque) {
+          if (excludeSurface && o.material.surface) continue;
+          this._renderState(o.material, false);
+          o.type === "Mesh" ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false);
+        }
+        for (const o of transp) {
+          if (excludeSurface && o.material.surface) continue;
+          this._renderState(o.material, true);
+          o.type === "Mesh" ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false);
+        }
+      };
+      const surfaceMeshes = [...opaque, ...transp].filter((o) => o.material.surface);
+      this._sceneColorTex = null;
+      this._reflectTex = null;
+      this._surfaceTime = base.time;
+      this._surfaceW = postW;
+      this._surfaceH = postH;
+      this.stats.surfacePasses = 0;
+      if (surfaceMeshes.length && !ctx.disableSurfaces) {
+        const savedVp = base.vpF, savedShadow = base.shadowOn;
+        const needRefraction = surfaceMeshes.some((o) => o.material.surface.type === "water" && (o.material.surface.settings.refractionStrength ?? 0.55) > 0 || o.material.surface.type === "glass" && (o.material.surface.settings.refractionStrength ?? 0.8) > 0);
+        const reflMesh = surfaceMeshes.find((o) => o.material.surface.type === "mirror" && (o.material.surface.settings.strength ?? 1) > 0) || surfaceMeshes.find((o) => o.material.surface.type === "water" && (o.material.surface.settings.reflectionStrength ?? 0.85) > 0 && (o.material.surface.settings.reflectionResolution ?? 512) > 0);
+        const surfRes = Math.max(256, Math.min(2048, Math.max(...surfaceMeshes.map((o) => o.material.surface.settings.resolution || o.material.surface.settings.reflectionResolution || 512))));
+        const sw = Math.max(1, Math.round(surfRes * postW / Math.max(postW, postH))), sh2 = Math.max(1, Math.round(surfRes * postH / Math.max(postW, postH)));
+        const renderAux = (target, vpF, flip) => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+          gl.viewport(0, 0, target.w, target.h);
+          this._pass++;
+          base.vpF = vpF;
+          base.shadowOn = false;
+          gl.clearColor(bg[0], bg[1], bg[2], 1);
+          gl.depthMask(true);
+          this._st.depthWrite = true;
+          gl.enable(gl.DEPTH_TEST);
+          this._st.depthTest = true;
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          if (flip) gl.frontFace(gl.CW);
+          drawLists(true);
+          if (flip) gl.frontFace(gl.CCW);
+          this.stats.surfacePasses++;
+        };
+        if (needRefraction) {
+          const t = this._ensureSurfaceTarget("_sceneColorTarget", sw, sh2);
+          if (t) {
+            renderAux(t, savedVp, false);
+            this._sceneColorTex = t.tex;
+          }
+        }
+        if (reflMesh) {
+          const w = reflMesh._world;
+          let n = [w[4], w[5], w[6]];
+          const nl = Math.hypot(...n) || 1;
+          n = n.map((v) => v / nl);
+          const R = reflectionMatrix([w[12], w[13], w[14]], n);
+          const view = new Float64Array(16);
+          mat4.invert(view, camera._world);
+          const rv = new Float64Array(16);
+          mat4.multiply(rv, view, R);
+          const proj = new Float64Array(16);
+          mat4.invert(proj, view);
+          mat4.multiply(proj, camera.viewProjection, proj);
+          const rvp = new Float64Array(16);
+          mat4.multiply(rvp, proj, rv);
+          const t = this._ensureSurfaceTarget("_reflectTarget", sw, sh2);
+          if (t) {
+            renderAux(t, Float32Array.from(rvp), true);
+            this._reflectTex = t.tex;
+          }
+        }
+        base.vpF = savedVp;
+        base.shadowOn = savedShadow;
+        if (needPost) {
+          const t = this._ensurePostTarget(postW, postH, hdr);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, msaa ? msaa.fbo : t.fbo);
+        } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, postW, postH);
+        this._pass++;
+        gl.clearColor(bg[0], bg[1], bg[2], 1);
+        gl.depthMask(true);
+        this._st.depthWrite = true;
+        gl.enable(gl.DEPTH_TEST);
+        this._st.depthTest = true;
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       }
-      for (const o of transp) {
-        this._renderState(o.material, true);
-        o.type === "Mesh" ? this._drawMesh(o, base, false) : this._drawInstanced(o, base, false);
+      drawLists(false);
+      st.msaa = needPost && msaa ? msaa.samples : 0;
+      if (needPost && msaa) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.fbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this._postTarget.fbo);
+        gl.blitFramebuffer(0, 0, postW, postH, 0, 0, postW, postH, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       }
+      if (!mat4.invert(this._invViewProjection, camera.viewProjection)) mat4.identity(this._invViewProjection);
       if (needPost) this._postPass(post, postW, postH, { hdr });
       st.hdr = hdr ? "on" : wantHdr ? "unsupported" : "off";
+      if (!this._prevViewProjection) this._prevViewProjection = mat4.create();
+      mat4.copy(this._prevViewProjection, camera.viewProjection);
       this._bindVAO(null);
       this._timerEnd();
       st.textureBytes = this._bytes.tex;
@@ -4304,21 +5479,24 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
           else this._freeInstanced(r);
         }
         this._freeShadow();
+        this._freeLocal();
         if (this._white) gl.deleteTexture(this._white);
-        if (this._postTarget) {
-          gl.deleteFramebuffer(this._postTarget.fbo);
-          gl.deleteTexture(this._postTarget.tex);
-          gl.deleteRenderbuffer(this._postTarget.depth);
-          this._postTarget = null;
-        }
+        this._freePostTarget();
         if (this._postProgram) gl.deleteProgram(this._postProgram);
         if (this._postVao) gl.deleteVertexArray(this._postVao);
-        for (const t of [this._bloomA, this._bloomB]) if (t) {
+        for (const t of [this._sceneColorTarget, this._reflectTarget]) if (t) {
+          gl.deleteFramebuffer(t.fbo);
+          gl.deleteTexture(t.tex);
+          gl.deleteRenderbuffer(t.depth);
+        }
+        for (const t of [this._bloomA, this._bloomB, this._aoA, this._aoB]) if (t) {
           gl.deleteFramebuffer(t.fbo);
           gl.deleteTexture(t.tex);
         }
         if (this._brightProgram) gl.deleteProgram(this._brightProgram.p);
         if (this._blurProgram) gl.deleteProgram(this._blurProgram.p);
+        if (this._aoProgram) gl.deleteProgram(this._aoProgram.p);
+        if (this._aoBlurProgram) gl.deleteProgram(this._aoBlurProgram.p);
         for (const p of this.programs.values()) gl.deleteProgram(p.program);
         if (this._timer) for (const q of this._timer.pending) gl.deleteQuery(q);
       } else for (const r of this._resources) if (r._gpu) r._gpu.delete(this);
@@ -5199,7 +6377,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 
   // src/hzb.js
   var OCCLUSION_MODES = Object.freeze(["off", "gpu", "cpu", "auto"]);
-  var clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+  var clamp013 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
   var HierarchicalZBuffer = class {
     constructor(width, height, { reversedZ = false, maxLevels = 12 } = {}) {
       if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) throw new RangeError("HierarchicalZBuffer: width/height \u306F 1 \u4EE5\u4E0A\u306E\u6574\u6570\u3067\u3059\u3002");
@@ -5244,7 +6422,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           const sx = x * 2 + dx, sy = y * 2 + dy;
           if (sx >= width || sy >= height) continue;
           const d = depth[sy * width + sx];
-          v = this.reversedZ ? Math.min(v, clamp01(d)) : Math.max(v, clamp01(d));
+          v = this.reversedZ ? Math.min(v, clamp013(d)) : Math.max(v, clamp013(d));
         }
         l0.data[y * l0.width + x] = v;
       }
@@ -5310,7 +6488,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       const pr = this._projectCorners(corners, viewProjection);
       if (!pr) return false;
       if (!(pr.minDepth > 0 && pr.minDepth < 1)) return false;
-      const minUx = clamp01(pr.minUx), minUy = clamp01(pr.minUy), maxUx = clamp01(pr.maxUx), maxUy = clamp01(pr.maxUy);
+      const minUx = clamp013(pr.minUx), minUy = clamp013(pr.minUy), maxUx = clamp013(pr.maxUx), maxUy = clamp013(pr.maxUy);
       const rw = maxUx - minUx, rh = maxUy - minUy;
       if (rw <= 0 || rh <= 0 || Math.max(rw, rh) > screenLimit) return false;
       const sizePx = Math.max(rw * this.level0Width, rh * this.level0Height);
@@ -12007,6 +13185,17 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
           j.color = arr(n.color);
           j.intensity = n.intensity;
           j.range = n.range;
+          j.castShadow = n.castShadow;
+          break;
+        case "SpotLight":
+          j.color = arr(n.color);
+          j.intensity = n.intensity;
+          j.range = n.range;
+          j.angle = n.angle;
+          j.penumbra = n.penumbra;
+          j.direction = arr(n.direction);
+          j.castShadow = n.castShadow;
+          j.shadow = Object.assign({}, n.shadow);
           break;
         case "PerspectiveCamera":
           j.fov = n.fov;
@@ -12125,6 +13314,10 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
           break;
         case "PointLight":
           n = new PointLight(j.color, j.intensity, j.range);
+          n.castShadow = !!j.castShadow;
+          break;
+        case "SpotLight":
+          n = new SpotLight(j.color, j.intensity, j.range, { angle: j.angle, penumbra: j.penumbra, direction: j.direction, castShadow: j.castShadow, shadow: j.shadow });
           break;
         case "PerspectiveCamera":
           n = new PerspectiveCamera(j.fov, j.near, j.far);
@@ -12181,10 +13374,10 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
       const n = Number(requested);
       if (!Number.isFinite(n)) throw new TypeError("count must be a finite number.");
       const count = Math.max(100, Math.min(1e5, Math.round(n / 100) * 100)), cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols), sp = 0.62;
-      const W = cols * sp, D = rows * sp;
+      const W = cols * sp, D2 = rows * sp;
       this._clear();
       this.count = count;
-      const opts = { gravity: [0, 0, 0], bounds: { min: [-W / 2, -1, -D / 2], max: [W / 2, 1, D / 2] }, planar: true, cellSize: this.gridCellSize, restitution: 0.12, boundsRestitution: 1, positionCorrection: 0.78, slop: 1e-3, timeScale: this.speed, maxSpeed: 20, maxSubSteps: 3, friction: 0 };
+      const opts = { gravity: [0, 0, 0], bounds: { min: [-W / 2, -1, -D2 / 2], max: [W / 2, 1, D2 / 2] }, planar: true, cellSize: this.gridCellSize, restitution: 0.12, boundsRestitution: 1, positionCorrection: 0.78, slop: 1e-3, timeScale: this.speed, maxSpeed: 20, maxSubSteps: 3, friction: 0 };
       const eng = this.engine;
       eng.disablePhysics();
       this.world = eng.enablePhysics(opts, { worker: false });
@@ -12210,15 +13403,15 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
       this.mesh.markInstancesDirty(0, count);
       this.world.bindInstanced(this.mesh, 0, count);
       this.mesh.setPosition(0, 0, 0);
-      this.grid = createGridHelper(Math.max(W, D), Math.max(1, Math.round(Math.max(W, D) / Math.max(1, Math.ceil(Math.max(W, D) / 80)))), "#336a8c", 0.4);
+      this.grid = createGridHelper(Math.max(W, D2), Math.max(1, Math.round(Math.max(W, D2) / Math.max(1, Math.ceil(Math.max(W, D2) / 80)))), "#336a8c", 0.4);
       this.grid.setPosition(0, -0.31, 0);
       eng.scene.add(this.grid, this.mesh);
       if (eng.controls) {
         eng.controls.minPitch = 0.1;
         eng.controls.maxPitch = 1.42;
-        eng.controls.maxDistance = Math.max(W, D) * 4;
+        eng.controls.maxDistance = Math.max(W, D2) * 4;
         eng.controls.target.set([0, 0, 0]);
-        eng.controls.distance = Math.max(16, Math.max(W, D) * 1.15);
+        eng.controls.distance = Math.max(16, Math.max(W, D2) * 1.15);
         eng.controls.yaw = 0.68;
         eng.controls.pitch = 0.78;
         eng.controls.update();
@@ -14191,26 +15384,26 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
         return C;
       }
       if (bal < -1) {
-        const D = c12[B], E = c2[B];
+        const D2 = c12[B], E = c2[B];
         c12[B] = A;
         par[B] = par[A];
         par[A] = B;
         this._replaceInParent(A, B);
-        if (h[D] > h[E]) {
-          c2[B] = D;
+        if (h[D2] > h[E]) {
+          c2[B] = D2;
           c12[A] = E;
           par[E] = A;
           this._union(A, C, E);
-          this._union(B, A, D);
+          this._union(B, A, D2);
           h[A] = 1 + Math.max(h[C], h[E]);
-          h[B] = 1 + Math.max(h[A], h[D]);
+          h[B] = 1 + Math.max(h[A], h[D2]);
         } else {
           c2[B] = E;
-          c12[A] = D;
-          par[D] = A;
-          this._union(A, C, D);
+          c12[A] = D2;
+          par[D2] = A;
+          this._union(A, C, D2);
           this._union(B, A, E);
-          h[A] = 1 + Math.max(h[C], h[D]);
+          h[A] = 1 + Math.max(h[C], h[D2]);
           h[B] = 1 + Math.max(h[A], h[E]);
         }
         return B;
@@ -17143,27 +18336,27 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
       return a ? a.time : 0;
     }
     _advance(a, dt) {
-      const clip = a.clip, D = clip.duration, prev = a.time;
+      const clip = a.clip, D2 = clip.duration, prev = a.time;
       let t = prev + dt * a.speed * this.speed * a.dir, wrapped = 0;
       if (a.loop === "repeat") {
-        if (t >= D) {
-          wrapped = Math.floor(t / D);
-          t -= wrapped * D;
+        if (t >= D2) {
+          wrapped = Math.floor(t / D2);
+          t -= wrapped * D2;
         } else if (t < 0) {
-          wrapped = -Math.ceil(-t / D);
-          t = (t % D + D) % D;
+          wrapped = -Math.ceil(-t / D2);
+          t = (t % D2 + D2) % D2;
         }
       } else if (a.loop === "once") {
-        if (t >= D) {
-          t = D;
+        if (t >= D2) {
+          t = D2;
           a.done = true;
         } else if (t < 0) {
           t = 0;
           a.done = true;
         }
       } else {
-        if (t >= D) {
-          t = 2 * D - t;
+        if (t >= D2) {
+          t = 2 * D2 - t;
           a.dir = -1;
         } else if (t < 0) {
           t = -t;
@@ -18392,9 +19585,9 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
   function reduce(o) {
     const n = o.count;
     if (n <= MAX_MANIFOLD_POINTS) return;
-    const P = o.p, D = o.depth, I = o.id;
+    const P = o.p, D2 = o.depth, I = o.id;
     let i0 = 0;
-    for (let k = 1; k < n; k++) if (D[k] > D[i0]) i0 = k;
+    for (let k = 1; k < n; k++) if (D2[k] > D2[i0]) i0 = k;
     let i1 = -1, best = -1;
     for (let k = 0; k < n; k++) {
       if (k === i0) continue;
@@ -18440,14 +19633,14 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
       tp[s * 3] = P[k * 3];
       tp[s * 3 + 1] = P[k * 3 + 1];
       tp[s * 3 + 2] = P[k * 3 + 2];
-      td[s] = D[k];
+      td[s] = D2[k];
       ti[s] = I[k];
     }
     for (let s = 0; s < 4; s++) {
       P[s * 3] = tp[s * 3];
       P[s * 3 + 1] = tp[s * 3 + 1];
       P[s * 3 + 2] = tp[s * 3 + 2];
-      D[s] = td[s];
+      D2[s] = td[s];
       I[s] = ti[s];
     }
     o.count = 4;
@@ -18763,18 +19956,18 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
     let bestD2 = Infinity, bestT = 0;
     for (let i = 0; i + 1 < arr2.length; i++) {
       const t0 = arr2[i], t1 = arr2[i + 1], tm = (t0 + t1) * 0.5;
-      let num2 = 0, den = 0;
+      let num3 = 0, den = 0;
       for (let k = 0; k < 3; k++) {
         const l = c[k] + u[k] * tm;
         if (l > h[k]) {
-          num2 += u[k] * (c[k] - h[k]);
+          num3 += u[k] * (c[k] - h[k]);
           den += u[k] * u[k];
         } else if (l < -h[k]) {
-          num2 += u[k] * (c[k] + h[k]);
+          num3 += u[k] * (c[k] + h[k]);
           den += u[k] * u[k];
         }
       }
-      let t = den > 1e-18 ? -num2 / den : tm;
+      let t = den > 1e-18 ? -num3 / den : tm;
       t = t < t0 ? t0 : t > t1 ? t1 : t;
       let d2 = 0;
       for (let k = 0; k < 3; k++) {
@@ -21014,8 +22207,16 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
     pixelation: { enabled: false, pixelSize: 3 },
     // P3: HDR の圧縮。mode は 'aces' | 'reinhard' | 'filmic'
     toneMapping: { enabled: false, mode: "aces", exposure: 1 },
-    // P3: 明部抽出 + ぼかし + 合成
-    bloom: { enabled: false, threshold: 0.8, intensity: 0.6, iterations: 3 }
+    // P3: 明部抽出 + ぼかし + 合成。段階5: softKnee（抽出の膝）/ radius（ぼかし半径倍率）
+    bloom: { enabled: false, threshold: 0.8, intensity: 0.6, iterations: 3, ...DEFAULT_BLOOM_FINISH_SETTINGS },
+    // 画面空間 AO（深度テクスチャから算出する近似。最終色に掛ける）
+    ao: { enabled: false, strength: 1, radius: 0.6 },
+    // 段階5: カメラの仕上げ（既定はすべて OFF。設定の詳細は camera-finish.js）
+    antialias: { ...DEFAULT_ANTIALIAS_SETTINGS },
+    depthOfField: { ...DEFAULT_DEPTH_OF_FIELD_SETTINGS },
+    motionBlur: { ...DEFAULT_MOTION_BLUR_SETTINGS },
+    vignette: { ...DEFAULT_VIGNETTE_SETTINGS },
+    colorGrade: { ...DEFAULT_COLOR_GRADE_SETTINGS }
   };
   var TONEMAP_MODES = Object.freeze(["aces", "reinhard", "filmic"]);
   function toneMapRGB(rgb, mode = "aces", exposure = 1) {
@@ -21064,6 +22265,41 @@ fn fsMain(in: VSOut) -> @location(0) vec4<f32> { return textureSample(tex, samp,
         next.threshold = clamp2(finite(next.threshold, "threshold"), 0, 10);
         next.intensity = clamp2(finite(next.intensity, "intensity"), 0, 5);
         next.iterations = Math.max(1, Math.min(6, Math.round(finite(next.iterations, "iterations"))));
+        next.softKnee = clamp2(finite(next.softKnee === void 0 ? DEFAULT_BLOOM_FINISH_SETTINGS.softKnee : next.softKnee, "softKnee"), 0, 1);
+        next.radius = clamp2(finite(next.radius === void 0 ? DEFAULT_BLOOM_FINISH_SETTINGS.radius : next.radius, "radius"), 0.25, 4);
+      }
+      if (name === "ao") {
+        next.strength = clamp2(finite(next.strength, "strength"), 0, 3);
+        next.radius = clamp2(finite(next.radius, "radius"), 0.05, 5);
+      }
+      if (name === "antialias") {
+        if (!ANTIALIAS_MODES.includes(next.mode)) throw new RangeError("antialias.mode must be one of " + ANTIALIAS_MODES.join(", "));
+        next.samples = Math.max(2, Math.min(8, Math.round(finite(next.samples, "samples"))));
+        next.strength = clamp2(finite(next.strength, "strength"), 0, 1);
+      }
+      if (name === "depthOfField") {
+        next.focusDistance = clamp2(finite(next.focusDistance, "focusDistance"), 0.1, 500);
+        next.focusRange = clamp2(finite(next.focusRange, "focusRange"), 0.1, 200);
+        next.aperture = clamp2(finite(next.aperture, "aperture"), 0.7, 22);
+        next.focalLength = clamp2(finite(next.focalLength, "focalLength"), 8, 200);
+        next.maxBlur = clamp2(finite(next.maxBlur, "maxBlur"), 0, 32);
+      }
+      if (name === "motionBlur") {
+        next.strength = clamp2(finite(next.strength, "strength"), 0, 2);
+        next.shutter = clamp2(finite(next.shutter, "shutter"), 0, 1);
+        next.samples = Math.max(4, Math.min(24, Math.round(finite(next.samples, "samples"))));
+      }
+      if (name === "vignette") {
+        next.strength = clamp2(finite(next.strength, "strength"), 0, 1);
+        next.radius = clamp2(finite(next.radius, "radius"), 0, 1.5);
+        next.softness = clamp2(finite(next.softness, "softness"), 0.01, 1);
+      }
+      if (name === "colorGrade") {
+        if (!COLOR_GRADE_PRESET_NAMES.includes(next.preset)) throw new RangeError("colorGrade.preset must be one of " + COLOR_GRADE_PRESET_NAMES.join(", "));
+        next.saturation = clamp2(finite(next.saturation, "saturation"), 0, 2);
+        next.contrast = clamp2(finite(next.contrast, "contrast"), 0, 2);
+        next.temperature = clamp2(finite(next.temperature, "temperature"), -1, 1);
+        next.tint = clamp2(finite(next.tint, "tint"), -1, 1);
       }
       this.effects.set(name, next);
       this.revision++;
@@ -21798,7 +23034,7 @@ fn fsMain(in: VSOut) -> @location(0) vec4f {
     const c = [num(v[0], name + "[0]"), num(v[1], name + "[1]"), num(v[2], name + "[2]"), v.length > 3 ? num(v[3], name + "[3]") : 1];
     return c;
   }
-  function bool(v, name) {
+  function bool2(v, name) {
     if (typeof v !== "boolean") throw new TypeError(name + ": boolean \u304C\u5FC5\u8981\u3067\u3059\u3002");
     return v;
   }
@@ -21865,8 +23101,8 @@ fn fsMain(in: VSOut) -> @location(0) vec4f {
         blending: m.blending === "additive" ? "additive" : m.blending === "alpha" || m.blending === "normal" ? "alpha" : (() => {
           throw new RangeError("material.blending \u306F 'alpha' | 'additive'\u3002");
         })(),
-        depthTest: bool(m.depthTest, "material.depthTest"),
-        depthWrite: bool(m.depthWrite, "material.depthWrite")
+        depthTest: bool2(m.depthTest, "material.depthTest"),
+        depthWrite: bool2(m.depthWrite, "material.depthWrite")
       }
     };
     if (e.direction.every((v) => v === 0)) throw new RangeError("emitter.direction \u306F 0 \u30D9\u30AF\u30C8\u30EB\u306B\u3067\u304D\u307E\u305B\u3093\u3002");
@@ -32329,12 +33565,12 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     }
     /** 高さ・傾斜からマテリアルと色。 */
     _shade(x, z, h, ny, out) {
-      const o = this.options, slope = 1 - ny, rel = h - this.seaLevel, D = this.detail;
-      const jitter = D.noise(x * 0.05, z * 0.05) * 0.5 + D.noise(x * 0.4, z * 0.4, 3) * 0.25;
+      const o = this.options, slope = 1 - ny, rel = h - this.seaLevel, D2 = this.detail;
+      const jitter = D2.noise(x * 0.05, z * 0.05) * 0.5 + D2.noise(x * 0.4, z * 0.4, 3) * 0.25;
       const wSand = (1 - smooth(1.5, 5.5, rel + jitter * 3)) * (1 - smooth(0.25, 0.45, slope));
       const wSnow = smooth(this.heightScale * 0.55, this.heightScale * 0.68, rel + jitter * 6) * (1 - smooth(0.3, 0.5, slope));
       const wRock = smooth(0.22 + jitter * 0.05, 0.42 + jitter * 0.05, slope) + smooth(this.heightScale * 0.45, this.heightScale * 0.7, rel) * 0.4;
-      const wDirt = smooth(0.15, 0.55, D.fbm(x * 0.012, z * 0.012, { octaves: 2, seedOffset: 9 })) * 0.6 * (1 - wSnow);
+      const wDirt = smooth(0.15, 0.55, D2.fbm(x * 0.012, z * 0.012, { octaves: 2, seedOffset: 9 })) * 0.6 * (1 - wSnow);
       let wGrass = Math.max(0.05, 1 - Math.min(1, wSand + wSnow + wRock + wDirt));
       const ws = [wGrass, Math.min(1, wRock), wSand, wSnow, wDirt];
       let sum = 0, best = 0;
@@ -36260,7 +37496,7 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
       return out;
     }
     /** Array endpoints are [cellX,cellZ]; object endpoints use world-space {x,z}. */
-    findPath(start, goal, { maxVisited = this.width * this.height, smooth: smooth2 = false } = {}) {
+    findPath(start, goal, { maxVisited = this.width * this.height, smooth: smooth3 = false } = {}) {
       if (!(Number.isInteger(maxVisited) && maxVisited > 0)) throw new RangeError("maxVisited must be a positive integer");
       let [sx, sz] = Array.isArray(start) ? start : this.worldToCell(start.x, start.z), [gx, gz] = Array.isArray(goal) ? goal : this.worldToCell(goal.x, goal.z);
       if (![sx, sz, gx, gz].every(Number.isInteger)) return null;
@@ -36325,7 +37561,7 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
         if (i === si) break;
       }
       cells.reverse();
-      const route = smooth2 ? this._smoothCells(cells) : cells;
+      const route = smooth3 ? this._smoothCells(cells) : cells;
       return route.map((c) => this.cellToWorld(c[0], c[1]));
     }
     _lineClear(a, b) {
@@ -36482,6 +37718,68 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     }
   };
 
+  // src/sun.js
+  var SUN_AZIMUTH_RANGE = Object.freeze([-180, 180]);
+  var SUN_ELEVATION_RANGE = Object.freeze([-10, 90]);
+  var D = Math.PI / 180;
+  var num2 = (v, d) => Number.isFinite(v) ? v : d;
+  var clamp4 = (v, a, b) => Math.max(a, Math.min(b, v));
+  var wrap180 = (a) => a > 180 || a < -180 ? ((a + 180) % 360 + 360) % 360 - 180 : a;
+  function sunVector(azimuthDeg, elevationDeg) {
+    const a = wrap180(num2(azimuthDeg, 0)) * D, e = clamp4(num2(elevationDeg, 45), -90, 90) * D, c = Math.cos(e);
+    return [c * Math.sin(a), Math.sin(e), -c * Math.cos(a)];
+  }
+  function sunAnglesFromVector(x, y, z) {
+    const l = Math.hypot(x, y, z) || 1;
+    return { azimuthDeg: Math.atan2(x, -z) / D, elevationDeg: Math.asin(clamp4(y / l, -1, 1)) / D };
+  }
+  function sunAnglesFromTime(hours) {
+    const a = num2(hours, 12) / 24 * Math.PI * 2 - Math.PI / 2;
+    return sunAnglesFromVector(Math.cos(a), Math.sin(a), 0.25);
+  }
+  var KEYS = [
+    //  高度  太陽色              強さ  環境光色            強さ  天頂                 地平線               霧
+    [-10, [0.45, 0.55, 0.85], 0, [0.4, 0.5, 0.82], 0.3, [6e-3, 0.012, 0.05], [0.03, 0.06, 0.15], [0.03, 0.056, 0.135]],
+    [-4, [0.95, 0.4, 0.25], 0, [0.46, 0.52, 0.82], 0.31, [0.04, 0.07, 0.22], [0.42, 0.18, 0.26], [0.28, 0.16, 0.28]],
+    [0, [1, 0.45, 0.22], 0.25, [0.6, 0.62, 0.82], 0.33, [0.12, 0.2, 0.5], [0.95, 0.4, 0.26], [0.72, 0.36, 0.36]],
+    [8, [1, 0.6, 0.3], 0.9, [0.64, 0.74, 0.9], 0.36, [0.17, 0.34, 0.7], [1, 0.54, 0.38], [0.88, 0.54, 0.46]],
+    [20, [1, 0.82, 0.58], 1, [0.78, 0.87, 0.98], 0.4, [0.15, 0.42, 0.8], [0.82, 0.76, 0.74], [0.74, 0.72, 0.76]],
+    [45, [1, 0.95, 0.87], 1.05, [0.86, 0.94, 1], 0.42, [0.05, 0.29, 0.76], [0.48, 0.73, 0.98], [0.48, 0.7, 0.93]],
+    [90, [1, 0.98, 0.94], 1.1, [0.88, 0.95, 1], 0.43, [0.03, 0.24, 0.72], [0.44, 0.7, 0.98], [0.44, 0.68, 0.93]]
+  ];
+  var mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t;
+  var smooth2 = (a, b, x) => {
+    const t = clamp4((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  function sunLighting(elevationDeg, azimuthDeg = 0) {
+    const e = clamp4(num2(elevationDeg, 45), -10, 90), az = wrap180(num2(azimuthDeg, 0));
+    let i = 0;
+    while (i < KEYS.length - 2 && e > KEYS[i + 1][0]) i++;
+    const A = KEYS[i], B = KEYS[i + 1], t = clamp4((e - A[0]) / (B[0] - A[0]), 0, 1);
+    const k = A.map((v, j) => j === 0 ? e : mix(v, B[j], t));
+    const moon = e < -2;
+    const moonAmount = moon ? 0.22 * (1 - smooth2(-7, -2, e)) : 0;
+    const lightElevation = moon ? 35 : Math.max(e, 1.5), lightAzimuth = moon ? wrap180(az + 180) : az;
+    return {
+      elevationDeg: e,
+      azimuthDeg: az,
+      moon,
+      lightAzimuthDeg: lightAzimuth,
+      lightElevationDeg: lightElevation,
+      sunColor: moon ? [0.55, 0.68, 1] : k[1],
+      sunIntensity: moon ? moonAmount : k[2] * smooth2(-2, 0, e),
+      ambientColor: k[3],
+      ambientIntensity: k[4],
+      skyTop: k[5],
+      skyHorizon: k[6],
+      fogColor: k[7],
+      daylight: smooth2(-6, 12, e),
+      starOpacity: 1 - smooth2(-8, 2, e),
+      discVisibility: smooth2(-1.5, 1.5, e)
+    };
+  }
+
   // src/environment.js
   function smoothstep(edge0, edge1, x) {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -36514,6 +37812,11 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
       this._elapsed += dt;
       if (this.updateRate > 0 && this._elapsed < this.updateRate) return this;
       this._elapsed = 0;
+      if (this.manualSun) {
+        this._applyManualSun();
+        this.time = (this.time + dt / this.dayLength * 24) % 24;
+        return this;
+      }
       const a = this.time / 24 * Math.PI * 2 - Math.PI / 2, y = Math.sin(a), day = Math.max(0, y), dx = Math.cos(a), dy = Math.max(-0.2, y), dz = 0.25, l = Math.hypot(dx, dy, dz) || 1;
       if (this.sun) {
         if (this.sun.direction) {
@@ -36544,6 +37847,35 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
       }
       this.time = (this.time + dt / this.dayLength * 24) % 24;
       return this;
+    }
+    /** 太陽を方位角・高度角（度）で直接指定する。以後は時刻で太陽が上書きされない。方位の基準は sun.js を参照。 */
+    setSunAngles(azimuthDeg, elevationDeg) {
+      if (!Number.isFinite(azimuthDeg) || !Number.isFinite(elevationDeg)) throw new TypeError("sun angles must be finite");
+      this.manualSun = { azimuthDeg, elevationDeg: Math.max(SUN_ELEVATION_RANGE[0], Math.min(SUN_ELEVATION_RANGE[1], elevationDeg)) };
+      this._applyManualSun();
+      return this;
+    }
+    /** 時刻駆動へ戻す。 */
+    clearSunAngles() {
+      this.manualSun = null;
+      this._elapsed = this.updateRate;
+      return this.update(0);
+    }
+    _applyManualSun() {
+      const m = this.manualSun, l = sunLighting(m.elevationDeg, m.azimuthDeg), v = sunVector(l.lightAzimuthDeg, l.lightElevationDeg);
+      if (this.sun) {
+        if (this.sun.direction) for (let i = 0; i < 3; i++) this.sun.direction[i] = -v[i];
+        this.sun.intensity = l.sunIntensity;
+        if (this.sun.color) for (let i = 0; i < 3; i++) this.sun.color[i] = l.sunColor[i];
+      }
+      if (this.ambient) {
+        this.ambient.intensity = l.ambientIntensity;
+        if (this.ambient.color) for (let i = 0; i < 3; i++) this.ambient.color[i] = l.ambientColor[i];
+      }
+      if (this.sky) {
+        this.sky.setColors({ topColor: l.skyTop, horizonColor: l.skyHorizon, starOpacity: l.starOpacity });
+        this.sky.setSunAngles(m.azimuthDeg, m.elevationDeg);
+      } else if (this.scene) for (let i = 0; i < 3; i++) this.scene.background[i] = l.skyHorizon[i];
     }
     serialize() {
       return { version: 1, time: this.time, dayLength: this.dayLength };
@@ -36604,9 +37936,11 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     }
     setTime(hours) {
       if (!Number.isFinite(hours)) throw new TypeError("time must be finite");
+      this._colorKey = null;
       this.timeOfDay = (hours % 24 + 24) % 24;
       const daylight = Math.max(0, Math.sin(this.timeOfDay / 24 * Math.PI * 2 - Math.PI / 2));
       this.sunDirection = [Math.cos(this.timeOfDay / 24 * Math.PI * 2 - Math.PI / 2), Math.sin(this.timeOfDay / 24 * Math.PI * 2 - Math.PI / 2), 0.25];
+      this._syncDisc();
       if (this.mesh) {
         const c = this.mesh.geometry.colors, p = this.mesh.geometry.positions;
         for (let i = 0; i < c.length; i += 3) {
@@ -36625,6 +37959,53 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     setSunDirection(x, y, z) {
       const l = Math.hypot(x, y, z) || 1;
       this.sunDirection = [x / l, y / l, z / l];
+      this._syncDisc();
+      return this;
+    }
+    /** 太陽の方向を方位角・高度角（度）で指定する。 */
+    setSunAngles(azimuthDeg, elevationDeg) {
+      if (!Number.isFinite(azimuthDeg) || !Number.isFinite(elevationDeg)) throw new TypeError("sun angles must be finite");
+      const v = sunVector(azimuthDeg, elevationDeg);
+      return this.setSunDirection(v[0], v[1], v[2]);
+    }
+    /**
+     * 空シェーダで描く太陽の円盤とにじみ。sizeDeg は直径（実際の太陽は約0.53度）。
+     * glow はにじみの強さ(0-4)。intensity は円盤の明るさ（HDR 時はブルームが拾う）。地平線より下では描かない。
+     */
+    setSunDisc({ enabled = true, sizeDeg = 3, glow = 1, color = null, intensity = 6 } = {}) {
+      if (![sizeDeg, glow, intensity].every(Number.isFinite)) throw new TypeError("sun disc values must be finite");
+      if (!this.mesh) return this;
+      this.mesh.material.sunDisc = { enabled: !!enabled, sizeDeg: Math.max(0.1, Math.min(30, sizeDeg)), glow: Math.max(0, Math.min(4, glow)), intensity: Math.max(0, Math.min(50, intensity)), color: color ? color.slice(0, 3) : null, dir: [0, 1, 0], tint: [1, 1, 1], visibility: 1 };
+      this._syncDisc();
+      return this;
+    }
+    _syncDisc() {
+      const d = this.mesh?.material.sunDisc;
+      if (!d) return;
+      const v = this.sunDirection, el = Math.asin(Math.max(-1, Math.min(1, v[1]))) * 180 / Math.PI, l = sunLighting(el);
+      d.dir = v.slice();
+      d.tint = d.color || (el < -2 ? [1, 0.45, 0.22] : l.sunColor);
+      d.visibility = l.discVisibility;
+    }
+    /** 空の色を差し替える（太陽の高度との連動用）。starOpacity は 0-1。 */
+    setColors({ topColor, horizonColor, starOpacity = 0 } = {}) {
+      for (const c of [topColor, horizonColor]) if (!c || c.length < 3 || ![c[0], c[1], c[2]].every(Number.isFinite)) throw new TypeError("sky colors must be finite [r,g,b]");
+      const key = [...topColor, ...horizonColor].join();
+      if (key !== this._colorKey) {
+        this._colorKey = key;
+        this.topColor = Array.from(topColor).slice(0, 3);
+        this.horizonColor = Array.from(horizonColor).slice(0, 3);
+        if (this.mesh) {
+          const c = this.mesh.geometry.colors, p = this.mesh.geometry.positions;
+          for (let i = 0; i < c.length; i += 3) {
+            const t = smoothstep(-0.02, 0.5, p[i + 1]);
+            for (let k = 0; k < 3; k++) c[i + k] = this.horizonColor[k] * (1 - t) + this.topColor[k] * t;
+          }
+          this.mesh.geometry.needsUpdate({ bounds: false });
+        }
+        if (this.scene) for (let i = 0; i < 3; i++) this.scene.background[i] = this.horizonColor[i];
+      }
+      if (this.starMesh) this.starMesh.material.opacity = Math.max(0, Math.min(1, starOpacity)) * 0.9;
       return this;
     }
     serialize() {
@@ -36672,7 +38053,7 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
       }
       idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
-    return new Mesh(new Geometry({ name: "sky-stars", positions: p, colors: c, indices: idx }), new Material({ vertexColors: true, unlit: true, transparent: true, opacity: 0, depthTest: false, depthWrite: false, doubleSided: true, name: "stars" }), { name: "SkyStars", frustumCulled: false });
+    return new Mesh(new Geometry({ name: "sky-stars", positions: p, colors: c, indices: idx }), new Material({ vertexColors: true, unlit: true, transparent: true, opacity: 0, depthTest: true, depthWrite: false, doubleSided: true, name: "stars" }), { name: "SkyStars", frustumCulled: false });
   }
   var FogSystem = class _FogSystem {
     constructor({ color = [0.65, 0.72, 0.8], density = 0.01, near = 10, far = 500, heightFalloff = 0, baseHeight = 0 } = {}) {
@@ -36766,6 +38147,1637 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     dispose() {
       this.mesh.removeFromParent();
       this.mesh.disposeResources();
+    }
+  };
+
+  // src/water.js
+  var DEFAULT_WATER_SETTINGS = Object.freeze({
+    normalStrength: 1,
+    normalScale: 1,
+    flowSpeed: 0.35,
+    flowDirectionDeg: 35,
+    reflectionStrength: 0.85,
+    reflectionResolution: 512,
+    refractionStrength: 0.55,
+    depthDistance: 6,
+    shallowColor: "#7fd4e8",
+    deepColor: "#0b4a63",
+    skyColor: "#bfe3f2",
+    foamWidth: 0.6,
+    foamStrength: 0.7,
+    causticsStrength: 0.35,
+    rippleSize: 1.2,
+    rippleLife: 2.2,
+    sunGlitter: 1
+  });
+  function normalizeWaterSettings(o = {}) {
+    const d = DEFAULT_WATER_SETTINGS, res = [0, 256, 512, 1024].includes(o.reflectionResolution) ? o.reflectionResolution : d.reflectionResolution;
+    return {
+      normalStrength: clampRange(o.normalStrength, 0, 2, d.normalStrength),
+      normalScale: clampRange(o.normalScale, 0.05, 8, d.normalScale),
+      flowSpeed: clampRange(o.flowSpeed, 0, 2, d.flowSpeed),
+      flowDirectionDeg: ((Number.isFinite(o.flowDirectionDeg) ? o.flowDirectionDeg : d.flowDirectionDeg) % 360 + 360) % 360,
+      reflectionStrength: clamp01(o.reflectionStrength === void 0 ? d.reflectionStrength : o.reflectionStrength),
+      reflectionResolution: res,
+      refractionStrength: clamp01(o.refractionStrength === void 0 ? d.refractionStrength : o.refractionStrength),
+      depthDistance: clampRange(o.depthDistance, 0.1, 200, d.depthDistance),
+      shallowColor: o.shallowColor || d.shallowColor,
+      deepColor: o.deepColor || d.deepColor,
+      skyColor: o.skyColor || d.skyColor,
+      foamWidth: clampRange(o.foamWidth, 0, 20, d.foamWidth),
+      foamStrength: clamp01(o.foamStrength === void 0 ? d.foamStrength : o.foamStrength),
+      causticsStrength: clamp01(o.causticsStrength === void 0 ? d.causticsStrength : o.causticsStrength),
+      rippleSize: clampRange(o.rippleSize, 0.05, 20, d.rippleSize),
+      rippleLife: clampRange(o.rippleLife, 0.1, 30, d.rippleLife),
+      sunGlitter: clampRange(o.sunGlitter, 0, 4, d.sunGlitter)
+    };
+  }
+  function waterDepthColor(depthM, settings = {}) {
+    const s = normalizeWaterSettings(settings);
+    const t = 1 - Math.exp(-Math.max(0, depthM) / s.depthDistance);
+    const a = parseColor(s.shallowColor, [0, 0, 0]), b = parseColor(s.deepColor, [0, 0, 0]);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+  function foamFactor(shoreDistanceM, settings = {}) {
+    const s = normalizeWaterSettings(settings);
+    if (s.foamWidth <= 0) return 0;
+    return clamp01(1 - Math.max(0, shoreDistanceM) / s.foamWidth) * s.foamStrength;
+  }
+  function causticsPattern(x, z, time = 0) {
+    const a = Math.sin(x * 2.1 + time * 1.3) + Math.sin(z * 1.7 - time * 1.1) + Math.sin((x + z) * 1.3 + time * 0.7);
+    return Math.pow(clamp01(0.5 + a / 6), 3);
+  }
+  var RippleField = class {
+    constructor({ maxRipples = 8 } = {}) {
+      this.maxRipples = Math.max(1, Math.min(32, maxRipples | 0));
+      this.ripples = [];
+      this.time = 0;
+    }
+    addRipple(x, z, { size = 1.2, life = 2.2, strength = 1 } = {}) {
+      if (![x, z, size, life, strength].every(Number.isFinite) || size <= 0 || life <= 0) throw new RangeError("ripple requires finite x/z and positive size/life");
+      const r = { x, z, size, life, strength: clamp01(strength), born: this.time };
+      this.ripples.push(r);
+      while (this.ripples.length > this.maxRipples) this.ripples.shift();
+      return r;
+    }
+    update(dt) {
+      if (!Number.isFinite(dt) || dt < 0) throw new RangeError("ripple dt must be non-negative");
+      this.time += dt;
+      this.ripples = this.ripples.filter((r) => this.time - r.born < r.life);
+      return this;
+    }
+    /** 地点 (x,z) の波紋の高さ寄与（CPU 検証・物理連携用）。 */
+    sample(x, z) {
+      let h = 0;
+      for (const r of this.ripples) {
+        const age = this.time - r.born, radius = r.size * (0.25 + age / r.life);
+        const d = Math.hypot(x - r.x, z - r.z);
+        h += r.strength * Math.exp(-Math.pow((d - radius) * 3, 2)) * (1 - age / r.life) * Math.sin((d - radius) * 18 - age * 6);
+      }
+      return h;
+    }
+    /** シェーダ uniform 用 [x,z,age01,strength] × maxRipples。 */
+    toUniformArray() {
+      const out = new Float32Array(this.maxRipples * 4);
+      this.ripples.slice(0, this.maxRipples).forEach((r, i) => {
+        out.set([r.x, r.z, (this.time - r.born) / r.life, r.strength * r.size], i * 4);
+      });
+      return out;
+    }
+  };
+  function createWaterMaterial(settings = {}, base = {}) {
+    const s = normalizeWaterSettings(settings);
+    const m = new Material({ color: s.deepColor, opacity: base.opacity === void 0 ? 0.82 : base.opacity, transparent: true, depthWrite: false, doubleSided: true, specular: 1, shininess: 220, name: "water-surface", ...base });
+    m.surface = { type: "water", settings: s, ripples: new Float32Array(32) };
+    return m;
+  }
+  var RealisticWater = class extends WaterSystem {
+    constructor(scene, options = {}) {
+      super(scene, options);
+      this.settings = normalizeWaterSettings(options.water || options);
+      this.rippleField = new RippleField();
+      this.reflection = this.settings.reflectionStrength > 0 && this.settings.reflectionResolution > 0;
+      this.refraction = this.settings.refractionStrength > 0;
+      this.mesh.material = createWaterMaterial(this.settings, { opacity: options.opacity === void 0 ? 0.82 : options.opacity });
+      this.mesh.material.surface.size = this.size;
+      this.mesh.renderOrder = 10;
+    }
+    setSettings(patch = {}) {
+      this.settings = normalizeWaterSettings({ ...this.settings, ...patch });
+      this.mesh.material.surface.settings = this.settings;
+      this.reflection = this.settings.reflectionStrength > 0 && this.settings.reflectionResolution > 0;
+      this.refraction = this.settings.refractionStrength > 0;
+      return this;
+    }
+    addRipple(x, z, opts = {}) {
+      return this.rippleField.addRipple(x, z, { size: this.settings.rippleSize, life: this.settings.rippleLife, ...opts });
+    }
+    /** 雨の波紋を範囲内にランダム発生（seed 固定で再現可能）。 */
+    addRainRipples(count = 4, radius = 8, seed = 1) {
+      let st = seed >>> 0;
+      const rand = () => (st = Math.imul(st, 1664525) + 1013904223 >>> 0) / 4294967296;
+      for (let i = 0; i < count; i++) this.addRipple((rand() * 2 - 1) * radius, (rand() * 2 - 1) * radius, { size: this.settings.rippleSize * 0.45, strength: 0.55 });
+      return this;
+    }
+    update(dt) {
+      super.update(dt);
+      this.rippleField.update(dt);
+      this.mesh.material.surface.ripples = this.rippleField.toUniformArray();
+      return this;
+    }
+    serialize() {
+      return { ...super.serialize(), version: 2, water: { ...this.settings } };
+    }
+    restore(s) {
+      if (s && s.version === 2) {
+        const { water, ...rest } = s;
+        super.restore({ ...rest, version: 1 });
+        this.setSettings(water || {});
+        return this;
+      }
+      return super.restore(s);
+    }
+  };
+  var WATER_STATUS = Object.freeze({
+    normalWaves: "IMPLEMENTED",
+    planarReflection: "IMPLEMENTED",
+    screenRefraction: "PARTIAL",
+    depthColor: "PARTIAL (shore-distance proxy, no scene depth texture)",
+    shoreFoam: "PARTIAL (uv-edge shore proxy)",
+    sunGlitterPath: "IMPLEMENTED",
+    ripples: "IMPLEMENTED",
+    caustics: "EXPERIMENTAL (alternative pattern, not light transport)"
+  });
+
+  // src/glass.js
+  var DEFAULT_GLASS_SETTINGS = Object.freeze({
+    ior: 1.5,
+    thickness: 0.08,
+    tintColor: "#cfeef5",
+    tintStrength: 0.35,
+    frost: 0,
+    droplet: 0,
+    reflectionStrength: 0.55,
+    refractionStrength: 0.8,
+    opacity: 0.32
+  });
+  function normalizeGlassSettings(o = {}) {
+    const d = DEFAULT_GLASS_SETTINGS;
+    return {
+      ior: clampRange(o.ior, 1, 2, d.ior),
+      thickness: clampRange(o.thickness, 0, 2, d.thickness),
+      tintColor: o.tintColor || d.tintColor,
+      tintStrength: clamp01(o.tintStrength === void 0 ? d.tintStrength : o.tintStrength),
+      frost: clamp01(o.frost === void 0 ? d.frost : o.frost),
+      droplet: clamp01(o.droplet === void 0 ? d.droplet : o.droplet),
+      reflectionStrength: clamp01(o.reflectionStrength === void 0 ? d.reflectionStrength : o.reflectionStrength),
+      refractionStrength: clamp01(o.refractionStrength === void 0 ? d.refractionStrength : o.refractionStrength),
+      opacity: clamp01(o.opacity === void 0 ? d.opacity : o.opacity)
+    };
+  }
+  function glassTintFactor(settings = {}) {
+    const s = normalizeGlassSettings(settings), t = parseColor(s.tintColor, [1, 1, 1]);
+    const k = s.tintStrength * Math.min(4, s.thickness * 8);
+    return t.map((c) => Math.exp(-(1 - c) * k));
+  }
+  function refractionOffset(settings = {}, normalXY = [0, 0]) {
+    const s = normalizeGlassSettings(settings);
+    const k = (s.ior - 1) * s.thickness * s.refractionStrength;
+    return [normalXY[0] * k, normalXY[1] * k];
+  }
+  function frostBlurRadius(settings = {}) {
+    return normalizeGlassSettings(settings).frost * 0.012;
+  }
+  function createGlassMaterial(settings = {}, base = {}) {
+    const s = normalizeGlassSettings(settings);
+    const m = new Material({ color: s.tintColor, opacity: s.opacity, transparent: true, depthWrite: false, doubleSided: true, specular: 1, shininess: 240, name: "glass-surface", ...base });
+    m.surface = { type: "glass", settings: s };
+    return m;
+  }
+  var GLASS_STATUS = Object.freeze({
+    refraction: "PARTIAL (screen-space scene color; off-screen background cannot refract)",
+    tint: "IMPLEMENTED (Beer-Lambert style)",
+    frost: "EXPERIMENTAL (alternative 9-tap blur)",
+    droplet: "EXPERIMENTAL (alternative procedural normal pattern)",
+    fresnelEdge: "IMPLEMENTED"
+  });
+
+  // src/mirror.js
+  var MIRROR_RESOLUTIONS = Object.freeze([256, 512, 1024, 2048]);
+  var DEFAULT_MIRROR_SETTINGS = Object.freeze({ resolution: 1024, strength: 1, tintColor: "#ffffff", opacity: 1 });
+  function normalizeMirrorSettings(o = {}) {
+    const d = DEFAULT_MIRROR_SETTINGS;
+    return {
+      resolution: MIRROR_RESOLUTIONS.includes(o.resolution) ? o.resolution : d.resolution,
+      strength: clamp01(o.strength === void 0 ? d.strength : o.strength),
+      tintColor: o.tintColor || d.tintColor,
+      opacity: clamp01(o.opacity === void 0 ? d.opacity : o.opacity)
+    };
+  }
+  function createMirrorMaterial(settings = {}, base = {}) {
+    const s = normalizeMirrorSettings(settings);
+    const m = new Material({ color: s.tintColor, opacity: s.opacity, transparent: s.opacity < 1, depthWrite: s.opacity >= 1, doubleSided: true, specular: 1, shininess: 256, name: "mirror-surface", ...base });
+    m.surface = { type: "mirror", settings: s };
+    return m;
+  }
+  function createMirrorMesh(width = 2, height = 3, settings = {}) {
+    const mesh = new Mesh(Geometry.plane(width, height, 1, 1), createMirrorMaterial(settings), { name: "Mirror", receiveShadow: false });
+    mesh.renderOrder = 5;
+    return mesh;
+  }
+  var MIRROR_STATUS = Object.freeze({
+    planarReflection: "IMPLEMENTED (one mirror/water plane per frame; oblique near-plane clipping NOT IMPLEMENTED)",
+    ssr: "NOT IMPLEMENTED (see CHANGES.md for measured cost and reason)"
+  });
+
+  // src/sky-atmosphere.js
+  var clamp014 = (v) => clamp(v, 0, 1);
+  var finite2 = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
+  var smoothstep2 = (a, b, x) => {
+    const t = clamp014((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  var lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  var colorOf = (c, d) => {
+    if (c === void 0 || c === null) return d.slice();
+    const out = parseColor(c, [0, 0, 0]);
+    return [clamp014(finite2(out[0], d[0])), clamp014(finite2(out[1], d[1])), clamp014(finite2(out[2], d[2]))];
+  };
+  var ATMOSPHERE_DEFAULTS = Object.freeze({
+    enabled: false,
+    scattering: 1,
+    // 0..2 散乱の強さ
+    haze: 0.3,
+    // 0..1 かすみ（空気遠近）の強さ
+    hazeNear: 60,
+    // m かすみが効き始める距離
+    hazeFar: 900,
+    // m かすみが効き切る距離
+    redness: 1,
+    // 0..2 朝夕の赤みの強さ
+    topColor: [0.15, 0.38, 0.72],
+    horizonColor: [0.7, 0.82, 0.92],
+    nightColor: [8e-3, 0.015, 0.05],
+    stars: false,
+    starCount: 500,
+    size: 1500
+  });
+  function normalizeAtmosphereOptions(opts = {}) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const d = ATMOSPHERE_DEFAULTS;
+    const hazeNear = clamp(finite2(o.hazeNear, d.hazeNear), 0, 1e5);
+    let hazeFar = clamp(finite2(o.hazeFar, d.hazeFar), 0, 2e5);
+    if (hazeFar <= hazeNear) hazeFar = hazeNear + 1;
+    return {
+      enabled: o.enabled === void 0 ? d.enabled : !!o.enabled,
+      scattering: clamp(finite2(o.scattering, d.scattering), 0, 2),
+      haze: clamp(finite2(o.haze, d.haze), 0, 1),
+      hazeNear,
+      hazeFar,
+      redness: clamp(finite2(o.redness, d.redness), 0, 2),
+      topColor: colorOf(o.topColor, d.topColor),
+      horizonColor: colorOf(o.horizonColor, d.horizonColor),
+      nightColor: colorOf(o.nightColor, d.nightColor),
+      stars: o.stars === void 0 ? d.stars : !!o.stars,
+      starCount: Math.round(clamp(finite2(o.starCount, d.starCount), 0, 2e4)),
+      size: clamp(finite2(o.size, d.size), 10, 1e5)
+    };
+  }
+  function atmosphereColors(sunDirection, opts = {}) {
+    const o = normalizeAtmosphereOptions(opts);
+    const s = Array.isArray(sunDirection) || ArrayBuffer.isView(sunDirection) ? sunDirection : [0, 1, 0];
+    const len = Math.hypot(finite2(s[0], 0), finite2(s[1], 1), finite2(s[2], 0)) || 1;
+    const sunY = clamp(finite2(s[1], 1) / len, -1, 1);
+    const daylight = smoothstep2(-0.08, 0.35, sunY);
+    const twilight = clamp014(1 - Math.abs(sunY) / 0.38) * clamp014(o.redness);
+    const redBoost = clamp(o.redness, 0, 2);
+    const deepTop = [o.topColor[0] * 0.55, o.topColor[1] * 0.72, Math.min(1, o.topColor[2] * 1.05)];
+    const paleTop = lerp3(o.topColor, [0.75, 0.85, 0.95], 0.55);
+    const dayTop = o.scattering >= 1 ? lerp3(o.topColor, deepTop, clamp014(o.scattering - 1)) : lerp3(paleTop, o.topColor, clamp014(o.scattering));
+    const dayHorizon = lerp3(o.horizonColor, [0.92, 0.95, 0.98], clamp014((o.scattering - 1) * 0.4));
+    const sunset = [Math.min(1, 0.98 * (0.55 + 0.45 * redBoost)), 0.42 * (0.5 + 0.5 * redBoost), 0.16];
+    const duskTop = [0.16, 0.22, 0.45];
+    const antiSunDusk = [0.24, 0.26, 0.48];
+    let top = lerp3(dayTop, duskTop, twilight * 0.75);
+    let horizon = lerp3(dayHorizon, lerp3(dayHorizon, sunset, 0.55), twilight);
+    let sunSide = lerp3(dayHorizon, sunset, twilight);
+    let antiSun = lerp3(dayHorizon, antiSunDusk, twilight * 0.85);
+    top = lerp3(o.nightColor, top, daylight);
+    horizon = lerp3(o.nightColor, horizon, Math.max(daylight, twilight * 0.55));
+    sunSide = lerp3(o.nightColor, sunSide, Math.max(daylight, twilight * 0.8));
+    antiSun = lerp3(o.nightColor, antiSun, Math.max(daylight, twilight * 0.5));
+    const fix = (c) => [clamp014(c[0]), clamp014(c[1]), clamp014(c[2])];
+    return {
+      top: fix(top),
+      horizon: fix(horizon),
+      sunSide: fix(sunSide),
+      antiSun: fix(antiSun),
+      night: o.nightColor.slice(),
+      daylight,
+      twilight,
+      sunElevation: sunY
+    };
+  }
+  function aerialPerspectiveFactor(distance, opts = {}) {
+    const o = normalizeAtmosphereOptions(opts);
+    if (!o.enabled) return 0;
+    const d = Math.max(0, finite2(distance, 0));
+    return o.haze * smoothstep2(o.hazeNear, o.hazeFar, d);
+  }
+  var AtmosphereSky = class extends SkySystem {
+    constructor(scene, opts = {}) {
+      const o = normalizeAtmosphereOptions(opts);
+      super(scene, {
+        topColor: o.topColor,
+        horizonColor: o.horizonColor,
+        nightColor: o.nightColor,
+        size: o.size,
+        stars: o.stars,
+        starCount: o.starCount,
+        starSeed: opts && Number.isFinite(opts.starSeed) ? opts.starSeed : 17
+      });
+      this.atmosphere = o;
+      this._applyAtmosphere();
+    }
+    /** 大気散乱の設定を部分更新する（範囲はクランプ）。 */
+    setAtmosphere(opts = {}) {
+      this.atmosphere = normalizeAtmosphereOptions({ ...this.atmosphere, ...opts });
+      const o = this.atmosphere;
+      this.topColor = o.topColor.slice();
+      this.horizonColor = o.horizonColor.slice();
+      this.nightColor = o.nightColor.slice();
+      if (o.size !== this.size) {
+        this.size = o.size;
+        if (this.mesh) this.mesh.setScale(this.size);
+      }
+      if (o.stars !== this.stars || o.starCount !== this.starCount) {
+        this.stars = o.stars;
+        this.starCount = o.starCount;
+        this._createStarMesh();
+      }
+      this._applyAtmosphere();
+      return this;
+    }
+    /** Studio アダプタ共通の受け口（setAtmosphere の別名）。 */
+    setOptions(opts = {}) {
+      return this.setAtmosphere(opts);
+    }
+    setSunDirection(x, y, z) {
+      super.setSunDirection(x, y, z);
+      this._applyAtmosphere();
+      return this;
+    }
+    setTime(hours) {
+      super.setTime(hours);
+      this._applyAtmosphere();
+      return this;
+    }
+    /** 現在の太陽方向での代表色（atmosphereColors の結果）。 */
+    colors() {
+      return atmosphereColors(this.sunDirection, this.atmosphere);
+    }
+    /** 距離 m に対する空気遠近の効き 0..1。 */
+    aerialFactor(distance) {
+      return aerialPerspectiveFactor(distance, this.atmosphere);
+    }
+    _applyAtmosphere() {
+      const o = this.atmosphere;
+      if (!o || !o.enabled || !this.mesh) return;
+      const c = atmosphereColors(this.sunDirection, o);
+      const sun = this.sunDirection;
+      const sunLen = Math.hypot(sun[0], sun[2]) || 1;
+      const sunAz = [sun[0] / sunLen, sun[2] / sunLen];
+      const pos = this.mesh.geometry.positions;
+      const col = this.mesh.geometry.colors;
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+        const t = smoothstep2(-0.15, 0.9, y);
+        const hLen = Math.hypot(x, z);
+        const facing = hLen > 1e-6 ? x / hLen * sunAz[0] + z / hLen * sunAz[1] : 0;
+        const horizonHere = facing >= 0 ? lerp3(c.horizon, c.sunSide, facing) : lerp3(c.horizon, c.antiSun, -facing);
+        const rgb = lerp3(horizonHere, c.top, t);
+        col[i] = rgb[0];
+        col[i + 1] = rgb[1];
+        col[i + 2] = rgb[2];
+      }
+      this.mesh.geometry.needsUpdate({ bounds: false });
+      if (this.starMesh) this.starMesh.material.opacity = (1 - c.daylight) * 0.9;
+      if (this.scene) for (let k = 0; k < 3; k++) this.scene.background[k] = c.horizon[k];
+    }
+    serialize() {
+      return { ...super.serialize(), atmosphere: { ...this.atmosphere } };
+    }
+    restore(s) {
+      if (!s || typeof s !== "object") throw new TypeError("Invalid atmosphere sky save");
+      super.restore(s);
+      if (s.atmosphere && typeof s.atmosphere === "object") this.setAtmosphere(s.atmosphere);
+      else this.setAtmosphere({ enabled: false, topColor: this.topColor, horizonColor: this.horizonColor, nightColor: this.nightColor, stars: this.stars, starCount: this.starCount, size: this.size });
+      return this;
+    }
+  };
+
+  // src/cloud.js
+  var clamp015 = (v) => clamp(v, 0, 1);
+  var finite4 = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
+  var smoothstep3 = (a, b, x) => {
+    const t = clamp015((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  var lerp32 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  var CLOUD_QUALITIES = Object.freeze(["low", "medium", "high"]);
+  var QUALITY_TEX = { low: 128, medium: 256, high: 512 };
+  var QUALITY_LAYERS = { low: 1, medium: 2, high: 3 };
+  var CLOUD_DEFAULTS = Object.freeze({
+    enabled: false,
+    // 既定OFF: 既存シーンの見た目を変えない
+    coverage: 0.45,
+    // 0..1 全体の覆い具合（0=快晴、1=全面）
+    high: 0.35,
+    // 0..1 高い雲（薄く広がる）
+    low: 0.55,
+    // 0..1 低い雲（塊のある）
+    storm: 0,
+    // 0..1 雨雲（暗く厚い）
+    windDirection: 45,
+    // 度 0..360（雲が流れる向き。0=+X、90=+Z）
+    windSpeed: 6,
+    // m/s 0..30（0で停止）
+    seed: 7,
+    // 整数。同じ種では同じ形
+    baseHeight: 120,
+    // m 雲底の高さ
+    thickness: 40,
+    // m 雲の厚み（レイヤーの上下幅として表現）
+    size: 1600,
+    // m レイヤー平面の一辺
+    shadowStrength: 0.35,
+    // 0..1 地面の暗がり（代替影）の強さ。0で消える
+    quality: "medium",
+    groundY: 0
+    // m 暗がり平面を置く高さ
+  });
+  function normalizeCloudOptions(opts = {}) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const d = CLOUD_DEFAULTS;
+    return {
+      enabled: o.enabled === void 0 ? d.enabled : !!o.enabled,
+      coverage: clamp015(finite4(o.coverage, d.coverage)),
+      high: clamp015(finite4(o.high, d.high)),
+      low: clamp015(finite4(o.low, d.low)),
+      storm: clamp015(finite4(o.storm, d.storm)),
+      windDirection: (finite4(o.windDirection, d.windDirection) % 360 + 360) % 360,
+      windSpeed: clamp(finite4(o.windSpeed, d.windSpeed), 0, 30),
+      seed: Math.round(clamp(finite4(o.seed, d.seed), -2147483648, 2147483647)),
+      baseHeight: clamp(finite4(o.baseHeight, d.baseHeight), 5, 5e3),
+      thickness: clamp(finite4(o.thickness, d.thickness), 1, 1e3),
+      size: clamp(finite4(o.size, d.size), 50, 2e4),
+      shadowStrength: clamp015(finite4(o.shadowStrength, d.shadowStrength)),
+      quality: CLOUD_QUALITIES.includes(o.quality) ? o.quality : d.quality,
+      groundY: clamp(finite4(o.groundY, d.groundY), -1e3, 1e3)
+    };
+  }
+  function hash2(ix, iy, seed) {
+    let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed | 0, 1442695041) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  }
+  function valueNoise(x, y, period, seed) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const wrap = (a, b) => hash2((a % period + period) % period, (b % period + period) % period, seed);
+    const v00 = wrap(ix, iy), v10 = wrap(ix + 1, iy), v01 = wrap(ix, iy + 1), v11 = wrap(ix + 1, iy + 1);
+    return v00 + (v10 - v00) * sx + (v01 - v00) * sy + (v00 - v10 - v01 + v11) * sx * sy;
+  }
+  function cloudNoise(x, y, { seed = 7, octaves = 5, period = 8 } = {}) {
+    let amp = 0.5, sum = 0, norm = 0, freq = 1;
+    for (let i = 0; i < octaves; i++) {
+      sum += amp * valueNoise(x * freq, y * freq, period * freq, seed + i * 101);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return clamp015(sum / norm);
+  }
+  function generateCloudTextureData({ size = 256, seed = 7, kind = "low", coverage = 0.45 } = {}) {
+    const n = Math.round(clamp(finite4(size, 256), 16, 1024));
+    const cov = clamp015(finite4(coverage, 0.45));
+    const data = new Uint8Array(n * n * 4);
+    const period = kind === "high" ? 4 : kind === "storm" ? 6 : 8;
+    const stretch = kind === "high" ? 0.35 : 1;
+    const softness = kind === "high" ? 0.35 : kind === "storm" ? 0.18 : 0.24;
+    const threshold = 0.92 - cov * 0.78;
+    let alphaSum = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n * period, v = y / n * period * stretch;
+      const fbm = cloudNoise(u, v, { seed, octaves: 5, period });
+      const detail = cloudNoise(u * 3, v * 3, { seed: seed + 977, octaves: 3, period: period * 3 });
+      const density = clamp015(fbm * 0.78 + detail * 0.34);
+      let a = smoothstep3(threshold, threshold + softness, density);
+      if (kind === "high") a *= 0.55;
+      if (kind === "storm") a = Math.min(1, a * 1.25);
+      const i = (y * n + x) * 4;
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      data[i + 3] = Math.round(clamp015(a) * 255);
+      alphaSum += a;
+    }
+    return { data, width: n, height: n, alphaMean: alphaSum / (n * n) };
+  }
+  function cloudColor(sunDirection, { storm = 0, kind = "low" } = {}) {
+    const c = atmosphereColors(sunDirection, { enabled: true });
+    const day = kind === "storm" ? [0.42, 0.44, 0.48] : kind === "high" ? [0.98, 0.99, 1] : [0.96, 0.97, 0.99];
+    const dusk = [1, 0.62, 0.45];
+    const antiDusk = [0.45, 0.5, 0.62];
+    let col = lerp32(day, lerp32(dusk, antiDusk, 0.35), c.twilight * 0.85);
+    col = lerp32([0.05, 0.06, 0.1], col, Math.max(c.daylight, c.twilight * 0.85));
+    const grey = clamp015(finite4(storm, 0)) * 0.55;
+    const lum = col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11;
+    col = lerp32(col, [lum, lum, lum], grey);
+    return [clamp015(col[0]), clamp015(col[1]), clamp015(col[2])];
+  }
+  var KINDS = [
+    { kind: "high", heightMul: 1.9, opacity: 0.8, speedMul: 1.4, uvScale: 1.6 },
+    { kind: "low", heightMul: 1, opacity: 0.95, speedMul: 1, uvScale: 1 },
+    { kind: "storm", heightMul: 0.72, opacity: 1, speedMul: 0.8, uvScale: 0.8 }
+  ];
+  var CloudSystem = class {
+    constructor(scene, opts = {}) {
+      this.scene = scene || null;
+      this.options = normalizeCloudOptions(opts);
+      this.sunDirection = [0, 1, 0];
+      this._offset = [0, 0];
+      this._time = 0;
+      this.group = new Group("CloudSystem");
+      this._layers = [];
+      this._shadow = null;
+      if (this.scene) this.scene.add(this.group);
+      this._build();
+      this._applyVisibility();
+    }
+    _build() {
+      this._clearLayers();
+      const o = this.options;
+      const texSize = QUALITY_TEX[o.quality];
+      const perKind = QUALITY_LAYERS[o.quality];
+      for (const def of KINDS) {
+        const amount = o[def.kind];
+        for (let i = 0; i < perKind; i++) {
+          const gen = generateCloudTextureData({
+            size: texSize,
+            seed: o.seed + i * 131 + def.kind.length * 17,
+            kind: def.kind,
+            coverage: o.coverage
+          });
+          const texture = new Texture(
+            { data: gen.data, width: gen.width, height: gen.height },
+            { name: "cloud-" + def.kind, wrapS: "repeat", wrapT: "repeat", flipY: false }
+          );
+          const material = new Material({
+            color: 16777215,
+            map: texture,
+            transparent: true,
+            opacity: 0,
+            unlit: true,
+            depthWrite: false,
+            doubleSided: true,
+            name: "cloud-" + def.kind
+          });
+          const mesh = new Mesh(
+            Geometry.plane(o.size, o.size),
+            material,
+            { name: "Cloud-" + def.kind + "-" + i, frustumCulled: false, renderOrder: -9e3 + i }
+          );
+          mesh.skipFog = true;
+          const uv = mesh.geometry.uvs;
+          const s = def.uvScale * (1 + i * 0.37);
+          for (let k = 0; k < uv.length; k++) uv[k] *= s;
+          mesh.geometry.needsUpdate({ bounds: false });
+          this.group.add(mesh);
+          this._layers.push({
+            ...def,
+            index: i,
+            mesh,
+            material,
+            texture,
+            baseOpacity: def.opacity * amount / Math.sqrt(perKind)
+          });
+        }
+      }
+      const shadowGen = generateCloudTextureData({
+        size: texSize,
+        seed: o.seed + "low".length * 17,
+        kind: "low",
+        coverage: o.coverage
+      });
+      const shadowTex = new Texture(
+        { data: shadowGen.data, width: shadowGen.width, height: shadowGen.height },
+        { name: "cloud-shadow", wrapS: "repeat", wrapT: "repeat", flipY: false }
+      );
+      const shadowMat = new Material({
+        color: 0,
+        map: shadowTex,
+        transparent: true,
+        opacity: 0,
+        unlit: true,
+        depthWrite: false,
+        doubleSided: true,
+        name: "cloud-shadow"
+      });
+      this._shadow = new Mesh(
+        Geometry.plane(o.size, o.size),
+        shadowMat,
+        { name: "CloudShadow", frustumCulled: false, renderOrder: 1 }
+      );
+      this._shadow.skipFog = true;
+      this.group.add(this._shadow);
+      this._layout();
+      this._applyColor();
+    }
+    _clearLayers() {
+      for (const l of this._layers) {
+        l.mesh.removeFromParent();
+        l.mesh.disposeResources();
+      }
+      this._layers = [];
+      if (this._shadow) {
+        this._shadow.removeFromParent();
+        this._shadow.disposeResources();
+        this._shadow = null;
+      }
+    }
+    _layout() {
+      const o = this.options;
+      for (const l of this._layers) {
+        const y = o.baseHeight * l.heightMul + (l.index - (QUALITY_LAYERS[o.quality] - 1) / 2) * (o.thickness / 2);
+        l.mesh.setPosition(0, y, 0);
+        l.mesh.visible = o.enabled && o[l.kind] > 0 && o.coverage > 0;
+        l.material.opacity = clamp015(l.baseOpacity * (0.25 + 0.75 * o.coverage));
+      }
+      if (this._shadow) {
+        this._shadow.setPosition(0, o.groundY + 0.05, 0);
+        this._shadow.visible = o.enabled && o.shadowStrength > 0 && o.coverage > 0;
+        this._shadow.material.opacity = clamp015(o.shadowStrength * o.coverage * 0.55);
+      }
+    }
+    _applyVisibility() {
+      this.group.visible = this.options.enabled;
+      this._layout();
+    }
+    _applyColor() {
+      for (const l of this._layers) {
+        const c = cloudColor(this.sunDirection, { storm: this.options.storm, kind: l.kind });
+        l.material.color = c;
+      }
+    }
+    /** 設定を部分更新する。seed/coverage/quality/size 変更時はテクスチャを作り直す。 */
+    setOptions(opts = {}) {
+      const prev = this.options;
+      this.options = normalizeCloudOptions({ ...prev, ...opts });
+      const o = this.options;
+      if (o.seed !== prev.seed || o.coverage !== prev.coverage || o.quality !== prev.quality || o.size !== prev.size) {
+        this._build();
+      } else {
+        for (const l of this._layers) {
+          l.baseOpacity = l.opacity * o[l.kind] / Math.sqrt(QUALITY_LAYERS[o.quality]);
+        }
+        this._layout();
+      }
+      this._applyVisibility();
+      this._applyColor();
+      return this;
+    }
+    setSunDirection(x, y, z) {
+      const v = Array.isArray(x) ? x : [x, y, z];
+      const l = Math.hypot(finite4(v[0], 0), finite4(v[1], 1), finite4(v[2], 0)) || 1;
+      this.sunDirection = [finite4(v[0], 0) / l, finite4(v[1], 1) / l, finite4(v[2], 0) / l];
+      this._applyColor();
+      return this;
+    }
+    /**
+     * dt 秒進める。camera があればレイヤーをカメラ XZ に追従させ、
+     * sunDirection（配列）があれば夕方色へ反映する（読むだけ）。
+     * 風速 0 で流れは止まる。
+     */
+    update(dt, camera = null, sunDirection = null) {
+      const step = clamp(finite4(dt, 0), 0, 10);
+      this._time += step;
+      const o = this.options;
+      if (sunDirection) this.setSunDirection(sunDirection);
+      const rad = o.windDirection * Math.PI / 180;
+      this._offset[0] += Math.cos(rad) * o.windSpeed * step;
+      this._offset[1] += Math.sin(rad) * o.windSpeed * step;
+      let cx = 0, cz = 0;
+      if (camera && typeof camera.getWorldPosition === "function") {
+        const p = camera.getWorldPosition();
+        cx = p[0];
+        cz = p[2];
+      }
+      for (const l of this._layers) {
+        l.mesh.setPosition(cx, l.mesh.position[1], cz);
+        const uv = l.mesh.geometry.uvs;
+        const s = l.uvScale * (1 + l.index * 0.37);
+        const ou = this._offset[0] * l.speedMul / o.size * s;
+        const ov = this._offset[1] * l.speedMul / o.size * s;
+        const base = [[0, 1], [1, 1], [0, 0], [1, 0]];
+        for (let i = 0; i < 4 && i * 2 + 1 < uv.length; i++) {
+          uv[i * 2] = base[i][0] * s - ou;
+          uv[i * 2 + 1] = base[i][1] * s - ov;
+        }
+        l.mesh.geometry.needsUpdate({ bounds: false });
+      }
+      if (this._shadow) {
+        this._shadow.setPosition(cx, o.groundY + 0.05, cz);
+        const uv = this._shadow.geometry.uvs;
+        const ou = this._offset[0] / o.size, ov = this._offset[1] / o.size;
+        const base = [[0, 1], [1, 1], [0, 0], [1, 0]];
+        for (let i = 0; i < 4 && i * 2 + 1 < uv.length; i++) {
+          uv[i * 2] = base[i][0] - ou;
+          uv[i * 2 + 1] = base[i][1] - ov;
+        }
+        this._shadow.geometry.needsUpdate({ bounds: false });
+      }
+      return this;
+    }
+    serialize() {
+      return { version: 1, options: { ...this.options }, offset: this._offset.slice() };
+    }
+    restore(s) {
+      if (!s || typeof s !== "object") throw new TypeError("Invalid cloud save");
+      this.setOptions(s.options && typeof s.options === "object" ? s.options : { enabled: false });
+      if (Array.isArray(s.offset)) this._offset = [finite4(s.offset[0], 0), finite4(s.offset[1], 0)];
+      return this;
+    }
+    dispose() {
+      this._clearLayers();
+      this.group.removeFromParent();
+    }
+  };
+
+  // src/fog-volume.js
+  var clamp016 = (v) => clamp(v, 0, 1);
+  var finite5 = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
+  var smoothstep4 = (a, b, x) => {
+    const t = clamp016((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  var colorOf2 = (c, d) => {
+    if (c === void 0 || c === null) return d.slice();
+    const out = parseColor(c, [0, 0, 0]);
+    return [clamp016(finite5(out[0], d[0])), clamp016(finite5(out[1], d[1])), clamp016(finite5(out[2], d[2]))];
+  };
+  var LOCAL_FOG_MAX = 16;
+  var FOG_QUALITIES = Object.freeze(["low", "medium", "high"]);
+  var SHELLS = { low: 3, medium: 5, high: 8 };
+  var SHAFTS = { low: 4, medium: 8, high: 14 };
+  var LOCAL_FOG_DEFAULTS = Object.freeze({
+    shape: "sphere",
+    // 'sphere' | 'box'
+    position: [0, 2, 0],
+    // m
+    size: [30, 8, 30],
+    // m（球は x を直径として使う）
+    density: 0.55,
+    // 0..1 濃さ
+    color: [0.82, 0.88, 0.94],
+    softness: 0.65,
+    // 0..1 縁のぼやけ（大きいほど柔らかい）
+    quality: "medium"
+  });
+  function normalizeLocalFogOptions(opts = {}) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const d = LOCAL_FOG_DEFAULTS;
+    const pos = Array.isArray(o.position) ? o.position : d.position;
+    const size = Array.isArray(o.size) ? o.size : d.size;
+    return {
+      shape: o.shape === "box" ? "box" : "sphere",
+      position: [
+        clamp(finite5(pos[0], d.position[0]), -1e5, 1e5),
+        clamp(finite5(pos[1], d.position[1]), -1e3, 1e4),
+        clamp(finite5(pos[2], d.position[2]), -1e5, 1e5)
+      ],
+      size: [
+        clamp(finite5(size[0], d.size[0]), 0.5, 2e3),
+        clamp(finite5(size[1], d.size[1]), 0.5, 1e3),
+        clamp(finite5(size[2], d.size[2]), 0.5, 2e3)
+      ],
+      density: clamp016(finite5(o.density, d.density)),
+      color: colorOf2(o.color, d.color),
+      softness: clamp016(finite5(o.softness, d.softness)),
+      quality: FOG_QUALITIES.includes(o.quality) ? o.quality : d.quality
+    };
+  }
+  function fogVolumeDensityAt(point, volumes) {
+    if (!Array.isArray(point) || !Array.isArray(volumes)) return 0;
+    const px = finite5(point[0], 0), py = finite5(point[1], 0), pz = finite5(point[2], 0);
+    let remaining = 1;
+    for (const raw of volumes) {
+      const v = normalizeLocalFogOptions(raw);
+      if (v.density <= 0) continue;
+      const dx = px - v.position[0], dy = py - v.position[1], dz = pz - v.position[2];
+      let r;
+      if (v.shape === "box") {
+        r = Math.max(Math.abs(dx) / (v.size[0] / 2), Math.abs(dy) / (v.size[1] / 2), Math.abs(dz) / (v.size[2] / 2));
+      } else {
+        const rx = v.size[0] / 2, ry = v.size[1] / 2, rz = v.size[2] / 2;
+        r = Math.hypot(dx / rx, dy / ry, dz / rz);
+      }
+      if (r >= 1) continue;
+      const inner = 1 - (0.15 + v.softness * 0.85);
+      const fall = 1 - smoothstep4(inner, 1, r);
+      remaining *= 1 - v.density * fall;
+    }
+    return clamp016(1 - remaining);
+  }
+  var fogSeq = 0;
+  var LocalFogVolume = class {
+    constructor(opts = {}) {
+      this.id = "local-fog-" + ++fogSeq;
+      this.options = normalizeLocalFogOptions(opts);
+      this.group = new Group("LocalFogVolume");
+      this.group.userData.localFogId = this.id;
+      this._shells = [];
+      this.mesh = null;
+      this._build();
+    }
+    _build() {
+      for (const s of this._shells) {
+        s.removeFromParent();
+        s.disposeResources();
+      }
+      this._shells = [];
+      const o = this.options;
+      const count = SHELLS[o.quality];
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 1 : i / (count - 1);
+        const scale = 0.45 + 0.55 * t;
+        const geo = o.shape === "box" ? Geometry.box(o.size[0] * scale, o.size[1] * scale, o.size[2] * scale) : Geometry.sphere(0.5, 24, 16);
+        const material = new Material({
+          color: o.color.slice(),
+          transparent: true,
+          opacity: 0,
+          unlit: true,
+          depthWrite: false,
+          doubleSided: true,
+          name: "local-fog"
+        });
+        const mesh = new Mesh(geo, material, { name: "LocalFogShell-" + i, frustumCulled: false, renderOrder: 50 + i });
+        mesh.skipFog = true;
+        if (o.shape !== "box") mesh.setScale(o.size[0] * scale, o.size[1] * scale, o.size[2] * scale);
+        this.group.add(mesh);
+        this._shells.push(mesh);
+      }
+      this.mesh = this._shells[this._shells.length - 1] || null;
+      this.group.setPosition(o.position[0], o.position[1], o.position[2]);
+      this._applyOpacity();
+    }
+    _applyOpacity() {
+      const o = this.options;
+      const count = this._shells.length || 1;
+      this._shells.forEach((shell, i) => {
+        const t = count === 1 ? 1 : i / (count - 1);
+        const edge = Math.pow(1 - t, 0.6 + (1 - o.softness) * 1.6);
+        shell.material.opacity = clamp016(o.density * 0.85 / Math.sqrt(count) * (0.25 + 0.75 * edge));
+        shell.material.color = o.color.slice();
+        shell.visible = o.density > 0;
+      });
+    }
+    setOptions(opts = {}) {
+      const prev = this.options;
+      const moved = this.group.position;
+      const base = { ...prev, position: [moved[0], moved[1], moved[2]] };
+      this.options = normalizeLocalFogOptions({ ...base, ...opts });
+      const o = this.options;
+      if (o.shape !== prev.shape || o.quality !== prev.quality || o.size.some((v, i) => v !== prev.size[i])) {
+        this._build();
+      } else {
+        this.group.setPosition(o.position[0], o.position[1], o.position[2]);
+        this._applyOpacity();
+      }
+      return this;
+    }
+    /** 現在位置（group の位置を正とする）。 */
+    get position() {
+      const p = this.group.position;
+      return [p[0], p[1], p[2]];
+    }
+    serialize() {
+      return { id: this.id, options: { ...this.options, position: this.position, color: this.options.color.slice(), size: this.options.size.slice() } };
+    }
+    dispose() {
+      for (const s of this._shells) {
+        s.removeFromParent();
+        s.disposeResources();
+      }
+      this._shells = [];
+      this.mesh = null;
+      this.group.removeFromParent();
+    }
+  };
+  var FOG_VOLUME_SYSTEM_DEFAULTS = Object.freeze({
+    enabled: false,
+    // 既定OFF
+    strength: 0.5,
+    // 0..1 ボリュームフォグ代替（光の筋）の強さ
+    godrayStrength: 0.5,
+    // 0..1 日差しの筋の強さ（strength と掛け合う）
+    quality: "medium",
+    shaftLength: 60,
+    // m 光のシャフトの長さ
+    shaftArea: 80,
+    // m シャフトを散らす範囲の一辺
+    seed: 11
+  });
+  var FogVolumeSystem = class {
+    constructor(scene, opts = {}) {
+      this.scene = scene || null;
+      this.options = this._normalize(opts);
+      this.volumes = [];
+      this.sunDirection = [0, 1, 0];
+      this.skyColor = [0.7, 0.82, 0.92];
+      this.group = new Group("FogVolumeSystem");
+      this._shaftGroup = new Group("GodrayShafts");
+      this._shafts = [];
+      this.group.add(this._shaftGroup);
+      if (this.scene) this.scene.add(this.group);
+      this._buildShafts();
+      this._applyVisibility();
+    }
+    _normalize(opts = {}) {
+      const o = opts && typeof opts === "object" ? opts : {};
+      const d = FOG_VOLUME_SYSTEM_DEFAULTS;
+      return {
+        enabled: o.enabled === void 0 ? d.enabled : !!o.enabled,
+        strength: clamp016(finite5(o.strength, d.strength)),
+        godrayStrength: clamp016(finite5(o.godrayStrength, d.godrayStrength)),
+        quality: FOG_QUALITIES.includes(o.quality) ? o.quality : d.quality,
+        shaftLength: clamp(finite5(o.shaftLength, d.shaftLength), 1, 1e3),
+        shaftArea: clamp(finite5(o.shaftArea, d.shaftArea), 1, 2e3),
+        seed: Math.round(clamp(finite5(o.seed, d.seed), -2147483648, 2147483647))
+      };
+    }
+    _buildShafts() {
+      for (const s of this._shafts) {
+        s.removeFromParent();
+        s.disposeResources();
+      }
+      this._shafts = [];
+      const o = this.options;
+      const count = SHAFTS[o.quality];
+      let state = o.seed >>> 0 || 1;
+      const rand = () => (state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296;
+      for (let i = 0; i < count; i++) {
+        const width = 1.5 + rand() * 4;
+        const geo = Geometry.plane(width, 1);
+        const pos = geo.positions;
+        const colors = new Float32Array(pos.length);
+        for (let k = 0; k < pos.length; k += 3) {
+          const u = pos[k] / width + 0.5;
+          const v = pos[k + 2] + 0.5;
+          const fade2 = Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+          colors[k] = fade2;
+          colors[k + 1] = fade2;
+          colors[k + 2] = fade2;
+        }
+        geo.colors = colors;
+        const material = new Material({
+          color: this.skyColor.slice(),
+          transparent: true,
+          opacity: 0,
+          unlit: true,
+          depthWrite: false,
+          doubleSided: true,
+          vertexColors: true,
+          blending: "additive",
+          name: "godray-shaft"
+        });
+        const mesh = new Mesh(geo, material, { name: "GodrayShaft-" + i, frustumCulled: false, renderOrder: 60 + i });
+        mesh.skipFog = true;
+        mesh.userData.baseX = (rand() - 0.5) * o.shaftArea;
+        mesh.userData.baseZ = (rand() - 0.5) * o.shaftArea;
+        mesh.userData.phase = rand() * Math.PI * 2;
+        this._shaftGroup.add(mesh);
+        this._shafts.push(mesh);
+      }
+      this._layoutShafts(0);
+    }
+    _layoutShafts(time) {
+      const o = this.options;
+      const sun = this.sunDirection;
+      const tiltZ = Math.atan2(sun[0], Math.max(0.15, sun[1]));
+      const tiltX = Math.atan2(sun[2], Math.max(0.15, sun[1]));
+      const strength = o.enabled ? o.strength * o.godrayStrength : 0;
+      for (const mesh of this._shafts) {
+        mesh.setPosition(mesh.userData.baseX, o.shaftLength / 2, mesh.userData.baseZ);
+        mesh.setScale(1, 1, o.shaftLength);
+        mesh.setRotationEuler(Math.PI / 2 + tiltX, 0, tiltZ);
+        const flicker = 0.85 + 0.15 * Math.sin(time * 0.4 + mesh.userData.phase);
+        mesh.material.opacity = clamp016(strength * 0.16 * flicker);
+        mesh.material.color = this.skyColor.slice();
+        mesh.visible = strength > 0;
+      }
+    }
+    _applyVisibility() {
+      this.group.visible = this.options.enabled;
+      this._layoutShafts(this._time || 0);
+    }
+    setOptions(opts = {}) {
+      const prev = this.options;
+      this.options = this._normalize({ ...prev, ...opts });
+      const o = this.options;
+      if (o.quality !== prev.quality || o.seed !== prev.seed || o.shaftLength !== prev.shaftLength || o.shaftArea !== prev.shaftArea) {
+        this._buildShafts();
+      }
+      this._applyVisibility();
+      return this;
+    }
+    /** 局所霧を追加する。上限 LOCAL_FOG_MAX を超えたら RangeError。 */
+    add(opts = {}) {
+      if (this.volumes.length >= LOCAL_FOG_MAX) {
+        throw new RangeError("Local fog volume limit exceeded: max " + LOCAL_FOG_MAX);
+      }
+      const volume = opts instanceof LocalFogVolume ? opts : new LocalFogVolume(opts);
+      this.volumes.push(volume);
+      this.group.add(volume.group);
+      return volume;
+    }
+    /** id または LocalFogVolume を指定して取り除く。無ければ false。 */
+    remove(target) {
+      const idx = this.volumes.findIndex((v) => v === target || v.id === target);
+      if (idx < 0) return false;
+      const [volume] = this.volumes.splice(idx, 1);
+      volume.dispose();
+      return true;
+    }
+    clear() {
+      for (const v of this.volumes) v.dispose();
+      this.volumes = [];
+      return this;
+    }
+    /** 点の局所霧濃さ 0..1（fogVolumeDensityAt の委譲）。 */
+    densityAt(point) {
+      return fogVolumeDensityAt(point, this.volumes.map((v) => v.serialize().options));
+    }
+    /**
+     * dt 秒進める。sunDirection / skyColor があれば光の筋の向き・色へ反映（読むだけ）。
+     * camera があればシャフト群をカメラ XZ 近傍へ寄せる。
+     */
+    update(dt, camera = null, sunDirection = null, skyColor = null) {
+      this._time = (this._time || 0) + clamp(finite5(dt, 0), 0, 10);
+      if (sunDirection) {
+        const l = Math.hypot(finite5(sunDirection[0], 0), finite5(sunDirection[1], 1), finite5(sunDirection[2], 0)) || 1;
+        this.sunDirection = [finite5(sunDirection[0], 0) / l, finite5(sunDirection[1], 1) / l, finite5(sunDirection[2], 0) / l];
+      }
+      if (skyColor) this.skyColor = colorOf2(skyColor, this.skyColor);
+      if (camera && typeof camera.getWorldPosition === "function") {
+        const p = camera.getWorldPosition();
+        this._shaftGroup.setPosition(p[0], 0, p[2]);
+      }
+      this._layoutShafts(this._time);
+      return this;
+    }
+    serialize() {
+      return {
+        version: 1,
+        options: { ...this.options },
+        volumes: this.volumes.map((v) => v.serialize())
+      };
+    }
+    restore(s) {
+      if (!s || typeof s !== "object") throw new TypeError("Invalid fog volume save");
+      this.clear();
+      this.setOptions(s.options && typeof s.options === "object" ? s.options : { enabled: false });
+      const list = Array.isArray(s.volumes) ? s.volumes.slice(0, LOCAL_FOG_MAX) : [];
+      for (const entry of list) {
+        const volume = this.add(entry && entry.options ? entry.options : entry);
+        if (entry && typeof entry.id === "string") volume.id = entry.id;
+      }
+      return this;
+    }
+    dispose() {
+      this.clear();
+      for (const s of this._shafts) {
+        s.removeFromParent();
+        s.disposeResources();
+      }
+      this._shafts = [];
+      this.group.removeFromParent();
+    }
+  };
+
+  // src/rain.js
+  var clamp017 = (v) => clamp(v, 0, 1);
+  var finite6 = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
+  var lerp33 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  var colorOf3 = (c, d) => {
+    if (c === void 0 || c === null) return d.slice();
+    const out = parseColor(c, [0, 0, 0]);
+    return [clamp017(finite6(out[0], d[0])), clamp017(finite6(out[1], d[1])), clamp017(finite6(out[2], d[2]))];
+  };
+  var RAIN_ROOF_OCCLUSION = "NOT IMPLEMENTED";
+  var RAIN_DEFAULTS = Object.freeze({
+    enabled: false,
+    // 既定OFF: 既存シーンに影響しない
+    rate: 0.6,
+    // 0..1 雨の量（発生率・筋の本数に比例）
+    speed: 18,
+    // m/s 落下速度
+    streakLength: 0.9,
+    // m 筋の長さ
+    windDirection: 30,
+    // 度 0..360（風が吹く向き。0=+X、90=+Z）
+    windStrength: 3,
+    // m/s 風の強さ（筋の傾き）
+    splash: 0.6,
+    // 0..1 地面の跳ね量。0で無効
+    puddleCoverage: 0.35,
+    // 0..1 水たまりが覆う割合
+    seed: 5,
+    // 水たまりのまだら配置を固定する種
+    wetness: 0,
+    // 0..1 現在の濡れ具合（状態）
+    wetnessTarget: 0.85,
+    // 0..1 雨が降り続けたときの濡れ上限
+    dryTime: 90,
+    // 秒 雨が止んでから乾き切るまでの目安
+    area: 60,
+    // m 雨を降らせる範囲の一辺（カメラ中心）
+    height: 35,
+    // m 雨が落ち始める高さ
+    groundY: 0,
+    // m 地面の高さ（跳ね・水たまり・濡れ平面）
+    skyColor: [0.62, 0.74, 0.88],
+    // 水たまりに映る空色（代替反射の色）
+    quality: "medium"
+    // low / medium / high（筋・跳ね・波紋の本数）
+  });
+  var QUALITY_COUNTS = {
+    low: { streaks: 600, splashes: 120, ripples: 40 },
+    medium: { streaks: 1600, splashes: 300, ripples: 90 },
+    high: { streaks: 3500, splashes: 600, ripples: 160 }
+  };
+  function normalizeRainOptions(opts = {}) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const d = RAIN_DEFAULTS;
+    return {
+      enabled: o.enabled === void 0 ? d.enabled : !!o.enabled,
+      rate: clamp017(finite6(o.rate, d.rate)),
+      speed: clamp(finite6(o.speed, d.speed), 1, 60),
+      streakLength: clamp(finite6(o.streakLength, d.streakLength), 0.05, 5),
+      windDirection: (finite6(o.windDirection, d.windDirection) % 360 + 360) % 360,
+      windStrength: clamp(finite6(o.windStrength, d.windStrength), 0, 30),
+      splash: clamp017(finite6(o.splash, d.splash)),
+      puddleCoverage: clamp017(finite6(o.puddleCoverage, d.puddleCoverage)),
+      seed: Math.round(clamp(finite6(o.seed, d.seed), -2147483648, 2147483647)),
+      wetness: clamp017(finite6(o.wetness, d.wetness)),
+      wetnessTarget: clamp017(finite6(o.wetnessTarget, d.wetnessTarget)),
+      dryTime: clamp(finite6(o.dryTime, d.dryTime), 1, 3600),
+      area: clamp(finite6(o.area, d.area), 5, 1e3),
+      height: clamp(finite6(o.height, d.height), 3, 300),
+      groundY: clamp(finite6(o.groundY, d.groundY), -1e3, 1e3),
+      skyColor: colorOf3(o.skyColor, d.skyColor),
+      quality: QUALITY_COUNTS[o.quality] ? o.quality : d.quality
+    };
+  }
+  function wetnessStep(current, raining, dt, dryTime = 90, target = 0.85) {
+    const cur = clamp017(finite6(current, 0));
+    const step = clamp(finite6(dt, 0), 0, 3600);
+    const goal = clamp017(finite6(target, 0.85));
+    if (raining) {
+      return clamp017(cur + (goal - cur) * (1 - Math.exp(-step / 7)));
+    }
+    const dry = clamp(finite6(dryTime, 90), 1, 3600);
+    return clamp017(cur - step / dry);
+  }
+  var RAIN_HAZE_MAX = 0.45;
+  function rainHazeAmount(rate) {
+    return RAIN_HAZE_MAX * Math.pow(clamp017(finite6(rate, 0)), 1.4);
+  }
+  function snowAccumulationColor(normalY, amount, baseColor = [0.5, 0.5, 0.5], snowColor = [0.95, 0.97, 1]) {
+    const up = clamp017((clamp(finite6(normalY, 0), -1, 1) - 0.25) / 0.75);
+    const t = up * clamp017(finite6(amount, 0));
+    const base = colorOf3(baseColor, [0.5, 0.5, 0.5]);
+    const snow = colorOf3(snowColor, [0.95, 0.97, 1]);
+    return lerp33(base, snow, t);
+  }
+  function makeRng(seed) {
+    let state = seed >>> 0 || 1;
+    return () => (state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296;
+  }
+  function puddleMaskData(size, seed, coverage) {
+    const n = size;
+    const data = new Uint8Array(n * n * 4);
+    const rand = makeRng(seed * 7919 + 13);
+    const blobs = [];
+    const count = Math.round(6 + coverage * 26);
+    for (let i = 0; i < count; i++) {
+      blobs.push({ x: rand(), y: rand(), r: 0.05 + rand() * 0.16 * (0.4 + coverage) });
+    }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n;
+      let a = 0;
+      for (const b of blobs) {
+        let dx = Math.abs(u - b.x);
+        dx = Math.min(dx, 1 - dx);
+        let dy = Math.abs(v - b.y);
+        dy = Math.min(dy, 1 - dy);
+        const d = Math.hypot(dx, dy) / b.r;
+        if (d < 1) a = Math.max(a, (1 - d * d) * (1 - d * d));
+      }
+      const i = (y * n + x) * 4;
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      data[i + 3] = Math.round(clamp017(a) * 255);
+    }
+    return { data, width: n, height: n };
+  }
+  var RainSystem = class {
+    constructor(scene, opts = {}) {
+      this.scene = scene || null;
+      this.options = normalizeRainOptions(opts);
+      this.group = new Group("RainSystem");
+      this._time = 0;
+      this._center = [0, 0];
+      if (this.scene) this.scene.add(this.group);
+      this._build();
+      this._applyVisibility();
+    }
+    get wetness() {
+      return this.options.wetness;
+    }
+    get raining() {
+      return this.options.enabled && this.options.rate > 0;
+    }
+    /** 視界かすみ量（FogSystem への上乗せ目安）。 */
+    get hazeAmount() {
+      return this.raining ? rainHazeAmount(this.options.rate) : 0;
+    }
+    _build() {
+      this._clear();
+      const o = this.options;
+      const counts = QUALITY_COUNTS[o.quality];
+      const rand = makeRng(o.seed * 31 + 7);
+      this._drops = new Float32Array(counts.streaks * 3);
+      for (let i = 0; i < counts.streaks; i++) {
+        this._drops[i * 3] = (rand() - 0.5) * o.area;
+        this._drops[i * 3 + 1] = rand() * o.height;
+        this._drops[i * 3 + 2] = (rand() - 0.5) * o.area;
+      }
+      const streakPos = new Float32Array(counts.streaks * 6);
+      const streakGeo = new Geometry({ name: "rain-streaks", mode: "lines", positions: streakPos });
+      this._streaks = new Mesh(streakGeo, new Material({
+        color: [0.75, 0.85, 0.98],
+        transparent: true,
+        opacity: 0.55,
+        unlit: true,
+        depthWrite: false,
+        name: "rain-streaks"
+      }), { name: "RainStreaks", frustumCulled: false, renderOrder: 70 });
+      this._streaks.skipFog = true;
+      this.group.add(this._streaks);
+      this._splashState = new Float32Array(counts.splashes * 4);
+      for (let i = 0; i < counts.splashes; i++) {
+        this._splashState[i * 4] = (rand() - 0.5) * o.area;
+        this._splashState[i * 4 + 1] = (rand() - 0.5) * o.area;
+        this._splashState[i * 4 + 2] = rand();
+        this._splashState[i * 4 + 3] = 0.25 + rand() * 0.4;
+      }
+      const splashPos = new Float32Array(counts.splashes * 12);
+      const splashGeo = new Geometry({ name: "rain-splashes", mode: "lines", positions: splashPos });
+      this._splashes = new Mesh(splashGeo, new Material({
+        color: [0.85, 0.92, 1],
+        transparent: true,
+        opacity: 0.7,
+        unlit: true,
+        depthWrite: false,
+        name: "rain-splashes"
+      }), { name: "RainSplashes", frustumCulled: false, renderOrder: 71 });
+      this._splashes.skipFog = true;
+      this.group.add(this._splashes);
+      this._rippleState = new Float32Array(counts.ripples * 4);
+      for (let i = 0; i < counts.ripples; i++) {
+        this._rippleState[i * 4] = (rand() - 0.5) * o.area;
+        this._rippleState[i * 4 + 1] = (rand() - 0.5) * o.area;
+        this._rippleState[i * 4 + 2] = rand();
+        this._rippleState[i * 4 + 3] = 0.8 + rand() * 1.4;
+      }
+      this._rippleSegments = 10;
+      const ripplePos = new Float32Array(counts.ripples * this._rippleSegments * 6);
+      const rippleGeo = new Geometry({ name: "rain-ripples", mode: "lines", positions: ripplePos });
+      this._ripples = new Mesh(rippleGeo, new Material({
+        color: [0.9, 0.95, 1],
+        transparent: true,
+        opacity: 0.5,
+        unlit: true,
+        depthWrite: false,
+        name: "rain-ripples"
+      }), { name: "RainRipples", frustumCulled: false, renderOrder: 72 });
+      this._ripples.skipFog = true;
+      this.group.add(this._ripples);
+      const mask = puddleMaskData(256, o.seed, Math.max(0.01, o.puddleCoverage));
+      const puddleTex = new Texture(
+        { data: mask.data, width: mask.width, height: mask.height },
+        { name: "rain-puddles", wrapS: "repeat", wrapT: "repeat", flipY: false }
+      );
+      this._puddles = new Mesh(Geometry.plane(o.area * 1.6, o.area * 1.6), new Material({
+        color: o.skyColor.slice(),
+        map: puddleTex,
+        transparent: true,
+        opacity: 0,
+        unlit: true,
+        depthWrite: false,
+        name: "rain-puddles"
+      }), { name: "RainPuddles", frustumCulled: false, renderOrder: 3 });
+      this._puddles.skipFog = true;
+      this.group.add(this._puddles);
+      this._wetPlane = new Mesh(Geometry.plane(o.area * 1.6, o.area * 1.6), new Material({
+        color: [0.04, 0.05, 0.07],
+        transparent: true,
+        opacity: 0,
+        unlit: true,
+        depthWrite: false,
+        name: "rain-wetness"
+      }), { name: "RainWetness", frustumCulled: false, renderOrder: 2 });
+      this._wetPlane.skipFog = true;
+      this.group.add(this._wetPlane);
+      this._layoutPlanes();
+      this._writeStreaks(0);
+      this._writeSplashes();
+      this._writeRipples();
+    }
+    _clear() {
+      for (const key of ["_streaks", "_splashes", "_ripples", "_puddles", "_wetPlane"]) {
+        if (this[key]) {
+          this[key].removeFromParent();
+          this[key].disposeResources();
+          this[key] = null;
+        }
+      }
+    }
+    _layoutPlanes() {
+      const o = this.options;
+      if (this._puddles) {
+        this._puddles.setPosition(this._center[0], o.groundY + 0.03, this._center[1]);
+        this._puddles.material.color = o.skyColor.slice();
+        this._puddles.material.opacity = clamp017(o.puddleCoverage * (0.25 + 0.75 * o.wetness) * 0.85);
+        this._puddles.visible = o.puddleCoverage > 0 && o.wetness > 0.01;
+      }
+      if (this._wetPlane) {
+        this._wetPlane.setPosition(this._center[0], o.groundY + 0.02, this._center[1]);
+        this._wetPlane.material.opacity = clamp017(o.wetness * 0.38);
+        this._wetPlane.visible = o.wetness > 0.01;
+      }
+    }
+    _applyVisibility() {
+      const o = this.options;
+      const showRain = this.raining;
+      if (this._streaks) this._streaks.visible = showRain;
+      if (this._splashes) this._splashes.visible = showRain && o.splash > 0;
+      if (this._ripples) this._ripples.visible = showRain && o.puddleCoverage > 0;
+      this.group.visible = o.enabled || o.wetness > 0.01;
+      this._layoutPlanes();
+    }
+    setOptions(opts = {}) {
+      const prev = this.options;
+      this.options = normalizeRainOptions({ ...prev, ...opts });
+      const o = this.options;
+      if (o.quality !== prev.quality || o.seed !== prev.seed || o.area !== prev.area || o.height !== prev.height || o.puddleCoverage !== prev.puddleCoverage) {
+        this._build();
+      }
+      this._applyVisibility();
+      return this;
+    }
+    _writeStreaks(dt) {
+      const o = this.options;
+      const pos = this._streaks.geometry.positions;
+      const drops = this._drops;
+      const rad = o.windDirection * Math.PI / 180;
+      const vx = Math.cos(rad) * o.windStrength;
+      const vz = Math.sin(rad) * o.windStrength;
+      const vy = -o.speed;
+      const active = Math.floor(drops.length / 3 * o.rate);
+      const len = o.streakLength;
+      const inv = len / Math.hypot(vx, vy, vz);
+      const tx = vx * inv, ty = vy * inv, tz = vz * inv;
+      const half = o.area / 2;
+      for (let i = 0; i < drops.length / 3; i++) {
+        let x = drops[i * 3], y = drops[i * 3 + 1], z = drops[i * 3 + 2];
+        if (i < active && dt > 0) {
+          x += vx * dt;
+          y += vy * dt;
+          z += vz * dt;
+          if (y < o.groundY) {
+            y = o.groundY + o.height * (0.7 + 0.3 * (i * 37 % 10) / 10);
+          }
+          if (x > half) x -= o.area;
+          else if (x < -half) x += o.area;
+          if (z > half) z -= o.area;
+          else if (z < -half) z += o.area;
+          drops[i * 3] = x;
+          drops[i * 3 + 1] = y;
+          drops[i * 3 + 2] = z;
+        }
+        const o6 = i * 6;
+        if (i < active) {
+          pos[o6] = this._center[0] + x;
+          pos[o6 + 1] = y;
+          pos[o6 + 2] = this._center[1] + z;
+          pos[o6 + 3] = this._center[0] + x - tx;
+          pos[o6 + 4] = y - ty;
+          pos[o6 + 5] = this._center[1] + z - tz;
+        } else {
+          pos[o6] = pos[o6 + 3] = this._center[0] + x;
+          pos[o6 + 1] = pos[o6 + 4] = o.groundY - 10;
+          pos[o6 + 2] = pos[o6 + 5] = this._center[1] + z;
+        }
+      }
+      this._streaks.geometry.needsUpdate({ bounds: false });
+    }
+    _writeSplashes() {
+      const o = this.options;
+      const pos = this._splashes.geometry.positions;
+      const st = this._splashState;
+      const active = Math.floor(st.length / 4 * o.rate * o.splash);
+      for (let i = 0; i < st.length / 4; i++) {
+        const x = this._center[0] + st[i * 4];
+        const z = this._center[1] + st[i * 4 + 1];
+        const phase = (this._time / st[i * 4 + 3] + st[i * 4 + 2]) % 1;
+        const r = i < active ? 0.03 + phase * 0.12 : 0;
+        const y = o.groundY + 0.02 + (i < active ? Math.sin(phase * Math.PI) * 0.05 : -10);
+        const o12 = i * 12;
+        pos[o12] = x - r;
+        pos[o12 + 1] = y;
+        pos[o12 + 2] = z;
+        pos[o12 + 3] = x + r;
+        pos[o12 + 4] = y;
+        pos[o12 + 5] = z;
+        pos[o12 + 6] = x;
+        pos[o12 + 7] = y;
+        pos[o12 + 8] = z - r;
+        pos[o12 + 9] = x;
+        pos[o12 + 10] = y;
+        pos[o12 + 11] = z + r;
+      }
+      this._splashes.geometry.needsUpdate({ bounds: false });
+    }
+    _writeRipples() {
+      const o = this.options;
+      const pos = this._ripples.geometry.positions;
+      const st = this._rippleState;
+      const seg = this._rippleSegments;
+      const active = Math.floor(st.length / 4 * o.rate);
+      for (let i = 0; i < st.length / 4; i++) {
+        const x = this._center[0] + st[i * 4];
+        const z = this._center[1] + st[i * 4 + 1];
+        const phase = (this._time / st[i * 4 + 3] + st[i * 4 + 2]) % 1;
+        const r = i < active ? 0.05 + phase * 0.45 : 0;
+        const y = o.groundY + 0.04;
+        for (let sIdx = 0; sIdx < seg; sIdx++) {
+          const a0 = sIdx / seg * Math.PI * 2;
+          const a1 = (sIdx + 1) / seg * Math.PI * 2;
+          const o6 = (i * seg + sIdx) * 6;
+          pos[o6] = x + Math.cos(a0) * r;
+          pos[o6 + 1] = y;
+          pos[o6 + 2] = z + Math.sin(a0) * r;
+          pos[o6 + 3] = x + Math.cos(a1) * r;
+          pos[o6 + 4] = y;
+          pos[o6 + 5] = z + Math.sin(a1) * r;
+        }
+      }
+      this._ripples.material.opacity = 0.5 * o.puddleCoverage;
+      this._ripples.geometry.needsUpdate({ bounds: false });
+    }
+    /**
+     * dt 秒進める。camera があれば雨の範囲をカメラ XZ に追従させる。
+     * 濡れ具合は雨で増え、雨が止むと dryTime 秒で乾く。
+     */
+    update(dt, camera = null) {
+      const step = clamp(finite6(dt, 0), 0, 10);
+      this._time += step;
+      const o = this.options;
+      if (camera && typeof camera.getWorldPosition === "function") {
+        const p = camera.getWorldPosition();
+        this._center = [p[0], p[2]];
+      }
+      o.wetness = wetnessStep(o.wetness, this.raining, step, o.dryTime, o.wetnessTarget * (0.4 + 0.6 * o.rate));
+      if (this.raining) {
+        this._writeStreaks(step);
+        this._writeSplashes();
+        this._writeRipples();
+      }
+      this._applyVisibility();
+      return this;
+    }
+    serialize() {
+      return { version: 1, options: { ...this.options, skyColor: this.options.skyColor.slice() } };
+    }
+    restore(s) {
+      if (!s || typeof s !== "object") throw new TypeError("Invalid rain save");
+      this.setOptions(s.options && typeof s.options === "object" ? s.options : { enabled: false, wetness: 0 });
+      return this;
+    }
+    dispose() {
+      this._clear();
+      this.group.removeFromParent();
+    }
+  };
+  var SNOW_ACCUMULATION_DEFAULTS = Object.freeze({
+    enabled: false,
+    amount: 0.6,
+    // 0..1 積もり具合
+    color: [0.95, 0.97, 1],
+    size: 120,
+    // m 積もり平面の一辺
+    groundY: 0,
+    seed: 9
+  });
+  var SnowAccumulation = class {
+    constructor(scene, opts = {}) {
+      this.scene = scene || null;
+      this.options = this._normalize(opts);
+      this.group = new Group("SnowAccumulation");
+      this.mesh = null;
+      if (this.scene) this.scene.add(this.group);
+      this._build();
+    }
+    _normalize(opts = {}) {
+      const o = opts && typeof opts === "object" ? opts : {};
+      const d = SNOW_ACCUMULATION_DEFAULTS;
+      return {
+        enabled: o.enabled === void 0 ? d.enabled : !!o.enabled,
+        amount: clamp017(finite6(o.amount, d.amount)),
+        color: colorOf3(o.color, d.color),
+        size: clamp(finite6(o.size, d.size), 5, 5e3),
+        groundY: clamp(finite6(o.groundY, d.groundY), -1e3, 1e3),
+        seed: Math.round(clamp(finite6(o.seed, d.seed), -2147483648, 2147483647))
+      };
+    }
+    _build() {
+      if (this.mesh) {
+        this.mesh.removeFromParent();
+        this.mesh.disposeResources();
+        this.mesh = null;
+      }
+      const o = this.options;
+      const mask = puddleMaskData(256, o.seed, Math.max(0.05, o.amount));
+      const tex = new Texture(
+        { data: mask.data, width: mask.width, height: mask.height },
+        { name: "snow-accumulation", wrapS: "repeat", wrapT: "repeat", flipY: false }
+      );
+      this.mesh = new Mesh(Geometry.plane(o.size, o.size), new Material({
+        color: o.color.slice(),
+        map: tex,
+        transparent: true,
+        opacity: 0,
+        unlit: true,
+        depthWrite: false,
+        name: "snow-accumulation"
+      }), { name: "SnowAccumulationPlane", frustumCulled: false, renderOrder: 4 });
+      this.mesh.skipFog = true;
+      this.group.add(this.mesh);
+      this._apply();
+    }
+    _apply() {
+      const o = this.options;
+      this.group.visible = o.enabled && o.amount > 0;
+      if (this.mesh) {
+        this.mesh.setPosition(0, o.groundY + 0.04, 0);
+        this.mesh.material.color = o.color.slice();
+        this.mesh.material.opacity = clamp017(o.amount * 0.95);
+      }
+    }
+    setOptions(opts = {}) {
+      const prev = this.options;
+      this.options = this._normalize({ ...prev, ...opts });
+      const o = this.options;
+      if (o.seed !== prev.seed || o.size !== prev.size || o.amount !== prev.amount) this._build();
+      else this._apply();
+      return this;
+    }
+    update(dt, camera = null) {
+      if (camera && typeof camera.getWorldPosition === "function" && this.mesh) {
+        const p = camera.getWorldPosition();
+        this.mesh.setPosition(p[0], this.options.groundY + 0.04, p[2]);
+      }
+      return this;
+    }
+    serialize() {
+      return { version: 1, options: { ...this.options, color: this.options.color.slice() } };
+    }
+    restore(s) {
+      if (!s || typeof s !== "object") throw new TypeError("Invalid snow accumulation save");
+      this.setOptions(s.options && typeof s.options === "object" ? s.options : { enabled: false });
+      return this;
+    }
+    dispose() {
+      if (this.mesh) {
+        this.mesh.removeFromParent();
+        this.mesh.disposeResources();
+        this.mesh = null;
+      }
+      this.group.removeFromParent();
     }
   };
 
@@ -37118,8 +40130,12 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
 
   // src/index.js
   var GAME = { Game, GameLoop, GameWorld: World, SparseSet, GameInput, normalizeSource, SceneManager, SceneContext, ScenePreloadContext, GameScene, GameState, GameObjects, GAME_OBJECT_KIND: KIND };
-  var EXTRA = { ...GAME, ...world_exports, CollisionWorld, EVENT_START, EVENT_STAY, EVENT_END, EVENT_TRIGGER_ENTER, EVENT_TRIGGER_STAY, EVENT_TRIGGER_EXIT, COLLIDER_SPHERE: SHAPE_SPHERE2, COLLIDER_AABB: SHAPE_AABB, COLLIDER_OBB: SHAPE_OBB, COLLIDER_CAPSULE: SHAPE_CAPSULE, COLLIDER_PLANE: SHAPE_PLANE, Contact, RayHit, collide, rayShape, sweepSphere, pointDistance, BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, SAPBroadphase, DynamicTree, HandleAllocator, HandlePool, FixedTimestep, Interpolator, Profiler, StatWindow, Easing, Track, AnimationClip, Animator, ParticleSystem, InputManager, AudioSystem, ResourceManager, parseOBJ, validateGeometry, mergeGeometries, DebugDraw, RigidBodyWorld, BODY_STATIC, BODY_DYNAMIC, BODY_KINEMATIC, generateManifold, DistanceConstraint, BallSocketConstraint, HingeConstraint, SpringConstraint, FixedConstraint, SliderConstraint, ConeConstraint, GenericConstraint, PostProcessPipeline, toneMapRGB, TONEMAP_MODES, EnvironmentMap, shBasis, shIrradiance, shConvolveIrradiance, encodeRGBE, decodeRGBE, NavigationGrid, CharacterController, DayNightCycle, SkySystem, FogSystem, WaterSystem, Bone, Skeleton, SkeletalAnimator, CCDSolver, TwoBoneIK, SoftwareOcclusionCuller, RendererBackend, RENDERER_INTERFACE, assertRendererBackend, BackendManager, BACKEND_STATUS, BACKEND_ORDER, DEFAULT_BACKEND_PREFERENCE, WebGL2Backend, WebGPUBackend, CAPABILITY_TIER, WEBGL2_EXTENSIONS, detectWebGL2Capabilities, detectWebGPUCapabilities, detectEnvironmentCapabilities, summarizeCapabilities, ResourceRegistry, BackendResource, BufferResource, TextureResource, ShaderResource, RenderTargetResource, ComputePipeline, ComputeBindGroup, StorageBuffer, parseWorkgroupSize, normalizeWorkgroupSize, hashString, COMPUTE_DEFAULT_ENTRY_POINT, COMPUTE_DEFAULT_WORKGROUP_SIZE, ParticleManager, GPUParticleSystem, GPUParticleEmitter, GPUParticleSimulation, GPUParticleBuffer, GPUParticleRenderer, GPUParticleMaterial, GPUParticleConfiguration, PARTICLE_SHAPES, PARTICLE_DEFAULTS, PARTICLE_STRIDE, PARTICLE_PRESETS, PARTICLE_PRESET_NAMES, getParticlePreset, CULLING_MODES, FrustumPlane, BoundingSphere, BoundingBox, CullingBuffer, CullingPipeline, VisibilityResult, GPUCullingSystem, CullingManager, extractFrustumPlanes, cullInstancesCPU, cullObjectsCPU, AUTO_GPU_THRESHOLD, AUTO_CPU_THRESHOLD, HierarchicalZBuffer, OCCLUSION_MODES, SKINNING_MODES, GPUSkinningSystem, GPUSkinningPipeline, GPUSkinningBuffer, JointMatrixBuffer, SkinWeightBuffer, JointIndexBuffer, SourceVertexBuffer, SkinnedVertexBuffer, SkinningMaterialIntegration, SkinningManager, skinVertexCPU, SKIN_DEFAULT_AUTO_THRESHOLD, Meshlet, MeshletCluster, MeshletHierarchy, MeshletBuilder, MeshletLODSelector, MeshletVisibilityBuffer, MeshletCullingPipeline, MeshletManager, cullMeshletsCPU, MESHLET_MODES, MESHLET_DEFAULT_MAX_VERTICES, MESHLET_DEFAULT_MAX_TRIANGLES, MESHLET_DESCRIPTOR_BYTES, GPUDrivenManager, GPUSceneData, GPUObjectBuffer, GPUInstanceBuffer, GPUMeshletBuffer, GPUVisibilityBuffer, GPUDrawCommandBuffer, GPUDrivenPipeline, GPU_DRIVEN_MODES, GPU_OBJECT_BYTES, GPU_COMMAND_BYTES, GPU_DRIVEN_AUTO_THRESHOLD, generateDrawCommandsCPU, AdvancedRenderingManager, ADVANCED_RENDERING_MODES, ADVANCED_RENDERING_FEATURES, ADVANCED_RENDERING_PIPELINE, PHYSICS_MODES, GPU_PHYSICS_STRIDE, GPU_PHYSICS_FLOATS, GPU_PHYSICS_PARAMS_BYTES, GPU_PHYSICS_LAYOUT, GPU_PHYSICS_PIPELINE_STAGES, GPUStateBuffer, GPUPhysicsBuffer, GPUPhysicsScheduler, GPUPhysicsPipeline, GPUPhysicsWorld, GPUPhysicsResourceManager, GPUPhysicsManager, integrateBodiesCPU, GPURigidBody, GPUCollisionSolver, GPUConstraintSystem, GPUComputeBroadphase, GPUComputeContacts, generateContactsCPU, broadphasePairs, pairKey, canCollide, BROADPHASE_MODES, PAIR_ID_BASE, SoftBody, SoftBodyWorld, SoftBodyNode, SoftBodyConstraint, SoftBodyMaterial, SoftBodySolver, SoftBodyBuffer, SoftBodyManager, SOFT_NODE_STRIDE, SOFT_NODE_FLOATS, SOFT_CONSTRAINT_BYTES, SOFT_BODY_MODES, FluidWorld, FluidSolver, FluidParticle, FluidMaterial, FluidField, FluidGrid, FluidBoundary, FluidEmitter, FluidCollider, FluidRendererBridge, FluidSimulationManager, FluidBuffer, FLUID_MODES, FLUID_DEFAULTS, GPUSPHFluid, PhysicsSimulation, PhysicsBackendManager, PhysicsScheduler, PhysicsPipeline, PhysicsResourceManager, PhysicsDebugRenderer, PHYSICS_SYSTEMS, PHYSICS_PIPELINE_STAGES, SIMULATION_MODES, createDecal, createText3D, BillboardSystem, saveGame, loadGameSave, validateGameSave, stringifyGameSave, parseGameSave, GameSaveStore, GAME_SAVE_VERSION, computeLocalInertia };
+  var EXTRA = { ...GAME, ...world_exports, CollisionWorld, EVENT_START, EVENT_STAY, EVENT_END, EVENT_TRIGGER_ENTER, EVENT_TRIGGER_STAY, EVENT_TRIGGER_EXIT, COLLIDER_SPHERE: SHAPE_SPHERE2, COLLIDER_AABB: SHAPE_AABB, COLLIDER_OBB: SHAPE_OBB, COLLIDER_CAPSULE: SHAPE_CAPSULE, COLLIDER_PLANE: SHAPE_PLANE, Contact, RayHit, collide, rayShape, sweepSphere, pointDistance, BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, SAPBroadphase, DynamicTree, HandleAllocator, HandlePool, FixedTimestep, Interpolator, Profiler, StatWindow, Easing, Track, AnimationClip, Animator, ParticleSystem, InputManager, AudioSystem, ResourceManager, parseOBJ, validateGeometry, mergeGeometries, DebugDraw, RigidBodyWorld, BODY_STATIC, BODY_DYNAMIC, BODY_KINEMATIC, generateManifold, DistanceConstraint, BallSocketConstraint, HingeConstraint, SpringConstraint, FixedConstraint, SliderConstraint, ConeConstraint, GenericConstraint, PostProcessPipeline, toneMapRGB, TONEMAP_MODES, sunVector, sunAnglesFromVector, sunAnglesFromTime, sunLighting, SUN_AZIMUTH_RANGE, SUN_ELEVATION_RANGE, EnvironmentMap, shBasis, shIrradiance, shConvolveIrradiance, encodeRGBE, decodeRGBE, NavigationGrid, CharacterController, DayNightCycle, SkySystem, FogSystem, WaterSystem, RealisticWater, RippleField, createWaterMaterial, normalizeWaterSettings, waterDepthColor, foamFactor, causticsPattern, DEFAULT_WATER_SETTINGS, WATER_STATUS, createGlassMaterial, normalizeGlassSettings, glassTintFactor, refractionOffset, frostBlurRadius, DEFAULT_GLASS_SETTINGS, GLASS_STATUS, createMirrorMesh, createMirrorMaterial, normalizeMirrorSettings, MIRROR_RESOLUTIONS, DEFAULT_MIRROR_SETTINGS, MIRROR_STATUS, sortTransparent, fresnelSchlick, reflectionMatrix, reflectPoint, reflectDirection, TRANSPARENT_MODES, Bone, Skeleton, SkeletalAnimator, CCDSolver, TwoBoneIK, SoftwareOcclusionCuller, RendererBackend, RENDERER_INTERFACE, assertRendererBackend, BackendManager, BACKEND_STATUS, BACKEND_ORDER, DEFAULT_BACKEND_PREFERENCE, WebGL2Backend, WebGPUBackend, CAPABILITY_TIER, WEBGL2_EXTENSIONS, detectWebGL2Capabilities, detectWebGPUCapabilities, detectEnvironmentCapabilities, summarizeCapabilities, ResourceRegistry, BackendResource, BufferResource, TextureResource, ShaderResource, RenderTargetResource, ComputePipeline, ComputeBindGroup, StorageBuffer, parseWorkgroupSize, normalizeWorkgroupSize, hashString, COMPUTE_DEFAULT_ENTRY_POINT, COMPUTE_DEFAULT_WORKGROUP_SIZE, ParticleManager, GPUParticleSystem, GPUParticleEmitter, GPUParticleSimulation, GPUParticleBuffer, GPUParticleRenderer, GPUParticleMaterial, GPUParticleConfiguration, PARTICLE_SHAPES, PARTICLE_DEFAULTS, PARTICLE_STRIDE, PARTICLE_PRESETS, PARTICLE_PRESET_NAMES, getParticlePreset, CULLING_MODES, FrustumPlane, BoundingSphere, BoundingBox, CullingBuffer, CullingPipeline, VisibilityResult, GPUCullingSystem, CullingManager, extractFrustumPlanes, cullInstancesCPU, cullObjectsCPU, AUTO_GPU_THRESHOLD, AUTO_CPU_THRESHOLD, HierarchicalZBuffer, OCCLUSION_MODES, SKINNING_MODES, GPUSkinningSystem, GPUSkinningPipeline, GPUSkinningBuffer, JointMatrixBuffer, SkinWeightBuffer, JointIndexBuffer, SourceVertexBuffer, SkinnedVertexBuffer, SkinningMaterialIntegration, SkinningManager, skinVertexCPU, SKIN_DEFAULT_AUTO_THRESHOLD, Meshlet, MeshletCluster, MeshletHierarchy, MeshletBuilder, MeshletLODSelector, MeshletVisibilityBuffer, MeshletCullingPipeline, MeshletManager, cullMeshletsCPU, MESHLET_MODES, MESHLET_DEFAULT_MAX_VERTICES, MESHLET_DEFAULT_MAX_TRIANGLES, MESHLET_DESCRIPTOR_BYTES, GPUDrivenManager, GPUSceneData, GPUObjectBuffer, GPUInstanceBuffer, GPUMeshletBuffer, GPUVisibilityBuffer, GPUDrawCommandBuffer, GPUDrivenPipeline, GPU_DRIVEN_MODES, GPU_OBJECT_BYTES, GPU_COMMAND_BYTES, GPU_DRIVEN_AUTO_THRESHOLD, generateDrawCommandsCPU, AdvancedRenderingManager, ADVANCED_RENDERING_MODES, ADVANCED_RENDERING_FEATURES, ADVANCED_RENDERING_PIPELINE, PHYSICS_MODES, GPU_PHYSICS_STRIDE, GPU_PHYSICS_FLOATS, GPU_PHYSICS_PARAMS_BYTES, GPU_PHYSICS_LAYOUT, GPU_PHYSICS_PIPELINE_STAGES, GPUStateBuffer, GPUPhysicsBuffer, GPUPhysicsScheduler, GPUPhysicsPipeline, GPUPhysicsWorld, GPUPhysicsResourceManager, GPUPhysicsManager, integrateBodiesCPU, GPURigidBody, GPUCollisionSolver, GPUConstraintSystem, GPUComputeBroadphase, GPUComputeContacts, generateContactsCPU, broadphasePairs, pairKey, canCollide, BROADPHASE_MODES, PAIR_ID_BASE, SoftBody, SoftBodyWorld, SoftBodyNode, SoftBodyConstraint, SoftBodyMaterial, SoftBodySolver, SoftBodyBuffer, SoftBodyManager, SOFT_NODE_STRIDE, SOFT_NODE_FLOATS, SOFT_CONSTRAINT_BYTES, SOFT_BODY_MODES, FluidWorld, FluidSolver, FluidParticle, FluidMaterial, FluidField, FluidGrid, FluidBoundary, FluidEmitter, FluidCollider, FluidRendererBridge, FluidSimulationManager, FluidBuffer, FLUID_MODES, FLUID_DEFAULTS, GPUSPHFluid, PhysicsSimulation, PhysicsBackendManager, PhysicsScheduler, PhysicsPipeline, PhysicsResourceManager, PhysicsDebugRenderer, PHYSICS_SYSTEMS, PHYSICS_PIPELINE_STAGES, SIMULATION_MODES, createDecal, createText3D, BillboardSystem, saveGame, loadGameSave, validateGameSave, stringifyGameSave, parseGameSave, GameSaveStore, GAME_SAVE_VERSION, computeLocalInertia };
   var create = (options) => new Engine(options);
+  var SKY_CLOUD_RAIN = { AtmosphereSky, ATMOSPHERE_DEFAULTS, normalizeAtmosphereOptions, atmosphereColors, aerialPerspectiveFactor, CloudSystem, CLOUD_DEFAULTS, CLOUD_QUALITIES, normalizeCloudOptions, cloudNoise, generateCloudTextureData, cloudColor, LocalFogVolume, FogVolumeSystem, LOCAL_FOG_MAX, FOG_QUALITIES, LOCAL_FOG_DEFAULTS, FOG_VOLUME_SYSTEM_DEFAULTS, normalizeLocalFogOptions, fogVolumeDensityAt, RainSystem, SnowAccumulation, RAIN_DEFAULTS, SNOW_ACCUMULATION_DEFAULTS, RAIN_HAZE_MAX, RAIN_ROOF_OCCLUSION, normalizeRainOptions, wetnessStep, rainHazeAmount, snowAccumulationColor };
+  Object.assign(EXTRA, SKY_CLOUD_RAIN);
+  var CAMERA_FINISH = { ANTIALIAS_MODES, COLOR_GRADE_PRESET_NAMES, COLOR_GRADE_PRESETS, DEFAULT_ANTIALIAS_SETTINGS, DEFAULT_DEPTH_OF_FIELD_SETTINGS, DEFAULT_MOTION_BLUR_SETTINGS, DEFAULT_VIGNETTE_SETTINGS, DEFAULT_COLOR_GRADE_SETTINGS, DEFAULT_BLOOM_FINISH_SETTINGS, CAMERA_FINISH_DEFAULTS, normalizeAntialiasSettings, normalizeDepthOfFieldSettings, normalizeMotionBlurSettings, normalizeVignetteSettings, normalizeColorGradeSettings, normalizeBloomFinishSettings, normalizeCameraFinishSettings, resolveColorGrade, circleOfConfusionPx, colorGradeRGB, vignetteFactor, motionBlurVelocity, CAMERA_FINISH_STATUS };
+  Object.assign(EXTRA, CAMERA_FINISH);
   var API = Object.freeze({
     create,
     Engine,
@@ -37156,6 +40172,7 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     AmbientLight,
     DirectionalLight,
     PointLight,
+    SpotLight,
     Camera,
     PerspectiveCamera,
     OrthographicCamera,
