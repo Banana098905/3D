@@ -14,6 +14,7 @@ import { eulerToQuat, mCompose, mDecompose } from './mathx.js';
 import { worldMatrix, defaultMaterialProps } from './document.js';
 import { buildScatter } from './scatter.js';
 import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js';
+import { normalizeFogVolume } from './sky-cloud-rain.js';
 
 export class SceneInstance {
   /**
@@ -52,7 +53,7 @@ export class SceneInstance {
   }
   _clearContent(id) {
     const list = this.content.get(id); if (!list) return;
-    for (const n of list) { n.removeFromParent(); if (n.type === 'InstancedMesh' && n._gpuReset) n._gpuReset(); /* 共有ジオメトリは破棄しない */ }
+    for (const n of list) { n.removeFromParent(); if (n.userData.disposeContent) { try { n.userData.disposeContent(); } catch (_) { /* 破棄失敗で落とさない */ } } if (n.type === 'InstancedMesh' && n._gpuReset) n._gpuReset(); /* 共有ジオメトリは破棄しない */ }
     this.content.delete(id);
   }
   _destroy(id) {
@@ -75,7 +76,10 @@ export class SceneInstance {
     return Object.assign(defaultMaterialProps(), props || {});
   }
   _makeMaterial(props) {
-    const { Material } = ME(); const tex = props.map ? this.assets.texture(props.map) : null;
+    const ME_ = ME(), { Material } = ME_; const tex = props.map ? this.assets.texture(props.map) : null;
+    // 段階3: ガラス・鏡はエンジンの surface マテリアル（屈折・平面反射）
+    if (props.surfaceType === 'glass' && ME_.createGlassMaterial) return ME_.createGlassMaterial(props.glass || {}, { opacity: props.opacity });
+    if (props.surfaceType === 'mirror' && ME_.createMirrorMaterial) return ME_.createMirrorMaterial(props.mirror || {}, { opacity: props.opacity });
     return new Material({ color: props.color, emissive: props.emissive, opacity: props.opacity, map: tex, pbr: !!props.pbr, metallic: props.metallic, roughness: props.roughness, normalMap: props.normalMap ? this.assets.texture(props.normalMap) : null, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
   }
   _partMaterial(part, pbr = false) {
@@ -144,13 +148,58 @@ export class SceneInstance {
       }
     }
     if (M && M.primitive === 'model' && C.Scatter) this.onWarn('Scatter はプリミティブメッシュのみ対応です（「' + e.name + '」）。');
+    if (C.FogVolume) this._makeFogVolume(e, g, C.FogVolume);
     if (L) {
       const col = L.color;
       if (L.kind === 'directional') {
         const l = new ME_.DirectionalLight(col, L.intensity, { castShadow: !!L.castShadow, shadow: { mapSize: L.shadowMapSize, extent: L.shadowExtent, bias: L.shadowBias, normalBias: L.shadowNormalBias, cascades: L.cascades || 1 } });
         l.userData.dirLight = true; this._add(e.id, g, l); this.syncLightDirection(e.id);
-      } else this._add(e.id, g, new ME_.PointLight(col, L.intensity, L.range));
+      } else if (L.kind === 'spot') {
+        const l = new ME_.SpotLight(col, L.intensity, Math.max(0.1, L.range), { angle: L.angle === undefined ? 35 : L.angle, penumbra: L.penumbra === undefined ? 0.3 : L.penumbra, castShadow: !!L.castShadow });
+        l.userData.dirLight = true; this._add(e.id, g, l); this.syncLightDirection(e.id);
+      } else { const l = new ME_.PointLight(col, L.intensity, L.range); l.castShadow = !!L.castShadow; this._add(e.id, g, l); }
     }
+  }
+
+  /**
+   * 局所霧（FogVolume）: 場所を指定して置ける霧の塊。大きさは entity の scale。
+   * エンジンに LocalFogVolume があれば使い、無ければ入れ子シェル
+   * （球/箱・半透明・depthWrite なし）で自前に描く。外側シェルは選択できる
+   * （noPick にしない）。内側シェルは中の物を選ぶ邪魔をしないよう noPick。
+   */
+  _makeFogVolume(e, g, raw) {
+    const C = normalizeFogVolume(raw), ME_ = ME();
+    if (typeof ME_.LocalFogVolume === 'function') {
+      try {
+        const opts = { shape: C.shape, density: C.density, color: C.color, softness: C.softness };
+        let inst;
+        try { inst = new ME_.LocalFogVolume(opts); } catch (_) { inst = new ME_.LocalFogVolume(this.engine.scene, opts); }
+        const node = inst && (inst.mesh || (inst.userData && inst.add ? inst : null));
+        if (node) {
+          node.castShadow = false; node.receiveShadow = false;
+          if (node.userData) node.userData.noPick = false;
+          this._add(e.id, g, node);
+          node.userData.fogVolume = inst;
+          if (inst.dispose) node.userData.disposeContent = () => inst.dispose();
+          return;
+        }
+        if (inst && inst.dispose) inst.dispose();
+      } catch (err) { this.onWarn('局所霧: ' + err.message + '（シェル表示で続けます）'); }
+    }
+    const { Mesh, Material } = ME_;
+    const geo = primitiveGeometry(C.shape === 'box' ? 'cube' : 'sphere', { segments: 24 });
+    const shells = [1, 0.78, 0.56, 0.34];
+    shells.forEach((scale, i) => {
+      // 外側ほど薄く、内側ほど濃く。softness が大きいほど全体が薄く広がる。
+      const t = shells.length > 1 ? i / (shells.length - 1) : 1;
+      const opacity = Math.min(0.85, C.density * 0.3 * (0.35 + 0.65 * t) * (1 - C.softness * 0.35));
+      const mat = new Material({ color: C.color, opacity, transparent: true, depthWrite: false, unlit: true, doubleSided: true });
+      const node = new Mesh(geo, mat, { name: e.name + '(fog)', castShadow: false, receiveShadow: false });
+      node.setScale(scale, scale, scale);
+      node.renderOrder = 900 + i;
+      if (i > 0) node.userData.noPick = true;
+      this._add(e.id, g, node);
+    });
   }
 
   _makeScatter(e, g, geo, mat, M) {
@@ -166,7 +215,7 @@ export class SceneInstance {
     const e = this.doc.entities[id], g = this.nodes.get(id); if (!e || !g) return;
     const q = eulerToQuat(e.rotation);
     g.setPosition(e.position[0], e.position[1], e.position[2]); g.setQuaternion(q[0], q[1], q[2], q[3]); g.setScale(e.scale[0], e.scale[1], e.scale[2]);
-    if (e.components.Light && e.components.Light.kind === 'directional') this.syncLightDirection(id);
+    if (e.components.Light && e.components.Light.kind !== 'point') this.syncLightDirection(id);
     for (const c of e.children) if (this.doc.entities[c] && this.doc.entities[c].components.Light) this.syncLightDirection(c);
   }
   syncVisibility(id) { const e = this.doc.entities[id], g = this.nodes.get(id); if (e && g) g.visible = e.visible !== false; }
@@ -177,13 +226,13 @@ export class SceneInstance {
     const m = g.updateWorldMatrix(); let x = -m[8], y = -m[9], z = -m[10]; const len = Math.hypot(x, y, z) || 1;
     l.direction[0] = x / len; l.direction[1] = y / len; l.direction[2] = z / len;
   }
-  syncAllLights() { for (const id of this.nodes.keys()) { const e = this.doc.entities[id]; if (e && e.components.Light && e.components.Light.kind === 'directional') this.syncLightDirection(id); } }
+  syncAllLights() { for (const id of this.nodes.keys()) { const e = this.doc.entities[id]; if (e && e.components.Light && e.components.Light.kind !== 'point') this.syncLightDirection(id); } }
   setWireframe(on) { if (this.wireframe === on) return; this.wireframe = on; for (const id of Array.from(this.nodes.keys())) { const e = this.doc.entities[id]; if (e && (e.components.Mesh || e.components.Terrain)) this.rebuildEntity(id); } }
-  setLightsEnabled(on) { for (const [id, list] of this.content) for (const n of list) if (n.type === 'DirectionalLight' || n.type === 'PointLight') n.visible = on; }
+  setLightsEnabled(on) { for (const [id, list] of this.content) for (const n of list) if (n.type === 'DirectionalLight' || n.type === 'PointLight' || n.type === 'SpotLight') n.visible = on; }
   _countLights() {
-    let d = 0, p = 0; for (const e of Object.values(this.doc.entities)) { const L = e.components.Light; if (L && e.visible) { if (L.kind === 'directional') d++; else p++; } }
-    if ((d > 2 || p > 8) && !this._lightWarned) { this._lightWarned = true; this.onWarn('エンジンの上限（方向光 2 灯・点光源 8 灯）を超えています。超過分は近い順に採用され、残りは無視されます。'); }
-    if (d <= 2 && p <= 8) this._lightWarned = false;
+    let d = 0, p = 0, sp = 0; for (const e of Object.values(this.doc.entities)) { const L = e.components.Light; if (L && e.visible) { if (L.kind === 'directional') d++; else if (L.kind === 'spot') sp++; else p++; } }
+    if ((d > 2 || p > 8 || sp > 4) && !this._lightWarned) { this._lightWarned = true; this.onWarn('エンジンの上限（方向光 2 灯・点光源 8 灯・スポット 4 灯）を超えています。超過分は近い順に採用され、残りは無視されます。'); }
+    if (d <= 2 && p <= 8 && sp <= 4) this._lightWarned = false;
   }
 
   /* ---------------- 問い合わせ ---------------- */

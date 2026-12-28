@@ -18,7 +18,7 @@ import { HandleAllocator, HANDLE_INDEX_LIMIT } from '../handles.js';
 import { now, MassiveEngineError } from '../util.js';
 import { SHAPE_SPHERE, SHAPE_AABB, SHAPE_OBB, SHAPE_CAPSULE, SHAPE_PLANE, SHAPE_BY_NAME, SHAPE_NAMES, quatToAxes, computeAABB } from './shapes.js';
 import { Contact, collide, rayShape, RayHit, sweepSphere as sweepSphereNP, pointDistance } from './narrowphase.js';
-import { BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase } from './broadphase.js';
+import { BruteForceBroadphase, SpatialHashBroadphase, TreeBroadphase, SAPBroadphase } from './broadphase.js';
 import { F_ENABLED, F_STATIC, F_TRIGGER, F_CONTINUOUS } from './flags.js';
 
 export const EVENT_START = 'collisionstart', EVENT_STAY = 'collisionstay', EVENT_END = 'collisionend';
@@ -176,14 +176,14 @@ export class CollisionWorld {
   /* ------------------------------------------------------------ ブロードフェーズ管理 */
   _buildBroadphase(kind) {
     const o = this.options;
-    this.bp = kind === 'tree' ? new TreeBroadphase(this, { fatMargin: o.fatMargin }) : kind === 'brute' ? new BruteForceBroadphase(this) : new SpatialHashBroadphase(this, { cellSize: o.cellSize, maxSpan: o.maxSpan });
+    this.bp = kind === 'tree' ? new TreeBroadphase(this, { fatMargin: o.fatMargin }) : kind === 'brute' ? new BruteForceBroadphase(this) : kind === 'sap' ? new SAPBroadphase(this) : new SpatialHashBroadphase(this, { cellSize: o.cellSize, maxSpan: o.maxSpan });
     this.bpKind = kind; this._listsDirty = true;
     if (kind === 'tree') for (let i = 0; i < this.alloc.highWaterMark; i++) if (this.alloc.isIndexLive(i) && this.type[i] !== SHAPE_PLANE && (this.flags[i] & F_ENABLED)) { this._refreshAABB(i); this.bp.insert(i); }
   }
-  /** 'hash' | 'tree' | 'brute' | 'auto'。auto は大きさのばらつきと数から選ぶ（呼び出し時点の内容で 1 回だけ決める）。 */
+  /** 'hash' | 'tree' | 'brute' | 'sap' | 'auto'。auto は大きさのばらつきと数から選ぶ（呼び出し時点の内容で 1 回だけ決める）。 */
   setBroadphase(kind) {
     if (kind === 'auto') kind = this._pickAuto();
-    if (kind !== 'hash' && kind !== 'tree' && kind !== 'brute') throw new RangeError("setBroadphase: 'hash' | 'tree' | 'brute' | 'auto'");
+    if (kind !== 'hash' && kind !== 'tree' && kind !== 'brute' && kind !== 'sap') throw new RangeError("setBroadphase: 'hash' | 'tree' | 'brute' | 'sap' | 'auto'");
     this._requestedKind = kind; this._buildBroadphase(kind); return this;
   }
   _pickAuto() {

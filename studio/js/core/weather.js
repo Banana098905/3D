@@ -9,7 +9,11 @@
  *   エンジンの ParticleSystem をカメラの周りに発生させる。
  * - このファイル自体はエンジンに依存しない（ParticleSystem は呼び出し側が渡す）。
  *   プリセット計算は純粋関数なので Node でテストできる。
+ * - 段階4: 天気プリセットは雲・雨・ボリュームフォグ・雪の積もりにも連動する。
+ *   ただし cloud.override / rain.override が true（UI で数値を触った）なら
+ *   その数値は上書きしない。天気を切れば手動設定に戻るのは従来どおり。
  */
+import { normalizeSkyCloudRain } from './sky-cloud-rain.js';
 
 /** 時間帯。time=時刻(0-24)、空と環境光の色を持つ。 */
 export const TIME_OF_DAY = [
@@ -82,7 +86,7 @@ export function deriveEnvironment(env) {
   if (!env || !env.weather || !env.weather.enabled) return env;
   const w = normalizeWeather(env.weather), t = timeOfDay(w.timeOfDay), k = weatherKind(w.kind);
   const s = w.strength;
-  const out = JSON.parse(JSON.stringify(env));
+  const out = normalizeSkyCloudRain(JSON.parse(JSON.stringify(env)));
   out.weather = w;
   out.background = dullColor(t.background, k.dim, k.gray);
   out.ambient = { color: dullColor(t.ambient, k.dim * 0.6, k.gray * 0.7), intensity: t.ambientIntensity * (1 - k.dim * 0.45) };
@@ -95,6 +99,29 @@ export function deriveEnvironment(env) {
   } else {
     out.fog = { ...out.fog, enabled: false };
   }
+  // 段階4: 雲・雨・ボリュームフォグ・雪の積もりへの連動（override 時は数値を触らない）
+  const c01 = v => Math.min(1, Math.max(0, v));
+  if (!out.cloud.override) {
+    const cloudByKind = {
+      clear: { enabled: true, coverage: c01(0.08 + 0.07 * s), high: 0.5, low: 0.2, storm: 0 },
+      cloudy: { enabled: true, coverage: c01(0.55 + 0.3 * s), high: 0.5, low: 0.8, storm: 0.15 },
+      rain: { enabled: true, coverage: c01(0.75 + 0.2 * s), high: 0.3, low: 0.9, storm: c01(0.55 + 0.35 * s) },
+      snow: { enabled: true, coverage: c01(0.5 + 0.25 * s), high: 0.4, low: 0.7, storm: 0.1 },
+      fog: { enabled: true, coverage: c01(0.4 + 0.3 * s), high: 0.3, low: 0.6, storm: 0 }
+    };
+    out.cloud = { ...out.cloud, ...cloudByKind[k.id] };
+  }
+  if (!out.rain.override) {
+    out.rain = k.id === 'rain'
+      ? { ...out.rain, enabled: true, rate: 900 * s, splash: c01(0.3 + 0.4 * s), puddleCoverage: c01(0.2 + 0.3 * s), wetness: c01(0.4 + 0.4 * s) }
+      : { ...out.rain, enabled: false };
+  }
+  if (k.id === 'fog') {
+    out.fog = { ...out.fog, volumetric: { ...out.fog.volumetric, enabled: true, strength: c01(0.3 + 0.4 * s), godrayStrength: Math.max(out.fog.volumetric.godrayStrength, 0.2) } };
+  }
+  out.snowAccumulation = k.id === 'snow'
+    ? { ...out.snowAccumulation, enabled: true, amount: c01(0.3 + 0.4 * s) }
+    : { ...out.snowAccumulation, enabled: false };
   return out;
 }
 

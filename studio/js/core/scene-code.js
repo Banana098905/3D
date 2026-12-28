@@ -8,7 +8,10 @@ import { sanitizeScreenUI, SCREEN_UI_KIND_IDS, SCREEN_UI_ANCHORS } from './scree
 import { soundKind, SOUND_KIND_IDS } from './sounds.js';
 import { sanitizeRuleItem, RULE_TRIGGER_IDS, RULE_ACTION_IDS } from './rules.js';
 import { sanitizeTerrainComponent, TERRAIN_BRUSH_MODE_IDS } from './terrain-patch.js';
+import { lightErrors, normalizeLightSettings } from './light.js';
+import { normalizeCameraFinish } from './camera-finish.js';
 import { sanitizeWeather, TIME_OF_DAY_IDS, WEATHER_KIND_IDS } from './weather.js';
+import { sanitizeFogVolume, normalizeFogVolume, normalizeSkyCloudRain, FOG_VOLUME_SHAPES } from './sky-cloud-rain.js';
 
 export const CODE_FORMAT = 'massive-engine-studio-code';
 export const CODE_VERSION = 1;
@@ -94,10 +97,12 @@ export function codeToScene(text, current, assets = {}) {
       if (!isObj(c)) { errs.push(p + ': { } が必要です'); continue; }
       if (type === 'Terrain') { if (!sanitizeTerrainComponent(c)) errs.push(p + ': 地形の形式が不正です（size / resolution / heights は (resolution+1) の2乗個の数値 / brush.mode は ' + TERRAIN_BRUSH_MODE_IDS.join(' / ') + '）'); }
       else checkType(c, defaultComponent(type), p, errs);
+      if (type === 'Light' && c.kind !== undefined && !['directional', 'point', 'spot'].includes(c.kind)) errs.push(p + '.kind: directional / point / spot で指定してください');
       if (type === 'Effect' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeEffectItem(it)) errs.push(p + '.items[' + k + ']: エフェクトの種類が不正です（kind / strength / enabled / color）'); });
       if (type === 'Animation' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeAnimationItem(it)) errs.push(p + '.items[' + k + ']: アニメーションの種類が不正です（kind / speed / amount / enabled）'); });
       if (type === 'Audio' && c.builtin !== undefined && c.builtin !== null && !soundKind(c.builtin)) errs.push(p + '.builtin: 内蔵音の種類が不正です（' + SOUND_KIND_IDS.join(' / ') + ' / null）');
       if (type === 'Rules' && Array.isArray(c.items)) c.items.forEach((it, k) => { if (!sanitizeRuleItem(it)) errs.push(p + '.items[' + k + ']: ルールの種類が不正です（trigger / action / target / value / text / sound / seconds / distance / repeat / enabled）'); });
+      if (type === 'FogVolume' && !sanitizeFogVolume(c)) errs.push(p + ': 局所霧の形式が不正です（shape は ' + FOG_VOLUME_SHAPES.join(' / ') + '、density / softness は 0〜1、color は #rrggbb）');
       if (type === 'ScreenUI' && !sanitizeScreenUI(c)) errs.push(p + ': 画面UIの種類が不正です（kind / text / anchor / x / y / width / height / fontSize / color / background / opacity / value / enabled）');
       const refs = [c.asset, c.physMaterial, c.props && c.props.map, c.props && c.props.normalMap, ...(type === 'Scripts' && Array.isArray(c.items) ? c.items.map(x => x && x.script) : [])];
       for (const r of refs) if (r && !assets[r]) errs.push(p + ': 存在しないアセット ' + r);
@@ -117,6 +122,17 @@ export function codeToScene(text, current, assets = {}) {
   }
   for (const k of SECTIONS) if (data[k] !== undefined) { checkType(data[k], current[k], k, errs); if (isObj(data[k])) next[k] = { ...clone(current[k]), ...data[k] }; }
   if (data.environment && data.environment.weather !== undefined && !sanitizeWeather(data.environment.weather)) errs.push('environment.weather: 天気の種類が不正です（timeOfDay は ' + TIME_OF_DAY_IDS.join(' / ') + '、kind は ' + WEATHER_KIND_IDS.join(' / ') + '）');
+  errs.push(...lightErrors(data.environment));
+  if (!errs.length && isObj(data.environment)) {
+    // light / post は一部だけ書かれていても、書かれていないキーは今の値を保つ
+    const merge = (a, b) => (isObj(a) && isObj(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => [k, k in b ? merge(a[k], b[k]) : a[k]])) : b);
+    for (const k of ['light', 'post']) if (data.environment[k] !== undefined) next.environment[k] = merge(clone(current.environment[k] || {}), data.environment[k]);
+    normalizeLightSettings(next.environment);
+    normalizeCameraFinish(next.environment);
+  }
+  // 空・雲・霧・雨（段階4）: 浅いマージで欠けた sky.atmosphere / fog.volumetric 等を補完し、不正値を寄せる
+  if (next.environment) next.environment = normalizeSkyCloudRain(next.environment);
+  for (const e of Object.values(next.entities)) if (e.components && e.components.FogVolume) e.components.FogVolume = normalizeFogVolume(e.components.FogVolume);
   if (errs.length) throw new Error(errs.slice(0, 12).join('\n') + (errs.length > 12 ? '\n…ほか ' + (errs.length - 12) + ' 件' : ''));
   return next;
 }
@@ -136,7 +152,7 @@ export function aiPrompt(code) {
 【形式】JSON。entities は1件=1オブジェクト。position は [x,y,z]（m、Yが上）、rotation は度、scale は倍率。parent は親の id（なければ null）。components は ${COMPONENT_TYPES.join(' / ')}。
 Animation コンポーネントは { items: [{ kind, speed, amount, enabled }] }、kind は ${ANIMATION_KIND_IDS.join(' / ')}、speed と amount は 0〜3。
 Audio コンポーネントは { asset, builtin, volume, loop, repeatInterval, pitch, playOnStart, spatial }、builtin は音源ファイルなしで鳴る内蔵音で ${SOUND_KIND_IDS.join(' / ')} / null（asset があればそちら優先）、volume は 0〜1、repeatInterval は繰り返し間隔の秒（0=なし、loop と併用）、pitch は 0.5〜2。
-Terrain コンポーネントは置ける地形で { size, resolution, heights, brush: { mode, radius, strength, targetHeight } }、heights は (resolution+1) の2乗個の数値（行=z、列=x、-size/2 から +size/2）、brush.mode は ${TERRAIN_BRUSH_MODE_IDS.join(' / ')}。heights の個数を変えるときは resolution と合わせること。\nRules コンポーネントはコードなしの決まりで { items: [{ trigger, action, target, value, text, sound, seconds, distance, repeat, enabled }] }、trigger は ${RULE_TRIGGER_IDS.join(' / ')}、action は ${RULE_ACTION_IDS.join(' / ')}、target は対象の id（null = 自分）、text の {score} は今の点に置き換わる。\nenvironment.weather は昼夜と天気のプリセットで { enabled, timeOfDay, kind, strength, animateTime }、timeOfDay は ${TIME_OF_DAY_IDS.join(' / ')}、kind は ${WEATHER_KIND_IDS.join(' / ')}、strength は 0〜2、enabled の間は空・霧・昼夜がプリセット優先になる。\nScreenUI コンポーネントは画面に重ねるUI 1個で { kind, text, anchor, x, y, width, height, fontSize, color, background, opacity, value, enabled }、kind は ${SCREEN_UI_KIND_IDS.join(' / ')}、anchor は ${SCREEN_UI_ANCHORS.map(a => a[0]).join(' / ')}、x/y は基準点からの px、value はバーの割合 0〜1。
+Terrain コンポーネントは置ける地形で { size, resolution, heights, brush: { mode, radius, strength, targetHeight } }、heights は (resolution+1) の2乗個の数値（行=z、列=x、-size/2 から +size/2）、brush.mode は ${TERRAIN_BRUSH_MODE_IDS.join(' / ')}。heights の個数を変えるときは resolution と合わせること。\nRules コンポーネントはコードなしの決まりで { items: [{ trigger, action, target, value, text, sound, seconds, distance, repeat, enabled }] }、trigger は ${RULE_TRIGGER_IDS.join(' / ')}、action は ${RULE_ACTION_IDS.join(' / ')}、target は対象の id（null = 自分）、text の {score} は今の点に置き換わる。\nFogVolume コンポーネントは局所霧で { shape, density, color, softness }、shape は sphere / box、density と softness は 0〜1、大きさは entity の scale。\nenvironment の空・雲・霧・雨は sky.atmosphere { enabled, scattering, haze, hazeNear, hazeFar, redness }、cloud { enabled, coverage, high, low, storm, windDirection, windSpeed, seed, baseHeight, thickness, shadowStrength, quality, override }、fog.volumetric { enabled, strength, godrayStrength, quality }、rain { enabled, rate, speed, streakLength, windDirection, windStrength, splash, puddleCoverage, wetness, dryTime, seed, quality, override }、snowAccumulation { enabled, amount, color }。quality は low / medium / high。cloud/rain の override が true の間は天気プリセットが数値を上書きしない。\nenvironment.weather は昼夜と天気のプリセットで { enabled, timeOfDay, kind, strength, animateTime }、timeOfDay は ${TIME_OF_DAY_IDS.join(' / ')}、kind は ${WEATHER_KIND_IDS.join(' / ')}、strength は 0〜2、enabled の間は空・霧・昼夜がプリセット優先になる。\nenvironment.light.sun は { mode: time/manual, azimuthDeg: -180〜180（0=-Z, +90=+X）, elevationDeg: -10〜90, link: 空・霧・環境光を太陽へ連動, discEnabled, discSizeDeg: 0.2〜30, glow: 0〜4 }。environment.light.shadow は { softness: 0〜4, darkness: 0〜1 }、environment.light.ao は { enabled, strength: 0〜3, radius: 0.05〜5 }。environment.post.toneMapping は { enabled, mode: aces/reinhard/filmic, exposure: 0〜16 }、environment.post.bloom は { enabled, threshold: 0〜10, intensity: 0〜5, iterations: 1〜6, softKnee: 0〜1, radius: 0〜8 }。天気プリセット(weather.enabled)中は太陽の手動指定と連動は使われない。\nenvironment.post のカメラ仕上げは味付け（post.enabled）とは独立に効く: antialias { enabled, mode: fxaa/msaa/both, samples: 1〜16 の整数, strength: 0〜2 }、depthOfField { enabled, focusDistance: 焦点距離m, focusRange: 焦点範囲m, aperture: 絞りF値, focalLength: レンズ焦点距離mm, maxBlur: 最大ぼかしpx }、motionBlur { enabled, strength: 0〜2, shutter: 0〜2, samples: 1〜64 の整数 }、vignette { enabled, strength: 0〜2, radius: 0〜2, softness: 0〜2 }、colorGrade { enabled, preset: custom/natural/warm/cool/vivid/mono, saturation: 0〜4, contrast: 0〜4, temperature: -2〜2, tint: -2〜2 }。colorGrade の preset は数値の目安で、実際の見た目は saturation 等の数値で決まる。\nLight の kind は directional / point / spot。spot は angle(外側の半角 1〜80度) と penumbra(0〜1) を持ち、向きはオブジェクトの前方(-Z)。castShadow の影は点光源2灯・スポット2灯まで。\nScreenUI コンポーネントは画面に重ねるUI 1個で { kind, text, anchor, x, y, width, height, fontSize, color, background, opacity, value, enabled }、kind は ${SCREEN_UI_KIND_IDS.join(' / ')}、anchor は ${SCREEN_UI_ANCHORS.map(a => a[0]).join(' / ')}、x/y は基準点からの px、value はバーの割合 0〜1。
 【変えてよい】名前・位置・回転・スケール・色などの値、エンティティの追加と削除。追加するときは id を重複させない。
 【変えない】format と version、既存の id、アセット参照。コメントは書かない。
 【返し方】シーン全体を省略せず、\`\`\`json のコードブロック1つで返す。

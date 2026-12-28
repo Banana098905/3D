@@ -147,7 +147,7 @@ input.rename { height: 18px; padding: 0 3px; }
 .field { display: flex; align-items: center; gap: 6px; padding: 2px 8px; min-height: 24px; } .flabel { width: 42%; flex: none; color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fctl { flex: 1; min-width: 0; } .fctl select, .fctl > input[type=text] { width: 100%; }
 .vec { display: flex; gap: 4px; } .vcell { display: flex; flex: 1; min-width: 0; align-items: center; } .vlabel { width: 14px; text-align: center; font-size: .8em; font-weight: 700; cursor: ew-resize; user-select: none; } .vlabel.c0 { color: var(--axis-x); } .vlabel.c1 { color: var(--axis-y); } .vlabel.c2 { color: var(--axis-z); }
 input.num { width: 100%; min-width: 0; text-align: right; font-family: var(--mono); } .inp-wrap { display: flex; align-items: center; gap: 3px; } .scrub { cursor: ew-resize; }
-.slider { display: flex; gap: 6px; align-items: center; } .slider input.num { width: 58px; flex: none; } .color { display: flex; gap: 6px; align-items: center; } .color input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--line2); background: none; } .color input.hex { width: 78px; font-family: var(--mono); }
+.slider { display: flex; gap: 6px; align-items: center; } .slider input[type=range] { flex: 1; min-width: 0; } .slider input.num { width: 58px; flex: none; } .color { display: flex; gap: 6px; align-items: center; } .color input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--line2); background: none; } .color input.hex { width: 78px; font-family: var(--mono); }
 .ref.drop select { outline: 2px dashed var(--accent); } .add-wrap { padding: 10px 8px; text-align: center; } .add-comp { width: 100%; padding: 6px; }
 .script-item { margin: 4px 8px; border: 1px solid var(--line2); border-radius: 4px; background: var(--bg2); } .si-head { display: flex; gap: 4px; align-items: center; padding: 4px; } .si-head .ref { flex: 1; } .si-head select { width: 100%; } .si-props { border-top: 1px solid var(--line2); padding: 4px 0; }
 /* ---- Project（アセット） ---- */
@@ -371,3 +371,10 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
 .guide-note { margin: 12px 0 0; color: var(--fg2); }
 .guide-dontshow { display: flex; align-items: center; gap: 2px; margin-top: 10px; color: var(--fg2); cursor: pointer; }
 @media (max-width: 560px) { .guide-grid { grid-template-columns: 1fr; } }
+
+/* 狭い画面: スライダー付きの項目はラベルの下に広げる（光の設定など） */
+@media (max-width: 500px) {
+  .field:has(.slider) { display: block; }
+  .field:has(.slider) .flabel { display: block; margin-bottom: 2px; }
+  .field .slider input[type=range] { flex: 1; min-width: 0; }
+}

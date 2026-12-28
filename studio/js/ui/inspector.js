@@ -21,7 +21,7 @@ import { probeScript } from '../runtime/script-host.js';
 import { SCRIPT_TEMPLATE } from '../editor/templates.js';
 import { icon } from './icons.js';
 
-const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）' };
+const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）', FogVolume: '局所霧' };
 const SHAPES = [['auto', '自動（メッシュに合わせる）'], ['box', 'Box'], ['sphere', 'Sphere'], ['capsule', 'Capsule'], ['plane', 'Plane（無限平面・静的）']];
 const JOINTS = [['fixed', 'Fixed（固定）'], ['hinge', 'Hinge（蝶番）'], ['spring', 'Spring（バネ）'], ['ball', 'Ball Socket（球関節）'], ['distance', 'Distance（距離固定）'], ['slider', 'Slider（スライダー）'], ['cone', 'Cone（円錐制限）']];
 
@@ -34,10 +34,12 @@ const SCHEMA = {
     { key: 'gltfPBR', label: 'glTFのPBR材質', t: 'bool', show: c => c.primitive === 'model', tip: 'glTFのメタリック・ラフネス・法線マップを使います（近似）。Material コンポーネントがある場合はそちらが優先されます' }
   ],
   Light: [
-    { key: 'kind', label: '種類', t: 'select', options: () => [['directional', 'Directional（平行光）'], ['point', 'Point（点光源）']], rebuild: true, tip: 'Spot ライトは MASSIVE ENGINE が未対応のため選べません' },
+    { key: 'kind', label: '種類', t: 'select', options: () => [['directional', 'Directional（平行光）'], ['point', 'Point（点光源）'], ['spot', 'Spot（スポット）']], rebuild: true },
     { key: 'color', label: '色', t: 'color' }, { key: 'intensity', label: '強さ', t: 'num', min: 0, step: 0.05 },
-    { key: 'range', label: '届く距離', t: 'num', min: 0.1, step: 0.5, show: c => c.kind === 'point' },
-    { key: 'castShadow', label: '影', t: 'bool', show: c => c.kind === 'directional', tip: '影は先頭の影つき方向光 1 灯のみ有効' },
+    { key: 'range', label: '届く距離', t: 'num', min: 0.1, step: 0.5, show: c => c.kind !== 'directional' },
+    { key: 'angle', label: '角度（半角 °）', t: 'num', min: 1, max: 80, step: 1, show: c => c.kind === 'spot' },
+    { key: 'penumbra', label: '縁のぼかし', t: 'num', min: 0, max: 1, step: 0.05, show: c => c.kind === 'spot' },
+    { key: 'castShadow', label: '影', t: 'bool', rebuild: true, tip: '方向光は先頭の 1 灯、点光源は 2 灯、スポットは 2 灯まで' },
     { key: 'shadowExtent', label: '影の範囲', t: 'num', min: 1, step: 1, show: c => c.kind === 'directional' && c.castShadow },
     { key: 'shadowMapSize', label: '影の解像度', t: 'select', options: () => [[512, '512'], [1024, '1024'], [2048, '2048'], [4096, '4096']], num: true, show: c => c.kind === 'directional' && c.castShadow },
     { key: 'shadowBias', label: 'Bias', t: 'num', step: 0.0001, precision: 5, show: c => c.kind === 'directional' && c.castShadow },
@@ -83,6 +85,12 @@ const SCHEMA = {
     { key: 'size', label: 'サイズ', t: 'num', min: 0.005, step: 0.01 }, { key: 'color', label: '色', t: 'color' }, { key: 'glow', label: '加算発光', t: 'bool' }, { key: 'direction', label: '放出方向', t: 'vec3' }, { key: 'gravity', label: '重力', t: 'vec3' },
     { key: 'drag', label: '抵抗', t: 'num', min: 0, step: 0.05 }, { key: 'radius', label: '発生半径', t: 'num', min: 0, step: 0.05 }, { key: 'capacity', label: '最大粒子数', t: 'int', min: 16, max: 100000 },
     { key: 'sizeOverLife', label: '寿命によるサイズ', t: 'select', options: () => [['shrink', '縮む'], ['none', '一定'], ['grow', '拡大']] }, { key: 'playOnStart', label: '開始時に再生', t: 'bool' }
+  ],
+  FogVolume: [
+    { key: 'shape', label: '形', t: 'select', options: () => [['sphere', '球'], ['box', '箱']], rebuild: true },
+    { key: 'density', label: '濃さ', t: 'range', min: 0, max: 1, step: 0.01 },
+    { key: 'color', label: '色', t: 'color' },
+    { key: 'softness', label: '縁のぼやけ', t: 'range', min: 0, max: 1, step: 0.01 }
   ],
   Scatter: [
     { key: 'count', label: '個数', t: 'int', min: 0, max: 500000 }, { key: 'shape', label: '範囲の形', t: 'select', options: () => [['rect', '矩形'], ['circle', '円']] }, { key: 'size', label: '範囲 (幅, 奥行)', t: 'vec2', min: 0.1 },
@@ -186,10 +194,13 @@ export class InspectorPanel {
       this._bind(get, ctl); body.push(row(spec.label, ctl, { tip: spec.tip || '' }).el);
       if (type === 'Mesh' && spec.key === 'primitive') this._meshParams(body, e, C, targets, edit);
     }
+    if (type === 'Light' && C.kind === 'spot') body.push(h('div.note.small', '向き = このオブジェクトの前方（-Z）。回転で調整します。影は 2 灯まで。'));
+    if (type === 'Light' && C.kind === 'point' && C.castShadow) body.push(h('div.note.small', '点光源の影は 6 面を描くため重めです。上限 2 灯を超えた分は影なしになり、Console に警告を出します。'));
     if (type === 'Light' && C.kind === 'directional') body.push(h('div.note.small', '向き = このオブジェクトの前方（-Z）。回転で調整します。'));
     if (type === 'Collider') body.push(h('div.note.small', 'コライダーのオフセットはエンジンが未対応です（形状の中心 = オブジェクトの原点）。'));
     if (type === 'RigidBody' && !e.components.Collider) body.push(h('div.note.small', 'Collider が無い場合はメッシュから自動でコライダーを作ります。'));
     if (type === 'Joint') body.push(h('div.note.small', 'Joint は両端に RigidBody/Collider が必要です。接続先が空ならワールドの固定点に取り付けます。アンカーはオブジェクトのローカル座標（スケール適用）。'));
+    if (type === 'FogVolume') body.push(h('div.note.small', '大きさは Transform のスケールで決まります。谷や水面の上など、霧をためたい場所に置いてください。'));
     if (type === 'Scatter') body.push(h('button', { onclick: () => st.viewport && st.viewport.rebuildScatters() }, '地形に合わせて再配置'), h('div.note.small', 'Mesh（プリミティブ）を 1 つの InstancedMesh で描画します。コライダーは付きません。'));
     if (type === 'Scripts') return this._scriptsSection(e, ids, targets);
     if (type === 'Mesh' && C.primitive === 'model' && C.asset && !st.assets.modelSync(C.asset)) body.push(h('div.small.dim', 'モデルを読み込み中…'));
@@ -591,6 +602,25 @@ export class InspectorPanel {
     add('メタリック', sliderInput({ value: P.metallic ?? 0, min: 0, max: 1, step: 0.01, onChange: v => set('metallic', v) }), 'metallic');
     add('ラフネス', sliderInput({ value: P.roughness ?? 0.5, min: 0, max: 1, step: 0.01, onChange: v => set('roughness', v) }), 'roughness');
     add('法線マップ', refInput({ value: P.normalMap || null, options: () => st.assets.list('texture').map(a => [a.id, a.name]), dropAssetTypes: ['texture'], onChange: v => set('normalMap', v) }), 'normalMap');
+    // 段階3: 水・ガラス・鏡（数値はスライダー＋直接入力。sliderInput は数値欄付き）
+    add('表面の種類', selectInput({ value: P.surfaceType || 'none', options: [['none', '通常'], ['glass', 'ガラス'], ['mirror', '鏡']], onChange: v => set('surfaceType', v) }), 'surfaceType', 'ガラス=屈折・色・すり・水滴、鏡=平面反射。水面は Environment の Water で設定します');
+    if ((P.surfaceType || 'none') === 'glass') {
+      const G = P.glass || {};
+      add('ガラス屈折率', numberInput({ value: G.ior ?? 1.5, min: 1, max: 2, step: 0.01, precision: 2, onChange: v => set('glass.ior', v) }), 'glass.ior');
+      add('ガラス厚み (m)', numberInput({ value: G.thickness ?? 0.08, min: 0, max: 2, step: 0.01, precision: 2, onChange: v => set('glass.thickness', v) }), 'glass.thickness');
+      add('ガラス色', colorInput({ value: G.tintColor || '#cfeef5', onChange: v => set('glass.tintColor', v) }), 'glass.tintColor');
+      add('ガラス色の濃さ', sliderInput({ value: G.tintStrength ?? 0.35, min: 0, max: 1, step: 0.01, onChange: v => set('glass.tintStrength', v) }), 'glass.tintStrength');
+      add('すりガラス', sliderInput({ value: G.frost ?? 0, min: 0, max: 1, step: 0.01, onChange: v => set('glass.frost', v) }), 'glass.frost', '代替: 9タップぼかし');
+      add('水滴', sliderInput({ value: G.droplet ?? 0, min: 0, max: 1, step: 0.01, onChange: v => set('glass.droplet', v) }), 'glass.droplet', '代替: 手続き法線パターン');
+      add('ガラス反射', sliderInput({ value: G.reflectionStrength ?? 0.55, min: 0, max: 1, step: 0.01, onChange: v => set('glass.reflectionStrength', v) }), 'glass.reflectionStrength');
+      add('ガラス屈折', sliderInput({ value: G.refractionStrength ?? 0.8, min: 0, max: 1, step: 0.01, onChange: v => set('glass.refractionStrength', v) }), 'glass.refractionStrength', '画面内だけ屈折します（PARTIAL）');
+    }
+    if ((P.surfaceType || 'none') === 'mirror') {
+      const M = P.mirror || {};
+      add('鏡の反射解像度', selectInput({ value: String(M.resolution ?? 1024), options: [['256','256'],['512','512'],['1024','1024'],['2048','2048']], onChange: v => set('mirror.resolution', +v) }), 'mirror.resolution');
+      add('鏡の反射の強さ', sliderInput({ value: M.strength ?? 1, min: 0, max: 1, step: 0.01, onChange: v => set('mirror.strength', v) }), 'mirror.strength');
+      add('鏡の色味', colorInput({ value: M.tintColor || '#ffffff', onChange: v => set('mirror.tintColor', v) }), 'mirror.tintColor');
+    }
     body.push(h('div.note.small', 'PBR は近似で、WebGL2 で確認しています（WebGPU は対象外）。metallicRoughness / emissive / occlusion テクスチャと sRGB 変換には未対応です。'));
     const saveBtn = asset ? h('button', { onclick: () => this._edit(() => { st.setEntityPath(targets, 'components.Material', { asset: null, props: Object.assign(defaultMaterialProps(), clone(asset.data)) }, { name: 'マテリアルを埋め込みに変換' }); }, true) }, 'アセットから切り離す（コピーして埋め込み）')
       : h('button', { onclick: () => { const a = st.assets.addMaterial(e.name + ' Material', clone(e.components.Material.props)); this._edit(() => st.setEntityPath(targets, 'components.Material.asset', a.id, { name: 'マテリアルをアセット化' }), true); } }, 'マテリアルアセットとして保存して再利用');
@@ -647,6 +677,6 @@ export class InspectorPanel {
   _addMenu(anchor) {
     const st = this.studio, have = st.primary ? st.scene.entities[st.primary].components : {};
     const group = (label, types) => ({ label, items: types.map(t => ({ label: COMP_LABEL[t], disabled: !!have[t], run: () => st.addComponent(t) })) });
-    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera', 'Terrain']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules'])], anchor);
+    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera', 'Terrain', 'FogVolume']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules'])], anchor);
   }
 }

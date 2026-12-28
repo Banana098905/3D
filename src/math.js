@@ -46,6 +46,16 @@ export const quat = {
     o[0] = s1 * c2 * c3 + c1 * s2 * s3; o[1] = c1 * s2 * c3 - s1 * c2 * s3;
     o[2] = c1 * c2 * s3 + s1 * s2 * c3; o[3] = c1 * c2 * c3 - s1 * s2 * s3; return o;
   },
+  /** 共役（単位四元数なら逆回転）。 */
+  conjugate(o, a) { o[0] = -a[0]; o[1] = -a[1]; o[2] = -a[2]; o[3] = a[3]; return o; },
+  /** 一般の逆四元数。 */
+  invert(o, a) { const l = a[0] * a[0] + a[1] * a[1] + a[2] * a[2] + a[3] * a[3] || 1; o[0] = -a[0] / l; o[1] = -a[1] / l; o[2] = -a[2] / l; o[3] = a[3] / l; return o; },
+  /** fromEuler と対になるオイラー角 (ラジアン, XYZ, out=[x,y,z])。ジンバル付近は y=±π/2 に張り付く。 */
+  toEuler(out, q) {
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    const m13 = 2 * (x * z + w * y), m23 = 2 * (y * z - w * x), m33 = 1 - 2 * (x * x + y * y), m12 = 2 * (x * y - w * z), m11 = 1 - 2 * (y * y + z * z);
+    out[1] = Math.asin(Math.max(-1, Math.min(1, m13))); out[0] = Math.atan2(-m23, m33); out[2] = Math.atan2(-m12, m11); return out;
+  },
   slerp(o, a, b, t) {
     let bx = b[0], by = b[1], bz = b[2], bw = b[3];
     let cos = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;

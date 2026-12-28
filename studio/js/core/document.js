@@ -10,14 +10,18 @@ import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js';
 import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js';
 import { defaultRulesComponent, normalizeRules } from './rules.js';
 import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js';
+import { defaultLight, defaultToneMapping, defaultBloom, normalizeLightSettings } from './light.js';
+import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignette, defaultColorGrade, normalizeCameraFinish } from './camera-finish.js';
 import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js';
+import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js';
+import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';
 export const FORMAT_VERSION = 1;
 
 export const PRIMITIVE_KINDS = ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus'];
-export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain'];
+export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain', 'FogVolume'];
 export const ASSET_TYPES = ['model', 'material', 'physmaterial', 'texture', 'script', 'audio', 'prefab', 'other'];
 /** アセット種別ごとの既定の最上位フォルダ（Project パネルのツリー） */
 export const ASSET_ROOT_FOLDERS = { model: 'Models', material: 'Materials', physmaterial: 'Materials', texture: 'Textures', script: 'Scripts', audio: 'Audio', prefab: 'Prefabs', other: 'Other Assets' };
@@ -25,14 +29,14 @@ export const ROOT_FOLDER_LIST = ['Models', 'Materials', 'Textures', 'Scripts', '
 
 /* ------------------------------------------------------------------ 既定値 */
 export function defaultMaterialProps() {
-  return { color: '#c8ccd4', emissive: '#000000', opacity: 1, map: null, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false };
+  return { color: '#c8ccd4', emissive: '#000000', opacity: 1, map: null, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false, surfaceType: 'none', glass: defaultGlassSettings(), mirror: defaultMirrorSettings() };
 }
 
 export function defaultComponent(type) {
   switch (type) {
     case 'Mesh': return { primitive: 'cube', params: {}, asset: null, castShadow: true, receiveShadow: true };
     case 'Material': return { asset: null, props: defaultMaterialProps() };
-    case 'Light': return { kind: 'point', color: '#ffffff', intensity: 1, range: 20, castShadow: false, shadowExtent: 30, shadowMapSize: 2048, shadowBias: 0.0006, shadowNormalBias: 0.03, cascades: 1 };
+    case 'Light': return { kind: 'point', color: '#ffffff', intensity: 1, range: 20, castShadow: false, shadowExtent: 30, shadowMapSize: 2048, shadowBias: 0.0006, shadowNormalBias: 0.03, cascades: 1, angle: 35, penumbra: 0.3 };
     case 'Camera': return { fov: 50, near: 0.1, far: 2000, primary: true };
     case 'RigidBody': return { type: 'dynamic', mass: 1, restitution: 0, friction: 0.5, linearDamping: 0, angularDamping: 0.01, gravityScale: 1, lockRotation: false, ccd: 'auto', allowSleep: true, group: 1, mask: 4294967295, velocity: [0, 0, 0], angularVelocity: [0, 0, 0] };
     case 'Collider': return { shape: 'auto', size: [1, 1, 1], radius: 0.5, halfLength: 0.5, isTrigger: false, physMaterial: null };
@@ -45,6 +49,7 @@ export function defaultComponent(type) {
     case 'ScreenUI': return defaultScreenUIComponent();
     case 'Rules': return defaultRulesComponent();
     case 'Terrain': return defaultTerrainComponent();
+    case 'FogVolume': return defaultFogVolumeComponent();
     case 'Scatter': return { count: 200, shape: 'rect', size: [40, 40], seed: 1, scaleMin: 0.8, scaleMax: 1.4, randomYaw: true, tiltDeg: 0, snapToTerrain: true, yOffset: 0, colorVariation: 0.1, maxDistance: 0 };
     default: throw new Error('未知のコンポーネント種別: ' + type);
   }
@@ -54,14 +59,18 @@ export function defaultEnvironment() {
   return {
     background: '#1b2a3d',
     ambient: { color: '#ffffff', intensity: 0.35 },
-    sky: { enabled: false, topColor: '#2661b8', horizonColor: '#b3d1eb', nightColor: '#020410', stars: true, starCount: 500 },
-    fog: { enabled: false, color: '#a6b8cc', density: 0.01, near: 20, far: 500, heightFalloff: 0, baseHeight: 0 },
-    water: { enabled: false, height: 0, size: 1000, color: '#286f91', opacity: 0.78, waveAmplitude: 0.08, waveFrequency: 0.35, waveLength: 12, segments: 48 },
+    sky: { enabled: false, topColor: '#2661b8', horizonColor: '#b3d1eb', nightColor: '#020410', stars: true, starCount: 500, atmosphere: defaultAtmosphere() },
+    fog: { enabled: false, color: '#a6b8cc', density: 0.01, near: 20, far: 500, heightFalloff: 0, baseHeight: 0, volumetric: defaultVolumetricFog() },
+    cloud: defaultCloud(),
+    rain: defaultRain(),
+    snowAccumulation: defaultSnowAccumulation(),
+    water: { enabled: false, height: 0, size: 1000, color: '#286f91', opacity: 0.78, waveAmplitude: 0.08, waveFrequency: 0.35, waveLength: 12, segments: 48, ...defaultWaterSettings() },
     dayNight: { enabled: false, time: 12, dayLength: 600, animate: true },
     weather: defaultWeather(),
     shadows: { enabled: true, mapSize: 2048 },
     quality: 'high',
-    post: { enabled: false, posterize: { enabled: false, levels: 6 }, dithering: { enabled: false, strength: 0.12 }, outline: { enabled: false, threshold: 0.12, color: [0, 0, 0] }, pixelation: { enabled: false, pixelSize: 3 } }
+    post: { enabled: false, posterize: { enabled: false, levels: 6 }, dithering: { enabled: false, strength: 0.12 }, outline: { enabled: false, threshold: 0.12, color: [0, 0, 0] }, pixelation: { enabled: false, pixelSize: 3 }, toneMapping: defaultToneMapping(), bloom: defaultBloom(), antialias: defaultAntialias(), depthOfField: defaultDepthOfField(), motionBlur: defaultMotionBlur(), vignette: defaultVignette(), colorGrade: defaultColorGrade() },
+    light: defaultLight()
   };
 }
 
@@ -250,6 +259,7 @@ export function validateScene(scene, assets = null) {
     if (e.components.Animation) { const before = (e.components.Animation.items || []).length, norm = normalizeAnimations(e.components.Animation); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なアニメーション項目を除去`); e.components.Animation = norm; }
     if (e.components.Audio) { const rawBuiltin = e.components.Audio.builtin, norm = normalizeAudio(e.components.Audio); if (rawBuiltin && !soundKind(rawBuiltin)) warns.push(`「${e.name}」の不正な内蔵音を除去`); e.components.Audio = norm; }
     if (e.components.ScreenUI) { const norm = normalizeScreenUI(e.components.ScreenUI); if (!norm) { warns.push(`「${e.name}」の不正な画面UIを除去`); delete e.components.ScreenUI; } else e.components.ScreenUI = norm; }
+    if (e.components.FogVolume) e.components.FogVolume = normalizeFogVolume(e.components.FogVolume);
     if (e.components.Terrain) { if (!sanitizeTerrainComponent(e.components.Terrain)) warns.push(`「${e.name}」の地形データを修復`); e.components.Terrain = normalizeTerrainComponent(e.components.Terrain); }
     if (e.components.Rules) { const before = (e.components.Rules.items || []).length, norm = normalizeRules(e.components.Rules); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なルール項目を除去`); for (const r of norm.items) if (r.target && !scene.entities[r.target]) { warns.push(`「${e.name}」のルールの対象が存在しないため自分に変更`); r.target = null; } e.components.Rules = norm; }
     const J = e.components.Joint; if (J && J.connected && !scene.entities[J.connected]) { warns.push(`「${e.name}」の Joint 接続先が存在しないため解除`); J.connected = null; }
@@ -264,6 +274,13 @@ export function validateScene(scene, assets = null) {
   scene.environment = Object.assign(defaultEnvironment(), scene.environment || {});
   if (scene.environment.weather && !sanitizeWeather(scene.environment.weather)) warns.push('不正な天気設定を既定に戻しました');
   scene.environment.weather = normalizeWeather(scene.environment.weather);
+  // 空・雲・霧・雨（段階4）: 旧プロジェクトのキー無し・不正値を補完/クランプする（water 等の他キーは保持される）
+  scene.environment = normalizeSkyCloudRain(scene.environment);
+  scene.environment.water = { ...defaultEnvironment().water, ...(scene.environment.water || {}), ...normalizeWaterSettings(scene.environment.water || {}) };
+  // 光（段階1）: light / post（toneMapping・bloom）の欠けたキーを補い、不正値を修復する
+  warns.push(...normalizeLightSettings(scene.environment));
+  // カメラ仕上げ（段階5）: post の新キー（antialias 等）を補い、不正値を修復する（post 他キーは保持）
+  warns.push(...normalizeCameraFinish(scene.environment));
   scene.terrain = Object.assign(defaultTerrain(), scene.terrain || {});
   scene.physics = Object.assign(defaultPhysics(), scene.physics || {});
   return warns;

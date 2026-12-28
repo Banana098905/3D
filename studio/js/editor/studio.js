@@ -169,7 +169,7 @@ export class Studio extends Emitter {
   /* ---------------- エンティティ作成 ---------------- */
   placementPoint() { return this.viewport ? this.viewport.placementPoint() : [0, 0, 0]; }
   _uniqueNameIn(parentId, base) { const names = siblingNames(this.scene, parentId); return uniqueName(base, n => names.includes(n)); }
-  /** kind: PRIMITIVE_KINDS | 'empty' | 'group' | 'directional' | 'point' | 'camera' | 'audio' | 'particles' | 'scatter' | 'model' */
+  /** kind: PRIMITIVE_KINDS | 'empty' | 'group' | 'directional' | 'point' | 'spot' | 'camera' | 'audio' | 'particles' | 'scatter' | 'terrain' | 'fog-volume' | 'glass' | 'mirror' | 'model' */
   makeEntity(kind, { position, parent = null, asset = null, name = null } = {}) {
     const pos = position || this.placementPoint(), C = {};
     let nm = name;
@@ -179,10 +179,12 @@ export class Studio extends Emitter {
       case 'group': nm = nm || 'Group'; break;
       case 'directional': C.Light = Object.assign(defaultComponent('Light'), { kind: 'directional', intensity: 0.9, castShadow: true }); nm = nm || 'Directional Light'; break;
       case 'point': C.Light = Object.assign(defaultComponent('Light'), { kind: 'point' }); nm = nm || 'Point Light'; break;
+      case 'spot': C.Light = Object.assign(defaultComponent('Light'), { kind: 'spot', intensity: 2, range: 15, castShadow: true }); nm = nm || 'Spot Light'; break;
       case 'camera': C.Camera = Object.assign(defaultComponent('Camera'), { primary: !Object.values(this.scene.entities).some(e => e.components.Camera) }); nm = nm || 'Camera'; break;
       case 'audio': C.Audio = Object.assign(defaultComponent('Audio'), { builtin: 'click' }); nm = nm || 'Audio Source'; break;
       case 'particles': C.Particles = defaultComponent('Particles'); nm = nm || 'Particle Emitter'; break;
       case 'terrain': C.Terrain = defaultComponent('Terrain'); C.Material = defaultComponent('Material'); C.Material.props = Object.assign(defaultMaterialProps(), { color: '#ffffff', vertexColors: true }); nm = nm || 'Terrain'; break;
+      case 'fog-volume': C.FogVolume = defaultComponent('FogVolume'); nm = nm || '局所霧'; break;
       case 'scatter': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'cone' }); C.Material = Object.assign(defaultComponent('Material'), { props: Object.assign(defaultMaterialProps(), { color: '#3f7a43' }) }); C.Scatter = defaultComponent('Scatter'); nm = nm || 'Scatter'; break;
       case 'ui-text': case 'ui-button': case 'ui-bar': case 'ui-panel': {
         const uiKind = kind.slice(3);
@@ -192,12 +194,22 @@ export class Studio extends Emitter {
         if (uiKind === 'panel') Object.assign(C.ScreenUI, { anchor: 'center', x: 0, y: 0, width: 320, height: 200, fontSize: 16, background: '#141a23', opacity: 0.85 });
         nm = nm || ({ text: 'UI Text', button: 'UI Button', bar: 'UI Bar', panel: 'UI Panel' })[uiKind]; break;
       }
+      case 'glass': case 'mirror': {
+        C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'plane' });
+        C.Material = defaultComponent('Material');
+        C.Material.props.surfaceType = kind; C.Material.props.doubleSided = true;
+        if (kind === 'glass') C.Material.props.opacity = 0.32;
+        nm = nm || (kind === 'glass' ? 'Glass' : 'Mirror'); break;
+      }
       case 'model': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'model', asset }); nm = nm || (this.assets.get(asset) ? this.assets.get(asset).name.replace(/\.[^.]+$/, '') : 'Model'); break;
       default: throw new Error('未知のオブジェクト種別: ' + kind);
     }
     const e = createEntity({ name: this._uniqueNameIn(parent, nm), position: pos, components: C });
     if (kind === 'directional') { e.rotation = [-50, -30, 0]; e.position = [pos[0], pos[1] + 5, pos[2]]; }
+    if (kind === 'spot') { e.rotation = [-90, 0, 0]; e.position = [pos[0], pos[1] + 5, pos[2]]; }
     if (kind === 'scatter') { e.position = [pos[0], pos[1], pos[2]]; }
+    if (kind === 'glass' || kind === 'mirror') { e.rotation = [90, 0, 0]; e.position = [pos[0], pos[1] + 1, pos[2]]; e.scale = [2.4, 1, 2.4]; }
+    if (kind === 'fog-volume') { e.scale = [14, 5, 14]; e.position = [pos[0], pos[1] + 2, pos[2]]; } // 霧の塊として見える初期サイズ（大きさは scale）
     return e;
   }
   create(kind, opts = {}) {

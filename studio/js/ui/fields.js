@@ -65,8 +65,8 @@ export function colorInput({ value = '#ffffff', onChange = () => {} } = {}) {
 }
 function toHex(v) { return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : '#ffffff'; }
 
-export function sliderInput({ value = 0, min = 0, max = 1, step = 0.01, onChange = () => {}, precision = 2 } = {}) {
-  const r = h('input', { type: 'range', min, max, step, value }), n = numberInput({ value, min, max, step, precision, onChange: (v, live) => { r.value = v; onChange(v, live); } });
+export function sliderInput({ value = 0, min = 0, max = 1, step = 0.01, onChange = () => {}, precision = 2, numMin = min, numMax = max } = {}) {
+  const r = h('input', { type: 'range', min, max, step, value }), n = numberInput({ value, min: numMin, max: numMax, step, precision, onChange: (v, live) => { r.value = v; onChange(v, live); } });
   r.addEventListener('input', () => { n.set(+r.value); onChange(+r.value, true); }); r.addEventListener('change', () => onChange(+r.value, false));
   return { el: h('div.slider', r, n.el), set(v) { r.value = v; n.set(v); } };
 }

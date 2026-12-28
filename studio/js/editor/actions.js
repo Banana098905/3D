@@ -2,6 +2,7 @@
  * アクション登録とメニューバーの構成。メニュー・ショートカット・コマンドパレットは同じアクション ID を共有する。
  * 拡張機能（plugins.js）も studio.registerAction() と addMenuItem() で同じ仕組みに参加できる。
  */
+import { openLightSample } from './light-sample.js';
 import { PRIMITIVE_KINDS } from '../core/document.js';
 import { PRIM_INFO } from '../core/primitives.js';
 import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js';
@@ -61,7 +62,7 @@ export function registerActions(app) {
   for (const [k, l] of [['grid', 'グリッド'], ['axes', 'ワールド軸'], ['icons', 'アイコン'], ['localAxes', 'ローカル軸'], ['sceneLights', 'シーンのライトを使う'], ['stats', '統計表示']]) A('view.toggle.' + k, l, 'View', () => st.viewport.setShow(k, !st.viewport.show[k]), { hidden: true });
   /* ---- Create ---- */
   for (const k of PRIMITIVE_KINDS) A('create.' + k, PRIM_INFO[k].label + ' を作成', 'GameObject', () => st.create(k));
-  for (const [k, l] of [['empty', '空のオブジェクト'], ['group', 'グループ'], ['directional', 'Directional Light'], ['point', 'Point Light'], ['camera', 'Camera'], ['audio', 'Audio Source'], ['particles', 'Particle Emitter'], ['scatter', 'Scatter'], ['ui-text', '画面UI: 文字'], ['ui-button', '画面UI: ボタン'], ['ui-bar', '画面UI: バー'], ['ui-panel', '画面UI: パネル'], ['terrain', '地形（筆で盛る・削る）']]) A('create.' + k, l + ' を作成', 'GameObject', () => st.create(k));
+  for (const [k, l] of [['empty', '空のオブジェクト'], ['group', 'グループ'], ['directional', 'Directional Light'], ['point', 'Point Light'], ['spot', 'Spot Light'], ['camera', 'Camera'], ['audio', 'Audio Source'], ['particles', 'Particle Emitter'], ['scatter', 'Scatter'], ['ui-text', '画面UI: 文字'], ['ui-button', '画面UI: ボタン'], ['ui-bar', '画面UI: バー'], ['ui-panel', '画面UI: パネル'], ['terrain', '地形（筆で盛る・削る）'], ['glass', 'ガラス板'], ['mirror', '鏡']]) A('create.' + k, l + ' を作成', 'GameObject', () => st.create(k));
   /* ---- Component ---- */
   for (const t of ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain']) A('comp.' + t, t + ' を追加', 'Component', () => st.addComponent(t), { enabled: hasSel });
   /* ---- Terrain ---- */
@@ -76,6 +77,7 @@ export function registerActions(app) {
   A('physics.joints', 'Joint を表示', 'Physics', () => st.viewport.setShow('joints', !st.viewport.show.joints));
   A('physics.bodyInfo', 'RigidBody 情報を表示', 'Physics', () => st.viewport.setShow('bodyInfo', !st.viewport.show.bodyInfo));
   A('physics.physMaterial', '物理マテリアルを作成', 'Physics', () => { const a = st.assets.addPhysMaterial('New Physics Material'); toast('物理マテリアル「' + a.name + '」を作成'); });
+  A('file.lightSample', '光の見本シーンを追加', 'File', async () => { await openLightSample(st); });
   A('env.panel', 'Environment パネルを表示', 'Window', () => app.layout.show('environment'));
   /* ---- Script ---- */
   A('script.new', '新規スクリプト…', 'Script', async () => { const n = await promptDialog('新規スクリプト', 'ファイル名', 'NewScript'); if (n) { const a = st.assets.addScript(n, SCRIPT_TEMPLATE); st.emit('openScript', { id: a.id }); } });
@@ -104,7 +106,7 @@ export function buildMenus(app) {
   const chk = (id, l, get) => Object.assign(act(id), { label: l, checked: get });
   const vp = () => st.viewport && st.viewport.show;
   const base = [
-    { label: 'File', items: [act('file.new'), act('file.open'), act('file.save'), { separator: true }, act('file.newScene'), act('file.renameScene'), act('file.rename'), act('file.settings'), { separator: true },
+    { label: 'File', items: [act('file.new'), act('file.open'), act('file.save'), { separator: true }, act('file.newScene'), act('file.lightSample'), act('file.renameScene'), act('file.rename'), act('file.settings'), { separator: true },
       { label: 'エクスポート', items: [act('file.exportZip'), act('file.exportScene'), act('file.exportEngineScene'), act('file.exportWeb'), act('file.exportHtml')] }, act('file.import'), act('file.aiChat'), act('file.codeExport'), act('file.codeImport'), act('file.importAssets'), { separator: true }, act('file.prefs')] },
     { label: 'Edit', items: [Object.assign(act('edit.undo'), { label: '元に戻す' + (st.undo.undoName ? '：' + st.undo.undoName : '') }), Object.assign(act('edit.redo'), { label: 'やり直し' + (st.undo.redoName ? '：' + st.undo.redoName : '') }), { separator: true }, act('edit.copy'), act('edit.paste'), act('edit.duplicate'), act('edit.delete'), { separator: true }, act('edit.selectAll'), act('edit.deselect'), act('edit.rename'), { separator: true }, act('edit.group'), act('edit.ungroup'), act('edit.prefab')] },
     { label: 'View', items: [act('view.focus'), act('view.maximize'), act('view.cameraView'), { separator: true },
