@@ -1,4 +1,9 @@
 /** Configurable post-processing stack. Effects are evaluated in registration order. */
+import {
+  DEFAULT_ANTIALIAS_SETTINGS, DEFAULT_DEPTH_OF_FIELD_SETTINGS, DEFAULT_MOTION_BLUR_SETTINGS,
+  DEFAULT_VIGNETTE_SETTINGS, DEFAULT_COLOR_GRADE_SETTINGS, DEFAULT_BLOOM_FINISH_SETTINGS,
+  ANTIALIAS_MODES, COLOR_GRADE_PRESET_NAMES
+} from './camera-finish.js';
 const EFFECT_DEFAULTS = {
   posterize: { enabled: false, levels: 6 },
   dithering: { enabled: false, strength: 0.12 },
@@ -6,8 +11,16 @@ const EFFECT_DEFAULTS = {
   pixelation: { enabled: false, pixelSize: 3 },
   // P3: HDR の圧縮。mode は 'aces' | 'reinhard' | 'filmic'
   toneMapping: { enabled: false, mode: 'aces', exposure: 1 },
-  // P3: 明部抽出 + ぼかし + 合成
-  bloom: { enabled: false, threshold: 0.8, intensity: 0.6, iterations: 3 }
+  // P3: 明部抽出 + ぼかし + 合成。段階5: softKnee（抽出の膝）/ radius（ぼかし半径倍率）
+  bloom: { enabled: false, threshold: 0.8, intensity: 0.6, iterations: 3, ...DEFAULT_BLOOM_FINISH_SETTINGS },
+  // 画面空間 AO（深度テクスチャから算出する近似。最終色に掛ける）
+  ao: { enabled: false, strength: 1, radius: 0.6 },
+  // 段階5: カメラの仕上げ（既定はすべて OFF。設定の詳細は camera-finish.js）
+  antialias: { ...DEFAULT_ANTIALIAS_SETTINGS },
+  depthOfField: { ...DEFAULT_DEPTH_OF_FIELD_SETTINGS },
+  motionBlur: { ...DEFAULT_MOTION_BLUR_SETTINGS },
+  vignette: { ...DEFAULT_VIGNETTE_SETTINGS },
+  colorGrade: { ...DEFAULT_COLOR_GRADE_SETTINGS }
 };
 
 export const TONEMAP_MODES = Object.freeze(['aces', 'reinhard', 'filmic']);
@@ -51,6 +64,38 @@ export class PostProcessPipeline {
       next.threshold = clamp(finite(next.threshold, 'threshold'), 0, 10);
       next.intensity = clamp(finite(next.intensity, 'intensity'), 0, 5);
       next.iterations = Math.max(1, Math.min(6, Math.round(finite(next.iterations, 'iterations'))));
+      next.softKnee = clamp(finite(next.softKnee === undefined ? DEFAULT_BLOOM_FINISH_SETTINGS.softKnee : next.softKnee, 'softKnee'), 0, 1);
+      next.radius = clamp(finite(next.radius === undefined ? DEFAULT_BLOOM_FINISH_SETTINGS.radius : next.radius, 'radius'), 0.25, 4);
+    }
+    if (name === 'ao') { next.strength = clamp(finite(next.strength, 'strength'), 0, 3); next.radius = clamp(finite(next.radius, 'radius'), 0.05, 5); }
+    if (name === 'antialias') {
+      if (!ANTIALIAS_MODES.includes(next.mode)) throw new RangeError('antialias.mode must be one of ' + ANTIALIAS_MODES.join(', '));
+      next.samples = Math.max(2, Math.min(8, Math.round(finite(next.samples, 'samples'))));
+      next.strength = clamp(finite(next.strength, 'strength'), 0, 1);
+    }
+    if (name === 'depthOfField') {
+      next.focusDistance = clamp(finite(next.focusDistance, 'focusDistance'), 0.1, 500);
+      next.focusRange = clamp(finite(next.focusRange, 'focusRange'), 0.1, 200);
+      next.aperture = clamp(finite(next.aperture, 'aperture'), 0.7, 22);
+      next.focalLength = clamp(finite(next.focalLength, 'focalLength'), 8, 200);
+      next.maxBlur = clamp(finite(next.maxBlur, 'maxBlur'), 0, 32);
+    }
+    if (name === 'motionBlur') {
+      next.strength = clamp(finite(next.strength, 'strength'), 0, 2);
+      next.shutter = clamp(finite(next.shutter, 'shutter'), 0, 1);
+      next.samples = Math.max(4, Math.min(24, Math.round(finite(next.samples, 'samples'))));
+    }
+    if (name === 'vignette') {
+      next.strength = clamp(finite(next.strength, 'strength'), 0, 1);
+      next.radius = clamp(finite(next.radius, 'radius'), 0, 1.5);
+      next.softness = clamp(finite(next.softness, 'softness'), 0.01, 1);
+    }
+    if (name === 'colorGrade') {
+      if (!COLOR_GRADE_PRESET_NAMES.includes(next.preset)) throw new RangeError('colorGrade.preset must be one of ' + COLOR_GRADE_PRESET_NAMES.join(', '));
+      next.saturation = clamp(finite(next.saturation, 'saturation'), 0, 2);
+      next.contrast = clamp(finite(next.contrast, 'contrast'), 0, 2);
+      next.temperature = clamp(finite(next.temperature, 'temperature'), -1, 1);
+      next.tint = clamp(finite(next.tint, 'tint'), -1, 1);
     }
     this.effects.set(name, next); this.revision++; return this;
   }

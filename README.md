@@ -1,16 +1,18 @@
+> **歴史的記録。現在の状態は FEATURE_MATRIX.md を参照。**（この文書は作成時点の内容で、その後更新されていません）
+
 # MASSIVE ENGINE 3.0（汎用3Dゲームエンジン）
 
 外部ライブラリ（Three.js 等）に依存しない、WebGL 2 ベースの汎用3Dゲームエンジンです。
 `<script>` タグ 1 本、または ES モジュールとして既存ページへ埋め込めます。旧試作版のAPIは互換モードで引き続き使えます。
 
-> **配布バンドルについて:** `dist/` とルートの生成済みJavaScriptバンドルは既存配布物を保護するため更新していません。配布バンドルは1.5.0、ソースツリーは3.0.0です。3.0.0のソースAPIを使うには、利用者側で依存関係を整えてビルドする必要があります。
-> **3.0の確認状況:** 追加したテストコードを含め、3.0ソースのテスト・ビルド・ブラウザ動作確認は実行していません。過去のテストレポートは旧ソース向けです。
+> **配布バンドルについて:** `dist/` とルートの生成済みJavaScriptバンドルは `npm run build` で3.0.0ソースから再生成済みです（`esbuild` が必要）。
+> **3.0の確認状況:** P5-F 時点で単体テスト **523/523 成功**（直列実行。Fluid 5 件を含む）。ブラウザテストは `run.mjs`（WebGL2）が 58 件中 **57件成功・1件失敗**（既知の間欠的 GL エラー。過去に 58/58 の回もあり、P2.1 ベースラインでも再現）、WebGPU の各 E2E は Apple M2 / Metal の実 GPU で合計 **93 件すべて成功**。Fluid と Soft Body は CPU 実行のみで、GPU ソルバは未実装（ブラウザ E2E も未追加）。`run15.mjs` は以前の実行で **13件** すべて成功。詳細は [TEST_REPORT.md](TEST_REPORT.md) を参照してください。
 
 > **最初に読んでください（正直な到達点）**
-> - 実ブラウザテストは **Chromium + ソフトウェア描画（SwiftShader）** でのみ実施しました。Firefox / Safari / 実 GPU / スマートフォンでは**未検証**です。手順は [docs/TESTING.md](docs/TESTING.md) の「あなたの環境で確認する」にあります。
+> - 実ブラウザテストは **Chromium**（WebGL2 は SwiftShader、WebGPU は Apple M2 の Metal）で実施しました。Firefox / Safari / 他 GPU / スマートフォンでは**未検証**です。手順は [docs/TESTING.md](docs/TESTING.md) の「あなたの環境で確認する」にあります。
 > - **BLOCKCRAFT のファイルは受け取っていないため、実ゲームとの統合テストは未実施**です。代わりに並行導入のための部品（`VoxelWorld`）と手順書 [docs/BLOCKCRAFT統合ガイド.md](docs/BLOCKCRAFT統合ガイド.md) を用意しました。
 > - 1.1 で検出専用の `CollisionWorld`（球/AABB/OBB/カプセル/平面、CCD は球のみ）を追加しました。`PhysicsWorld` は従来どおり「球と軸平行箱（回転なし）」の簡易エンジンです。フルの剛体物理エンジンではありません（[docs/LIMITATIONS.md](docs/LIMITATIONS.md)）。
-> - WebGPU は未実装です。
+> - WebGPU バックエンド（基本描画・Compute Core・GPU Particle）は実装済みで、WebGL2 と併存します。WebGL2 では GPU Compute / GPU Particle は `E_BACKEND_UNSUPPORTED` です（CPU で偽装しません）。
 > - **1.3 の Game Runtime Core**（ゲームループ・ECS・入力・シーン・ゲームオブジェクト）は既存エンジンの上に追加した層です。親子Transform行列は3.0の `World.getWorldMatrix()` で取得でき、`GameObjects.enableNodeHierarchySync()` でNode付き非剛体の直接親子を任意同期できます。物理座標のローカル化やNodeなし親Entityを挟む同期は行いません。`SceneManager.preload()` はデータ/アセットを先読みしますが、シーンオブジェクトの完全な裏生成や複数シーン同時実行には対応しません。その他の制限: 範囲検索は AABB 近似／ゲームパッド・タッチ・ポインターロックは実機未確認（旧版の確認範囲）／ECS は全規模で素の配列より速いわけではない（[docs/PERFORMANCE.md](docs/PERFORMANCE.md)）。詳細は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)。
 > - **1.5 の Open World Performance & Stability** は 1.4.0 の上に追加した層です（書き直しなし・1.4.0 の API とテストは維持）。地形生成の **Web Worker 化**、**Floating Origin**、LOD の改善（ジオモーフィング・クロスフェード）、ストリーミングの安定化（先読み等）、**Cascaded Shadow Maps** を追加しました。**検証は Node と Chromium + SwiftShader のみ**で、実 GPU・Firefox・Safari・スマートフォン実機は未検証です。Worker のブラウザでの性能優位は未実証（Node ではメインスレッド負荷の低下を実測）、1.5 同期モードは先読みのため 1.4.0 よりメインスレッド時間が増えます（`lookAhead: 0` で戻せます）。詳細は [TEST_REPORT_1.5](docs/TEST_REPORT_1.5.md) / [PERFORMANCE](docs/PERFORMANCE.md) / [LIMITATIONS](docs/LIMITATIONS.md)。
 > - **2.0 の汎用エンジン拡張**では、物理拘束、キャラクター/ナビゲーション、環境描画、CPUスキニング、投影デカール、更新可能な3D文字、Save/Load を追加・拡張しました。未実装範囲と既知の制限は [docs/LIMITATIONS.md](docs/LIMITATIONS.md)、変更内容は [CHANGELOG.md](CHANGELOG.md) を参照してください。
@@ -79,6 +81,26 @@ sun.shadow.cascades = 3;                          // カスケードシャドウ
 ```
 デモ: `examples/worker-terrain-demo.html`（Worker ON/OFF 比較）・`floating-origin-demo.html`（2,000 km 先で ON/OFF 比較）・`lod-compare-demo.html`・`large-world-demo.html`（Worker + Origin + CSM の探索）。比較ベンチ: `bench/worker-compare.html`。
 
+## 3.0 ソース拡張（Core Foundation・形式・応用 API）
+
+3.0 ソースに対して、公開 API から使える次の機能を追加しました（単体テスト済み）。
+
+- **Core Foundation**: `ModuleManager`（依存解決・ライフサイクル・プラグイン）、`Config`、`Logger`、`API_VERSION`。`engine.modules` / `engine.config` / `engine.log` / `engine.initialize()` / `engine.use(plugin)`。→ [docs/CORE_FOUNDATION.md](docs/CORE_FOUNDATION.md)
+- **アセット形式**: STL（ASCII/バイナリ・書き出し可）、PLY（ASCII/バイナリ）、GLB/glTF 2.0（メッシュ部分集合）、Radiance HDR。`ResourceManager.loadSTL/loadPLY/loadGLTF/loadHDR`。→ [docs/ASSET_FORMATS.md](docs/ASSET_FORMATS.md)
+- **Geometry**: `torus` / `cone` / `capsule` / `circle` / `ring`、`applyMatrix` / `weldVertices` / `toNonIndexed` / `flipWinding`。
+- **IK**: `CCDSolver` / `TwoBoneIK` / `Skeleton.solveIK()`。
+- **物理**: `SAPBroadphase`（`CollisionWorld` / `RigidBodyWorld` で `broadphase: 'sap'`）。
+- **オクルージョンカリング**: `SoftwareOcclusionCuller` と `engine.enableOcclusionCulling()`（既存 `visibilityFilter` フックへ接続）。
+- **Renderer Architecture / WebGPU（P2）**: 共通バックエンドインターフェース、`BackendManager`、WebGL2 バックエンド、WebGPU バックエンド（基本描画 v1）、能力検出、リソース抽象。
+  ```js
+  const engine = new MassiveEngine.Engine({ canvas, backend: 'webgpu' });
+  await engine.initializeAsync();
+  ```
+  WebGPU は未検証の実 GPU があるほか、影・ポストプロセス・GPU スキニング等は未実装です。Native バックエンドは未実装。
+  詳細は [WEBGPU_GUIDE.md](WEBGPU_GUIDE.md) / [RENDERER_ARCHITECTURE.md](RENDERER_ARCHITECTURE.md) / [BACKEND_GUIDE.md](BACKEND_GUIDE.md) / [CAPABILITY_SYSTEM.md](CAPABILITY_SYSTEM.md)。
+  デモ: `examples/webgpu-demo.html`。
+- → 応用 API の詳細: [docs/ADVANCED_API.md](docs/ADVANCED_API.md)
+
 ## 同梱物
 
 | パス | 内容 |
@@ -104,6 +126,7 @@ sun.shadow.cascades = 3;                          // カスケードシャドウ
 | `src/world/` | 1.4: ストリーミング（地形生成・ローダ・LOD・カリング・メモリ・物理・Entity・計測） |
 | `src/collision/heightfield.js` | 1.4: 高さ場コライダ（静的専用の新しい剛体形状） |
 | `examples/open-world-demo.html` | 1.4: 遊べるオープンワールドデモ（デバッグパネル別枠） |
+| `examples/core-modules-demo.html` | 3.0 拡張: Core Foundation・新 Geometry・IK・オクルージョンカリングの統合デモ |
 | `bench/streaming-bench.mjs` | 1.4: ストリーミングベンチ（Node・描画なし） |
 | `src/world/worker-pool.js` ほか | 1.5: Worker プール・地形ジョブ・Floating Origin・プール・負荷監視 |
 | `examples/worker-terrain-demo.html` ほか 3 つ | 1.5: Worker 地形／Floating Origin／LOD 比較／大規模探索デモ |
@@ -131,6 +154,19 @@ npm run bench:v15        # 1.5: 1.4.0 / 1.5 同期 / 1.5 Worker の比較（Node
 
 ## ドキュメント
 
+### 引き継ぎ資料（リポジトリ直下）
+- [DEVELOPMENT_REPORT.md](DEVELOPMENT_REPORT.md) — 開発・変更の総括と現在の状態
+- [API_INVENTORY.md](API_INVENTORY.md) — 公開 API / 内部 API の一覧
+- [FEATURE_MATRIX.md](FEATURE_MATRIX.md) — 機能の実装状況マトリクス
+- [TEST_REPORT.md](TEST_REPORT.md) — 実行したテストと結果
+- [ARCHITECTURE.md](ARCHITECTURE.md) — アーキテクチャと依存関係
+- [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — 既知の問題と技術的制約
+- [NEXT_ROADMAP.md](NEXT_ROADMAP.md) — 優先順位付きの次の作業
+- [RENDERER_ARCHITECTURE.md](RENDERER_ARCHITECTURE.md) — マルチバックエンド描画アーキテクチャ（P1）
+- [BACKEND_GUIDE.md](BACKEND_GUIDE.md) — バックエンドの使い方・追加手順
+- [CAPABILITY_SYSTEM.md](CAPABILITY_SYSTEM.md) — GPU 能力検出と 3 段階分類
+
+### API・ガイド
 - [1.5 API 仕様（追加・変更分）](docs/API_1.5.md)
 - [Worker 地形生成（1.5）](docs/WORKER_TERRAIN.md)
 - [Floating Origin（1.5）](docs/FLOATING_ORIGIN.md)
@@ -150,17 +186,3 @@ npm run bench:v15        # 1.5: 1.4.0 / 1.5 同期 / 1.5 Worker の比較（Node
 - [試作版 2.0 からの移行](docs/MIGRATION.md)
 - [BLOCKCRAFT 統合ガイド](docs/BLOCKCRAFT統合ガイド.md)
 - [サードパーティ・ライセンス](THIRD_PARTY.md)
-
-## MASSIVE ENGINE STUDIO（統合制作環境）
-
-この配布物には、ブラウザ上でシーンを編集・実行する **MASSIVE ENGINE STUDIO** を同梱しています。
-
-- 起動ページ: `studio/index.html`
-- 起動方法・公開方法: [docs/STUDIO_README.md](docs/STUDIO_README.md) / [docs/STUDIO_DEPLOY.md](docs/STUDIO_DEPLOY.md)
-- 操作方法: [docs/STUDIO_USER_GUIDE.md](docs/STUDIO_USER_GUIDE.md)
-- API・拡張: [docs/STUDIO_API_REFERENCE.md](docs/STUDIO_API_REFERENCE.md)
-- 既知の制限: [docs/STUDIO_LIMITATIONS.md](docs/STUDIO_LIMITATIONS.md)
-
-STUDIO は `studio/js/core/engine-loader.js` からエンジンを読み込みます。読み込み順は、ルートの `massive-engine.mjs`、ルートの `src/index.js`、STUDIO 同梱の `studio/vendor/massive-engine-src/index.js` です。この配布物では `src/` が 3.0.0 なので、通常はルートの `src/index.js` が選択されます。ビルド済みバンドルは今回生成していません。
-
-**検証状況:** 今回はファイル統合と静的な内容確認のみです。テスト、ビルド、ブラウザ起動、デモ実行、ベンチマーク、動作検証は行っていません。STUDIO の実動作は未確認です。`file://` ではなく HTTP(S) サーバーまたは GitHub Pages で開いてください。

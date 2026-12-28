@@ -1,6 +1,36 @@
+> **歴史的記録。現在の状態は FEATURE_MATRIX.md を参照。**（この文書は作成時点の内容で、その後更新されていません）
+
 # 変更履歴
 
 ## 3.0.0 — ECS ワールド変換 APIとシーン先読み（ソース版）
+- 追加（P5-G Physics Integration / Final QA）: `engine.physicsSimulation`（`PhysicsSimulation`）と `PhysicsBackendManager` / `PhysicsScheduler` / `PhysicsPipeline` / `PhysicsResourceManager` / `PhysicsDebugRenderer` / `PHYSICS_SYSTEMS` / `PHYSICS_PIPELINE_STAGES` / `SIMULATION_MODES`。Rigid / Soft Body / Particle / Fluid を 1 つの固定ステップパイプラインで駆動し、12 段階の計測・能力表示・リソース集計・デバッグ情報を提供。Unified Physics Lab、単体 5 + 実 GPU 3 テスト。P5-E はこの環境に実体が無いため未統合。
+- 追加（P5-F Fluid Foundation）: `engine.fluids`（`FluidSimulationManager`）と `FluidWorld` / `FluidSolver` / `FluidParticle` / `FluidMaterial` / `FluidField` / `FluidGrid` / `FluidBoundary` / `FluidEmitter` / `FluidCollider` / `FluidRendererBridge` / `FluidBuffer`。CPU SPH（密度・圧力・圧力力・粘性・表面張力基盤・重力・境界・積分・固定ステップ・substeps）、Uniform Grid 近傍探索、Fluid Lab、単体 5 テスト、CPU ベンチ。**GPU ソルバは未実装**で effectiveMode は常に cpu。
+- 追加（P5-D Soft Body）: `engine.softBodies`（`SoftBodyManager`）と `SoftBody` / `SoftBodyWorld` / `SoftBodyNode` / `SoftBodyConstraint` / `SoftBodyMaterial` / `SoftBodySolver` / `SoftBodyBuffer`。CPU XPBD（構造・曲げ Distance 拘束、固定ステップ、substeps、反復、stiffness/compliance、Plane/Sphere/Box Collider、法線再計算、Geometry 反映）。Soft Body Lab、単体 5 テスト、CPU ベンチ。**GPU ソルバは未実装**で effectiveMode は常に cpu。
+- 追加（P5-C GPU Collision Detection）: `broadphasePairs`（SAP / Spatial Hash / BVH / AUTO）、`GPUComputeBroadphase`（WebGPU Spatial Hash）、`pairKey` / `canCollide` / `BROADPHASE_MODES`。Narrow Phase（Sphere / AABB / Plane）、Contact 生成、Layer / Mask / Trigger、Begin / Stay / End イベント、GPU Collision Detection Lab、ベンチ、単体 3 + 実 GPU 3 テスト。GPU は Broad Phase のみで、Narrow Phase / Solver は CPU。
+- 追加（P5-B GPU Rigid Body）: `GPURigidBody` ハンドル、Sphere / AABB Box / Plane、CPU Broadphase（SAP）/ Narrowphase / Impulse 応答（反発・摩擦・位置補正）、CPU Constraint（Distance / Fixed / Hinge 近似）、`stepAsync()` による GPU 積分 + CPU Collision/Constraint の Hybrid、Lab、単体 6 + 実 GPU 5 テスト、100〜50,000 body ベンチ。GPU は積分のみで、衝突を GPU で解いたとは報告しない。WebGL2 は CPU Solver。
+- 追加（P5-A GPU Physics Architecture）: `engine.gpuPhysics`（`GPUPhysicsManager`）と `GPUPhysicsWorld` / `GPUStateBuffer` / `GPUPhysicsBuffer` / `GPUPhysicsScheduler` / `GPUPhysicsPipeline` / `GPUPhysicsResourceManager`。WebGPU Compute による剛体状態の積分（force/velocity/position/rotation、地面平面、AABB）、固定ステップ・accumulator・substeps、CPU ミラーとのハイブリッド実行、既存 PhysicsWorld との import/export、InstancedMesh matrix への GPU 直接出力（描画 readback なし）。Physics Lab、単体 8 + 実 GPU 5 テスト。WebGL2 は CPU ミラーで effectiveMode を明示。
+- 追加（P4-D Advanced Rendering Integration & Final QA）: `engine.advanced`（`AdvancedRenderingManager`）と `ADVANCED_RENDERING_MODES` / `ADVANCED_RENDERING_FEATURES` / `ADVANCED_RENDERING_PIPELINE`。P4-A〜C と P3 系の設定・能力・統計を一元化。Advanced Rendering Lab、12 段階パイプライン文書、統合 QA（Resize/HZB 参照順序の修正、300 フレーム連続動作、Device Lost、WebGL2 フォールバック）。Studio はリポジトリに実体が無いため未検証と明記。
+- 追加（P4-C GPU Driven Rendering）: `engine.gpuDriven`（`GPUDrivenManager`）と `GPUSceneData` / `GPUObjectBuffer` / `GPUInstanceBuffer` / `GPUMeshletBuffer` / `GPUVisibilityBuffer` / `GPUDrawCommandBuffer` / `GPUDrivenPipeline`。WebGPU で Object ごとの LOD 選択、Cluster/Meshlet の Frustum/AABB/Cone/HZB 判定、Material group ごとの Draw Command 生成、Indirect Draw までを GPU で実行。Command overflow 対策、CPU コマンド生成フォールバック、動的 Transform の差分更新。GPU Driven Lab・ベンチ・単体 6 + 実 GPU 9 テスト。WebGL2 は通常描画を維持。
+- 追加（P4-B Meshlet / Cluster Culling）: `MeshletBuilder` / `Meshlet` / `MeshletCluster` / `MeshletHierarchy` / `MeshletLODSelector` / `MeshletVisibilityBuffer` / `MeshletCullingPipeline` / `MeshletManager`（`engine.meshlets`）。Geometry から Meshlet を生成し、Cluster 階層・境界球/AABB・Normal Cone・複数 LOD を管理。WebGPU では Cluster → Meshlet の 2 段 Compute で Frustum / AABB / Cone / HZB を判定し、可視 Meshlet を compaction して Indirect Draw。Meshlet Render Pipeline は storage buffer から頂点を取得し既存 Fragment Shader を再利用。WebGL2 は通常 Mesh 描画へフォールバック。Meshlet Lab・ベンチ・単体 7 + 実 GPU 8 テスト。
+- 追加（P4-A Occlusion Culling / HZB）: `engine.culling.setOcclusionMode()` / `setFrustumCulling()` と `HierarchicalZBuffer` / `OCCLUSION_MODES`。WebGPU で深度から HZB mip チェーンを生成し、InstancedMesh の Compute 判定で Occlusion を適用、可視インスタンスの compaction と Indirect Draw へ統合。カメラ変化時の自動無効化・マージン・バイアス・画面サイズ制限で保守的に判定。CPU HZB とベンチ、Occlusion Culling Lab、単体 6 + 実 GPU 7 テスト。WebGL2 は `off` を明示。
+- 追加（P3-E GPU Compute Integration）: Particle + Culling + Skinning を同一 Scene で統合（統合デモ・統合テスト 5 件）。Skinning の法線を逆転置へ改善、動的 Bounds（ボーン AABB 変換）を追加、glTF animation channel を clip 化、CPU カリングを最適化（100K で約 3.7 倍）。大規模ベンチ（Particle/Culling 100K、Skinning 120K + 4 キャラ）、Device Lost 中の readback 中断、`GPU_RESOURCE_MANAGEMENT.md` / `GPU_BENCHMARKS.md` / `GPU_COMPATIBILITY.md` / `COMPATIBILITY_REPORT.md` を追加。
+- 追加（P3-D GPU Skinning）: `engine.skinning`（`SkinningManager`）と `GPUSkinningSystem`。既存 Skeleton の Joint Matrix を `computeJointMatrices()` で共通化し、頂点の Linear Blend Skinning（position/normal）を WebGPU Compute で実行。GPU 出力バッファを Renderer が直接頂点入力に使う（readback なし）。`JointMatrixBuffer` は変更行列範囲のみ upload。CPU/GPU/Auto モード、WebGL2 は CPU へ明示フォールバック。glTF の JOINTS_0/WEIGHTS_0 と skin 階層を取り込み。デモ A/B・ベンチ・単体 7 + 実 GPU 9 テスト。
+- 追加（P3-C GPU Frustum Culling）: `engine.culling`（`CullingManager`）と `GPUCullingSystem`。`FrustumPlane` / `BoundingSphere` / `BoundingBox`、`CullingBuffer` / `CullingPipeline` / `VisibilityResult`。WGSL Compute で Sphere/AABB を可視判定し、`InstancedMesh` では可視インスタンスを compaction して `drawIndirect` / `drawIndexedIndirect` の instanceCount を GPU が書く。モードは disabled/cpu/gpu/auto。WebGL2 は GPU を偽装せず CPU へフォールバック。デモ・ベンチ・単体 8 + 実 GPU 7 テスト。
+- 追加（P3-B GPU Particle）: `engine.particles.create()` と `GPUParticleSystem`。WGSL Compute による粒子の発生・更新・寿命・リサイクルを GPU storage buffer 上で実行し、同じバッファをインスタンシング billboard として既存 WebGPU RenderPass で描画（描画時の CPU readback なし）。Point/Sphere/Box/Cone emitter、6 プリセット（fire/smoke/sparks/magic/dust/rain）、デモ、ベンチマーク、モック 11 + 実 GPU 11 テスト。WebGL2 は `E_BACKEND_UNSUPPORTED`。
+- 追加（P3-A Compute Core）: `ComputePipeline` / `ComputeBindGroup` / `StorageBuffer` と WebGPU の Compute API（`createComputePipeline`, `createStorageBuffer`, `dispatchCompute`, `readStorageBuffer`, `copyStorageBuffer`, `resizeStorageBuffer`）。WebGL2 は `E_BACKEND_UNSUPPORTED`（CPU で偽装しない）。`Engine.isComputeSupported`。
+- 追加（P1 Renderer Architecture）: 共通描画インターフェース `RendererBackend` / `assertRendererBackend` / `RENDERER_INTERFACE`。`BackendManager` によるバックエンド選択（auto/webgl2/webgpu/native）と状態管理。WebGL2 は `WebGL2Backend` として統合し、既存 `WebGL2Renderer` の描画をそのまま継承。能力検出 `detectWebGL2Capabilities` / `detectEnvironmentCapabilities`（core/enhanced/optional の 3 段階）。リソース抽象 `BufferResource` / `TextureResource` / `ShaderResource` / `RenderTargetResource` と `ResourceRegistry`。WebGPU / Native は未実装として明示エラー（WebGL2 への偽装なし、明示許可時のみフォールバック）。
+- 追加（P1）: `Engine` に `backend` / `allowBackendFallback` オプション、`backendManager` / `backendName` / `capabilities` を追加。既存の `engine.renderer` API は維持。
+- 追加（P1）: ドキュメント `RENDERER_ARCHITECTURE.md` / `BACKEND_GUIDE.md` / `CAPABILITY_SYSTEM.md`。
+- 追加（3.0 拡張）: Core Foundation。`ModuleManager`（依存解決・初期化順・start/stop/dispose・エラー集約）、プラグイン機構（`use`）、`Config`（スキーマ検証・変更通知・freeze）、`Logger`（レベル/スコープ/履歴/sink）、`API_VERSION` と `isApiCompatible()`。`Engine` に `modules` / `config` / `log` / `initialize()` / `use()` / `getModule()` / `setScene()` / `setCamera()` / `disposeAsync()` を追加。
+- 追加（3.0 拡張）: アセット形式。STL（ASCII/バイナリ・読み書き）、PLY（ASCII/バイナリ LE/BE）、glTF 2.0/GLB（メッシュ部分集合・ノード変換・マテリアル参照）、Radiance HDR（RGBE/フラット/RLE）。`ResourceManager.loadSTL/loadPLY/loadGLTF/loadHDR` と解放 API。
+- 追加（3.0 拡張）: `Geometry.torus/cone/capsule/circle/ring` と `applyMatrix()` / `weldVertices()` / `toNonIndexed()` / `flipWinding()`。`fromParams` が新プリミティブに対応。
+- 追加（3.0 拡張）: IK。`CCDSolver`（任意チェーン・maxAngle・weight・limits）、`TwoBoneIK`（poleTarget）、`Skeleton.solveIK()`。`quat.conjugate/invert/toEuler` を追加。
+- 追加（3.0 拡張）: `SAPBroadphase`。`CollisionWorld` / `RigidBodyWorld` で `broadphase: 'sap'` を指定可能。
+- 追加（3.0 拡張）: `SoftwareOcclusionCuller` と `Engine.enableOcclusionCulling()` / `disableOcclusionCulling()`。既存の `renderer.visibilityFilter` フックへ合成。
+- 修正: `SkySystem` の `smoothstep` 未定義参照。Sleeping 中の接触 Stay イベントが数ステップで途切れる問題（永続ペア管理）。
+- 確認: P1 最終実行で単体テスト 426/426 成功、ブラウザテストは `run.mjs` 58 件中 57 成功・1 失敗（既知の間欠的 GL エラー。当該テストは単独で 10/10 成功）と `run15.mjs` 13 件全成功（Chromium + SwiftShader）。以前の実行では既存のタイミング依存ストリーミングテスト 2 件が環境負荷で落ちることがあった（ベースラインでも再現）。
+- 互換性: 既存 API・既定挙動は維持。`VERSION` は 3.0.0 のまま（API_VERSION は '3.0'）。
+
 - 追加: `World.getWorldMatrix(entity, transformComponent, out)` で ECS 親階層の TRS 変換を合成。親に Transform がない場合は単位変換として扱い、既存のローカル Transform データと親子APIは変更しない。
 - 互換性: 既存APIは維持。生成済みの `dist/` とルートバンドルは更新していないため、バンドル版は1.5.0、ソース版は3.0.0。
 - 制限: ECS行列は問い合わせ時に計算する。Node連携は任意で、Node付き非剛体親子だけを同期する。物理座標をローカル化する用途には使わない。
@@ -102,8 +132,7 @@
 ## 1.0.0
 初版（試作版 2.0 からの汎用化）。
 
-## 3.0.0 — MASSIVE ENGINE STUDIO 統合パッケージ
-- 追加: ブラウザ上の統合制作環境 `studio/` と関連ドキュメントを同梱。
-- 追加: Studio のエンジン読み込み経路として、3.0.0 の `src/` を優先利用し、同梱ソースをフォールバックとして保持。
-- 変更: なし（エンジン本体 `src/` は変更していません）。
-- 確認: ZIP内容・ファイル衝突・ソース複製の一致を静的に確認。テスト、ビルド、ブラウザ実行、デモ、ベンチマーク、動作検証は未実施。
+
+## 光の土台（段階1）
+- 追加: sun.js、太陽円盤、SpotLight、点/スポット影、影の柔らかさ・濃さ、AO。詳細は docs/LIGHT_FOUNDATION.md
+- 修正: カスケード影の欠け、星が手前の物を透ける、トーンマッピング/ブルームが LDR で処理される
