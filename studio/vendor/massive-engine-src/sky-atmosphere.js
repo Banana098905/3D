@@ -160,6 +160,13 @@ export class AtmosphereSky extends SkySystem {
     return this;
   }
 
+  /** Studio 共通の update(dt, camera) 形式。親 SkySystem.update(camera) と両対応。
+   *  以前は override が無く dt(数値)が camera として渡り getWorldPosition で落ちた。 */
+  update(dtOrCamera, camera = null) {
+    const cam = camera || (dtOrCamera && typeof dtOrCamera === 'object' ? dtOrCamera : null);
+    return super.update(cam);
+  }
+
   setTime(hours) {
     super.setTime(hours);
     // super.setTime は従来グラデーションで頂点色を書くため、大気有効時は上書きする。
