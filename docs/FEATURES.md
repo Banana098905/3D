@@ -1,3 +1,5 @@
+> **歴史的記録。現在の状態は FEATURE_MATRIX.md を参照。**（この文書は作成時点の内容で、その後更新されていません）
+
 # 実装済み／未実装の機能一覧
 
 凡例: ✅ 実装し、テストで確認済み ／ 🟡 実装済みだが確認範囲が限定的 ／ ❌ 未実装
@@ -129,6 +131,43 @@ Firefox/Safari/実 GPU/モバイルでの動作確認。
 ## 1.3 追加分（Game Runtime Core）— 詳細は [GAME_RUNTIME.md](GAME_RUNTIME.md)
 実装済み: ゲームループ（Update/FixedUpdate/LateUpdate/Render・固定刻み・FPS 上限・一時停止・速度変更・タブ非表示・暴走防止）／ECS（クエリ・システム・親子・タグ/レイヤー・プレハブ・プール）／入力（アクション・軸・マップ・視点・ポインター・タッチ・ゲームパッド・ポインターロック）／シーン管理（非同期読み込み・解放保証・状態引き継ぎ・onPreloadによるデータ/アセット先読み）／ゲームオブジェクト（character/npc/item/trigger/effect/prop・剛体連携・レイキャスト・範囲検索・インタラクション）。
 未実装: シーンオブジェクトの完全な裏読み込み/ストリーミング、NodeのないEntityを挟むNode階層同期、物理座標のローカル化、厳密な形状の範囲検索、仮想スティック等の UI、任意のbehavior状態保存、オーディオ/ネットワーク連携。3.0で追加済み: トリガー/接触Stayイベント、ECSワールド行列取得、Node付き非剛体親子の任意同期、JSONセーブとストレージアダプター。
+
+## P1 Renderer Architecture（マルチバックエンド基盤）
+凡例: ✅ 実装＋テスト済み ／ 🟡 部分実装 ／ ❌ 未実装
+
+| 機能 | 状態 | 備考 |
+|---|---|---|
+| 共通描画インターフェース（`RendererBackend` / `assertRendererBackend`） | ✅ | 必須メソッド・プロパティを検証 |
+| WebGL2 バックエンド（既存描画を継承） | ✅ | `WebGL2Backend extends WebGL2Renderer` |
+| BackendManager（auto / 明示 / 状態管理 / 二重初期化防止） | ✅ | auto は実装済み・利用可能なものだけ |
+| WebGPU バックエンド | ❌ | 未実装。`navigator.gpu` の有無は報告するが偽装しない |
+| Native GPU バックエンド | ❌ | 未実装 |
+| 未実装バックエンドの明示エラー / 明示許可時のみフォールバック | ✅ | `E_BACKEND_UNAVAILABLE` / `E_BACKEND_INVALID` |
+| Capability Detection（limits / extensions / core・enhanced・optional） | ✅ | WebGL2 の実測値 |
+| リソース抽象（Buffer / Texture / Shader / RenderTarget / Registry） | ✅ | 実 WebGL2 で生成・解放を確認 |
+| Engine 統合（`backendManager` / `backendName` / `capabilities`） | ✅ | 既存 `engine.renderer` は維持 |
+
+## 3.0 ソース拡張（Core Foundation・アセット形式・応用 API）
+凡例: ✅ 実装＋単体テスト済み ／ 🟡 部分実装 ／ ❌ 未実装
+
+| 機能 | 状態 | 備考 |
+|---|---|---|
+| ModuleManager（依存解決・ライフサイクル・エラー集約） | ✅ | 循環・未登録依存・独立モジュール継続をテスト |
+| プラグイン機構（`use`、idempotent） | ✅ | `plugin.install(manager, options)` または関数 |
+| Config（既定値・通知・スキーマ検証・freeze） | ✅ | `E_CONFIG_INVALID` / `E_CONFIG_FROZEN` |
+| Logger（レベル・スコープ・履歴・sink） | ✅ | |
+| API バージョン管理（`API_VERSION` / `isApiCompatible`） | ✅ | major 一致で互換 |
+| STL 読み込み（ASCII/バイナリ）・書き出し | ✅ | `weld` でインデックス化 |
+| PLY 読み込み（ASCII/バイナリ LE/BE） | ✅ | 法線・UV・色・面 |
+| glTF 2.0 / GLB（メッシュ部分集合） | 🟡 | アニメ・スキン・モーフ・テクスチャ・sparse は未対応 |
+| HDR（Radiance RGBE）読み込み | ✅ | フラット/RLE。IBL 変換は未実装 |
+| FBX | ❌ | 未実装 |
+| Geometry: torus/cone/capsule/circle/ring | ✅ | `fromParams` 対応 |
+| Geometry: applyMatrix/weldVertices/toNonIndexed/flipWinding | ✅ | 元を変更する/しないをテスト |
+| IK: CCD（任意チェーン）・Two-Bone（pole/limits） | ✅ | `Skeleton.solveIK` 統合。非一様スケールは近似 |
+| SAP 広域探索 | ✅ | 衝突7シーンで総当たりと一致、剛体の接触集合も一致 |
+| ソフトウェア・オクルージョンカリング | ✅ | 保守的ラスタライズ。透視カメラのみ。実 GPU の効果は未計測 |
+| GPU パーティクル / GPU スキニング / 法線マップ / PBR シェーダ / WebGPU | ❌ | 従来どおり未実装 |
 
 ## 1.4 Open World Streaming
 実装済み: チャンクグリッド / 自動読み込み・解放 / 優先度 / 時間予算つき非同期読み込み / キャンセル / キャッシュ / 地形生成（シード再現）/ 境界一致 / LOD（4 段・ヒステリシス）/ フラスタムカリング / メモリ段階解放 / 高さ場物理 / Entity 休眠・復元 / 計測 / デモ / デバッグパネル。

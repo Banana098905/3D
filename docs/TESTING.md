@@ -1,4 +1,26 @@
+> **歴史的記録。現在の状態は FEATURE_MATRIX.md を参照。**（この文書は作成時点の内容で、その後更新されていません）
+
 # テスト手順と結果
+
+## 3.0 ソース拡張の実行結果（最新）
+実行環境: macOS（Apple Silicon）、Node v24.21.0、Chromium（Playwright 1.65.2）+ SwiftShader（ソフトウェア GL）。
+
+P1 Renderer Architecture 後の最終結果:
+
+| スイート | コマンド | 結果 |
+|---|---|---|
+| 単体 | `npm test` | **426/426 PASS** |
+| ブラウザ（本体） | `node tests/browser/run.mjs` | **58 件中 57 PASS / 1 FAIL**（既知の間欠的 GL エラー。当該テストは単独で 10/10 成功） |
+| ブラウザ（1.5 用） | `node tests/browser/run15.mjs` | **13 PASS / 0 FAIL** |
+| ビルド | `npm run build` | 成功（dist を 3.0.0 ソースから再生成） |
+
+以前の実行では、既存のタイミング依存ストリーミングテストが環境負荷により 1〜2 件落ちることがありました（引き継ぎZIPのベースラインでも再現）。P1 の描画アーキテクチャ自体の失敗ではありません。
+
+失敗するのは既存のタイミング依存テスト 2 件です（`長時間移動: 100km...` と `[5] 高速移動（150 m/s）...`）。実行ごとにどちらが落ちるか・落ちるかどうかが変わり、単体実行では成功する場合があります（後者は 3 回連続成功、前者は 3 回中 1 回成功）。変更前のベースラインでも同じ失敗が再現したため、環境負荷に依存するフレーキーと判断しています。閾値を下げる変更はしていません。
+
+新規追加分のテスト: `core.test.js`（ModuleManager / Config / Logger）、`formats.test.js`（STL / PLY / glTF / GLB / HDR）、`geometry-extra.test.js`（新プリミティブ・メッシュ処理・巻き順）、`ik.test.js`（CCD / Two-Bone / Skeleton 統合）、`occlusion.test.js`（保守性のランダム検証を含む）、`api-surface.test.js`、`resource-formats.test.js`、`SAP`（`collision-world.test.js` / `rigid.test.js` の既存シーンへ追加）。
+
+---
 
 最終実行（1.1.0）: 単体 134/134 PASS、ブラウザ 34/34 PASS（下の表は 1.0 時点の 28 件。1.1 で追加した 6 件は末尾の節）。実行環境は下記のとおりで、**あなたの端末での結果ではありません**。
 

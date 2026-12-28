@@ -1,8 +1,11 @@
-# API リファレンス（MASSIVE ENGINE 3.0.0）
+> **歴史的記録。現在の状態は FEATURE_MATRIX.md を参照。**（この文書は作成時点の内容で、その後更新されていません）
 
-> 注記：このリファレンスには旧バージョン由来の記述が含まれます。現在のエンジンバージョンは3.0.0です。対応範囲と制約は [LIMITATIONS.md](./LIMITATIONS.md) も確認してください。
+# API リファレンス（MASSIVE ENGINE 1.0.0）
 
 このページは `src/` の実装に合わせています。`<script>` で読み込むとグローバル `MassiveEngine`、ES モジュールでは名前付きエクスポートで同じものが使えます。
+
+> 3.0 ソース拡張分（ModuleManager / Config / Logger / API バージョン、STL・PLY・glTF・HDR、Geometry ツール、IK、SAP、オクルージョンカリング）は [CORE_FOUNDATION.md](CORE_FOUNDATION.md)、[ASSET_FORMATS.md](ASSET_FORMATS.md)、[ADVANCED_API.md](ADVANCED_API.md) にまとめています。
+> 描画バックエンド抽象化（P1）は [RENDERER_ARCHITECTURE.md](../RENDERER_ARCHITECTURE.md)、[BACKEND_GUIDE.md](../BACKEND_GUIDE.md)、[CAPABILITY_SYSTEM.md](../CAPABILITY_SYSTEM.md) を参照してください。
 
 ```js
 // ES モジュール
