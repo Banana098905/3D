@@ -67,8 +67,8 @@ export function defaultEnvironment() {
     water: { enabled: false, height: 0, size: 1000, color: '#286f91', opacity: 0.78, waveAmplitude: 0.08, waveFrequency: 0.35, waveLength: 12, segments: 48, ...defaultWaterSettings() },
     dayNight: { enabled: false, time: 12, dayLength: 600, animate: true },
     weather: defaultWeather(),
-    shadows: { enabled: true, mapSize: 2048 },
-    quality: 'high',
+    shadows: { enabled: true, mapSize: 1024 },
+    quality: 'medium', // 既定は軽く（renderScale 0.8・影1024）。上げたい場合は環境パネルで high/ultra へ
     post: { enabled: false, posterize: { enabled: false, levels: 6 }, dithering: { enabled: false, strength: 0.12 }, outline: { enabled: false, threshold: 0.12, color: [0, 0, 0] }, pixelation: { enabled: false, pixelSize: 3 }, toneMapping: defaultToneMapping(), bloom: defaultBloom(), antialias: defaultAntialias(), depthOfField: defaultDepthOfField(), motionBlur: defaultMotionBlur(), vignette: defaultVignette(), colorGrade: defaultColorGrade() },
     light: defaultLight()
   };

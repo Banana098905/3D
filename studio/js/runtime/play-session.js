@@ -43,7 +43,7 @@ export class PlaySession {
     this.canvas = document.createElement('canvas'); this.canvas.tabIndex = 0; this.canvas.style.cssText = 'width:100%;height:100%;display:block;outline:none;background:#000';
     this.container.innerHTML = ''; this.container.style.position = 'relative'; this.container.appendChild(this.canvas);
     const hasCam = Object.values(scene.entities).some(e => e.components.Camera);
-    this.engine = ME_.create({ canvas: this.canvas, controls: hasCam ? false : { distance: 14 }, defaultLights: false, autoStart: false, antialias: true, quality: scene.environment.quality || 'high', onError: e => this.log('error', (e && e.message) || String(e), 'engine' ) });
+    this.engine = ME_.create({ canvas: this.canvas, controls: hasCam ? false : { distance: 14 }, defaultLights: false, autoStart: false, antialias: true, maxPixelRatio: 1.5, quality: scene.environment.quality || 'medium', onError: e => this.log('error', (e && e.message) || String(e), 'engine' ) });
     this.engine.on('warning', w => this.log('warn', w.message, 'engine'));
     this._bindInput();
     await this._buildScene(this.sceneId);

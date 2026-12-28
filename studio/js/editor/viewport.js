@@ -43,7 +43,7 @@ export class Viewport {
     this.screenUI = new ScreenUIOverlay(this.host, { edit: true,
       onSelect: (id, ev) => { if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) st.select([id], 'toggle'); else if (!st.selection.includes(id)) st.select([id]); },
       onMove: (id, x, y, commit) => { const e = st.scene.entities[id]; if (!e || !e.components.ScreenUI) return; this._uiDragging = !commit; st.setEntityPath([id], 'components.ScreenUI', Object.assign({}, e.components.ScreenUI, { x, y }), { name: '画面UIを移動', mergeKey: 'screenui.move' }); } });
-    this.engine = ME_.create({ canvas: this.canvas, controls: { distance: 14 }, defaultLights: false, antialias: true, quality: 'high', background: '#1b2a3d', autoStart: true, onError: e => st.log.error((e && e.message) || String(e), 'engine') });
+    this.engine = ME_.create({ canvas: this.canvas, controls: { distance: 14 }, defaultLights: false, antialias: true, quality: 'medium', maxPixelRatio: 1.5, background: '#1b2a3d', autoStart: true, onError: e => st.log.error((e && e.message) || String(e), 'engine') });
     this.controls = this.engine.controls; this.controls.detach(); this.controls.maxPitch = 1.55; this.controls.minPitch = -1.55; this.controls.minDistance = 0.1;
     this.helpers = new ME_.Group('EditorHelpers'); this.engine.scene.add(this.helpers);
     this.headAmbient = new ME_.AmbientLight(0xffffff, 0.35); this.headSun = new ME_.DirectionalLight(0xffffff, 0.85, { castShadow: false }); this.helpers.add(this.headAmbient); this.helpers.add(this.headSun);
@@ -394,7 +394,7 @@ export class Viewport {
   /* ---------------- オーバーレイ描画 ---------------- */
   _afterRender() {
     if (!this._overlayDirty && !this.hasPhysicsOverlay) return; this._overlayDirty = false;
-    const r = this._rect = this.host.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    const r = this._rect = this.host.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
     if (this.overlay.width !== W || this.overlay.height !== H) { this.overlay.width = W; this.overlay.height = H; }
     const ctx = this.octx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
     const st = this.studio; this.markers.length = 0;

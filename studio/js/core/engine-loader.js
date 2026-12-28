@@ -15,10 +15,18 @@
  */
 let loaded = null;
 
+/* エンジン更新直後にブラウザ／CDN の古いモジュールが混ざると、Studio だけ新しく
+ * エンジンだけ古い状態で起動エラーになる（2026-12-28 sunAnglesFromVector 欠落）。
+ * 対策: (1) 単一ファイルの esm を最優先（139 モジュールの部分キャッシュ混在を避け、読み込みも速い）
+ *       (2) URL に版クエリを付けて古いキャッシュを回避
+ *       (3) Studio が使う全 export の有無を検査し、欠けていたら次の経路へ進む */
+export const ENGINE_BUILD = '2026-12-28-fix1';
+const bust = u => u + '?v=' + ENGINE_BUILD;
+export const REQUIRED_EXPORTS = ['AmbientLight', 'AtmosphereSky', 'BallSocketConstraint', 'CloudSystem', 'ConeConstraint', 'DayNightCycle', 'DirectionalLight', 'DistanceConstraint', 'FixedConstraint', 'FogSystem', 'FogVolumeSystem', 'Geometry', 'Group', 'HingeConstraint', 'InstancedMesh', 'LocalFogVolume', 'Material', 'Mesh', 'ParticleSystem', 'PointLight', 'QUALITY_PRESETS', 'RainSystem', 'Ray', 'RealisticWater', 'SkySystem', 'SliderConstraint', 'SnowAccumulation', 'SpotLight', 'SpringConstraint', 'StreamingWorld', 'Texture', 'WaterSystem', 'create', 'createGlassMaterial', 'createMirrorMaterial', 'decomposeNodeMatrix', 'parseGLTF', 'parseOBJ', 'serializeScene', 'sunAnglesFromTime', 'sunAnglesFromVector', 'sunLighting', 'sunVector'];
 export const ENGINE_CANDIDATES = [
 /*CANDIDATES:BEGIN*/
-  { kind: 'vendor', label: 'studio/vendor/massive-engine-src/index.js（Studio 同梱のソース）', url: new URL('../../vendor/massive-engine-src/index.js', import.meta.url).href },
   { kind: 'esm', label: 'massive-engine.mjs（ビルド済み ESM）', url: new URL('../../../massive-engine.mjs', import.meta.url).href },
+  { kind: 'vendor', label: 'studio/vendor/massive-engine-src/index.js（Studio 同梱のソース）', url: new URL('../../vendor/massive-engine-src/index.js', import.meta.url).href },
   { kind: 'src', label: 'src/index.js（ソース直読み）', url: new URL('../../../src/index.js', import.meta.url).href }
 /*CANDIDATES:END*/
 ];
@@ -28,10 +36,10 @@ export async function loadEngine() {
   const errors = [];
   for (const c of ENGINE_CANDIDATES) {
     try {
-      const mod = await import(/* @vite-ignore */ c.url);
+      const mod = await import(/* @vite-ignore */ bust(c.url));
       const version = mod.version || (mod.default && mod.default.version);
       if (!version || !String(version).startsWith('3.')) { errors.push('[' + c.kind + '] ' + c.url + ' : バージョン ' + version + '（3.x が必要。古いビルドが残っている可能性）'); continue; }
-      if (typeof mod.StreamingWorld !== 'function' || typeof mod.RigidBodyWorld !== 'function') { errors.push('[' + c.kind + '] ' + c.url + ' : StreamingWorld / RigidBodyWorld がありません'); continue; }
+      const missing = REQUIRED_EXPORTS.filter(k => mod[k] === undefined); if (missing.length) { errors.push('[' + c.kind + '] ' + c.url + ' : 必要な export が不足（古いキャッシュの可能性）: ' + missing.join(', ')); continue; }
       loaded = { ME: mod, url: c.url, version, kind: c.kind, label: c.label }; return loaded;
     } catch (e) { errors.push('[' + c.kind + '] ' + c.url + ' : ' + (e && e.message ? e.message : e)); }
   }
