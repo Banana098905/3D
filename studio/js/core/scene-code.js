@@ -1,17 +1,17 @@
 /* シーン ⇔ コード(JSON)。eval は使わず JSON.parse のみ。 */
-import { createEntity, defaultComponent, COMPONENT_TYPES, SCENE_FORMAT } from './document.js?v=2026-12-30-bootfix2';
-import { clone, uid } from './util.js?v=2026-12-30-bootfix2';
-import { HTML_FORMAT, HTML_VERSION, HTML_DATA_ID } from './html-bundle.js?v=2026-12-30-bootfix2';
-import { sanitizeEffectItem } from './effects.js?v=2026-12-30-bootfix2';
-import { sanitizeAnimationItem, ANIMATION_KIND_IDS } from './animations.js?v=2026-12-30-bootfix2';
-import { sanitizeScreenUI, SCREEN_UI_KIND_IDS, SCREEN_UI_ANCHORS } from './screen-ui.js?v=2026-12-30-bootfix2';
-import { soundKind, SOUND_KIND_IDS } from './sounds.js?v=2026-12-30-bootfix2';
-import { sanitizeRuleItem, RULE_TRIGGER_IDS, RULE_ACTION_IDS } from './rules.js?v=2026-12-30-bootfix2';
-import { sanitizeTerrainComponent, TERRAIN_BRUSH_MODE_IDS } from './terrain-patch.js?v=2026-12-30-bootfix2';
-import { lightErrors, normalizeLightSettings } from './light.js?v=2026-12-30-bootfix2';
-import { normalizeCameraFinish } from './camera-finish.js?v=2026-12-30-bootfix2';
-import { sanitizeWeather, TIME_OF_DAY_IDS, WEATHER_KIND_IDS } from './weather.js?v=2026-12-30-bootfix2';
-import { sanitizeFogVolume, normalizeFogVolume, normalizeSkyCloudRain, FOG_VOLUME_SHAPES } from './sky-cloud-rain.js?v=2026-12-30-bootfix2';
+import { createEntity, defaultComponent, COMPONENT_TYPES, SCENE_FORMAT } from './document.js?v=2026-12-30-bootfix3';
+import { clone, uid } from './util.js?v=2026-12-30-bootfix3';
+import { HTML_FORMAT, HTML_VERSION, HTML_DATA_ID } from './html-bundle.js?v=2026-12-30-bootfix3';
+import { sanitizeEffectItem } from './effects.js?v=2026-12-30-bootfix3';
+import { sanitizeAnimationItem, ANIMATION_KIND_IDS } from './animations.js?v=2026-12-30-bootfix3';
+import { sanitizeScreenUI, SCREEN_UI_KIND_IDS, SCREEN_UI_ANCHORS } from './screen-ui.js?v=2026-12-30-bootfix3';
+import { soundKind, SOUND_KIND_IDS } from './sounds.js?v=2026-12-30-bootfix3';
+import { sanitizeRuleItem, RULE_TRIGGER_IDS, RULE_ACTION_IDS } from './rules.js?v=2026-12-30-bootfix3';
+import { sanitizeTerrainComponent, TERRAIN_BRUSH_MODE_IDS } from './terrain-patch.js?v=2026-12-30-bootfix3';
+import { lightErrors, normalizeLightSettings } from './light.js?v=2026-12-30-bootfix3';
+import { normalizeCameraFinish } from './camera-finish.js?v=2026-12-30-bootfix3';
+import { sanitizeWeather, TIME_OF_DAY_IDS, WEATHER_KIND_IDS } from './weather.js?v=2026-12-30-bootfix3';
+import { sanitizeFogVolume, normalizeFogVolume, normalizeSkyCloudRain, FOG_VOLUME_SHAPES } from './sky-cloud-rain.js?v=2026-12-30-bootfix3';
 
 export const CODE_FORMAT = 'massive-engine-studio-code';
 export const CODE_VERSION = 1;

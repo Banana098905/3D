@@ -29,12 +29,12 @@
  *     太陽方向は段階1の連動（_applySun）が反映した SkySystem / DayNightCycle / 方向光から読む。
  * 変更のあった項目だけを差分適用する。
  */
-import { ME } from './engine-loader.js?v=2026-12-30-bootfix2';
-import { hexToRgb } from './util.js?v=2026-12-30-bootfix2';
-import { deriveEnvironment, WeatherParticles } from './weather.js?v=2026-12-30-bootfix2';
-import { normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix2';
-import { resolveSun, defaultLight, defaultBloom } from './light.js?v=2026-12-30-bootfix2';
-import { normalizeCameraFinish, CAMERA_FINISH_KEYS } from './camera-finish.js?v=2026-12-30-bootfix2';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix3';
+import { hexToRgb } from './util.js?v=2026-12-30-bootfix3';
+import { deriveEnvironment, WeatherParticles } from './weather.js?v=2026-12-30-bootfix3';
+import { normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix3';
+import { resolveSun, defaultLight, defaultBloom } from './light.js?v=2026-12-30-bootfix3';
+import { normalizeCameraFinish, CAMERA_FINISH_KEYS } from './camera-finish.js?v=2026-12-30-bootfix3';
 
 const SKY_SYSTEMS = [
   // [キー, 表示名, エンジンクラス名, 設定を取り出す関数]

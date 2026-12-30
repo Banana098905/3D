@@ -2,9 +2,9 @@
  * 単体 Web プレイヤーのエントリ。Studio の「Web プレイヤーを出力」で生成した index.html から呼ばれる。
  * project.json と assets/ を読み込み、PlaySession（Studio の Play と同一コード）で実行する。
  */
-import { loadEngine } from '../core/engine-loader.js?v=2026-12-30-bootfix2';
-import { AssetLibrary } from '../core/assets.js?v=2026-12-30-bootfix2';
-import { PlaySession } from './play-session.js?v=2026-12-30-bootfix2';
+import { loadEngine } from '../core/engine-loader.js?v=2026-12-30-bootfix3';
+import { AssetLibrary } from '../core/assets.js?v=2026-12-30-bootfix3';
+import { PlaySession } from './play-session.js?v=2026-12-30-bootfix3';
 
 export async function boot(container, startEl, opts = {}) {
   await loadEngine();

@@ -4,9 +4,9 @@
  *   - タブの右クリックで別のドックへ移動・非表示、Window メニューで表示/非表示
  *   - 配置は設定（localStorage）に保存し、次回起動時に復元。Window > レイアウトをリセット で初期化
  */
-import { h, showMenu } from './dom.js?v=2026-12-30-bootfix2';
-import { icon } from './icons.js?v=2026-12-30-bootfix2';
-import { isSmall } from './touch.js?v=2026-12-30-bootfix2';
+import { h, showMenu } from './dom.js?v=2026-12-30-bootfix3';
+import { icon } from './icons.js?v=2026-12-30-bootfix3';
+import { isSmall } from './touch.js?v=2026-12-30-bootfix3';
 
 const DOCKS = ['left', 'center', 'right', 'bottom'], DEFAULT_SIZES = { left: 260, right: 360, bottom: 240 };
 const LAYOUT_VERSION = 2; // v2: 基盤パネルを中央から右パネルへ移した

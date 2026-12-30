@@ -4,8 +4,8 @@
  *   検索/置換 (Ctrl+F / Ctrl+H, F3 / Shift+F3)、エラー行マーカー、Ctrl+S 保存。
  * 制限: 補完候補・複数カーソル・折りたたみ・minimap は無し。非常に大きいファイル（数万行）では入力が重くなる。
  */
-import { h } from './dom.js?v=2026-12-30-bootfix2';
-import { icon } from './icons.js?v=2026-12-30-bootfix2';
+import { h } from './dom.js?v=2026-12-30-bootfix3';
+import { icon } from './icons.js?v=2026-12-30-bootfix3';
 
 const KEYWORDS = new Set('break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return super switch this throw try typeof var void while with yield async await static get set null true false undefined'.split(' '));
 const BUILTIN = new Set(['game', 'self', 'console', 'Math', 'JSON', 'Array', 'Object', 'Number', 'String', 'Date', 'Map', 'Set', 'Promise', 'Float32Array']);

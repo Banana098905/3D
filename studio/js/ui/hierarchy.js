@@ -2,10 +2,10 @@
  * Hierarchy: シーンのオブジェクトをツリー表示。仮想スクロール（見えている行だけ DOM 化）なので数万オブジェクトでも軽い。
  * 親子の付け替えはドラッグ＆ドロップ（行の上 1/4 = 手前、下 1/4 = 後ろ、中央 = 子にする）。
  */
-import { h, showMenu, promptDialog } from './dom.js?v=2026-12-30-bootfix2';
-import { createMenuItems, CREATE_ICONS } from './create-menu.js?v=2026-12-30-bootfix2';
-import { icon } from './icons.js?v=2026-12-30-bootfix2';
-import { TransformCommand } from '../core/commands.js?v=2026-12-30-bootfix2';
+import { h, showMenu, promptDialog } from './dom.js?v=2026-12-30-bootfix3';
+import { createMenuItems, CREATE_ICONS } from './create-menu.js?v=2026-12-30-bootfix3';
+import { icon } from './icons.js?v=2026-12-30-bootfix3';
+import { TransformCommand } from '../core/commands.js?v=2026-12-30-bootfix3';
 
 /**
  * 階層検索の解釈。空白区切りは AND。

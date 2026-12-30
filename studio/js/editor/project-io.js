@@ -4,14 +4,14 @@
  *  - シーン JSON: Studio 形式（再読み込み可）/ エンジン形式（MASSIVE ENGINE の loadScene() 用。Studio 専用データは含まない）
  *  - Web プレイヤー: index.html + project.json + assets + 必要な JS モジュール一式（静的ホスティングに置くだけで動く）
  */
-import { ZipWriter, readZip } from '../core/zip.js?v=2026-12-30-bootfix2';
-import { download, sanitizeFileName, uid, clone, extOf } from '../core/util.js?v=2026-12-30-bootfix2';
-import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.js?v=2026-12-30-bootfix2';
-import { ME } from './engine-info.js?v=2026-12-30-bootfix2';
-import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js?v=2026-12-30-bootfix2';
-import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js?v=2026-12-30-bootfix2';
-import { collectUsedAssets, aiPackageFiles, buildManifest, qrSvg, preflightExport } from '../core/share-export.js?v=2026-12-30-bootfix2';
-import { makeSnapshot, isSnapshot, verifySnapshot } from '../core/history-diff.js?v=2026-12-30-bootfix2';
+import { ZipWriter, readZip } from '../core/zip.js?v=2026-12-30-bootfix3';
+import { download, sanitizeFileName, uid, clone, extOf } from '../core/util.js?v=2026-12-30-bootfix3';
+import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.js?v=2026-12-30-bootfix3';
+import { ME } from './engine-info.js?v=2026-12-30-bootfix3';
+import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js?v=2026-12-30-bootfix3';
+import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js?v=2026-12-30-bootfix3';
+import { collectUsedAssets, aiPackageFiles, buildManifest, qrSvg, preflightExport } from '../core/share-export.js?v=2026-12-30-bootfix3';
+import { makeSnapshot, isSnapshot, verifySnapshot } from '../core/history-diff.js?v=2026-12-30-bootfix3';
 
 function projectForExport(studio) {
   if (studio.viewport) studio.viewport.storeCameraInScene();

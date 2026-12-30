@@ -8,8 +8,8 @@
  * - タグは asset.tags（文字列配列）という追加フィールド。既存の保存・ZIP・
  *   シーン JSON はアセットを clone して運ぶため、そのまま一緒に保存される。
  */
-import { clone } from './util.js?v=2026-12-30-bootfix2';
-import { createEntity, defaultComponent, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix2';
+import { clone } from './util.js?v=2026-12-30-bootfix3';
+import { createEntity, defaultComponent, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix3';
 
 export const ASSET_TYPE_LABELS = {
   model: 'モデル', material: 'マテリアル', physmaterial: '物理マテリアル',

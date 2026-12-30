@@ -13,7 +13,7 @@
  *   ただし cloud.override / rain.override が true（UI で数値を触った）なら
  *   その数値は上書きしない。天気を切れば手動設定に戻るのは従来どおり。
  */
-import { normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix2';
+import { normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix3';
 
 /** 時間帯。time=時刻(0-24)、空と環境光の色を持つ。 */
 export const TIME_OF_DAY = [

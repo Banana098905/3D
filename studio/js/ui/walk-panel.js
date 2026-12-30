@@ -4,9 +4,9 @@
  * hooks: { onWalkPlay?: () => void }  … 「Playで歩く」押下時。無ければ案内を出すだけ。
  * 編集画面プレビューは viewport.startWalkPreview() を直接呼ぶ（Play を起動しない）。
  */
-import { h, clear, toast } from './dom.js?v=2026-12-30-bootfix2';
-import { findSpawn, isSpawnEntity } from '../core/walk-explore.js?v=2026-12-30-bootfix2';
-import { runPublishChecks, estimateScenePerf, summarizeMeasuredPerf, explainError } from '../core/publish-check.js?v=2026-12-30-bootfix2';
+import { h, clear, toast } from './dom.js?v=2026-12-30-bootfix3';
+import { findSpawn, isSpawnEntity } from '../core/walk-explore.js?v=2026-12-30-bootfix3';
+import { runPublishChecks, estimateScenePerf, summarizeMeasuredPerf, explainError } from '../core/publish-check.js?v=2026-12-30-bootfix3';
 
 /** 開始位置を置く（既にあればそれを選択）。戻り値: エンティティ。 */
 export function placeSpawnEntity(studio) {

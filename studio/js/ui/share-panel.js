@@ -5,35 +5,35 @@
  * 合体・くり抜き（NOT IMPLEMENTED 明記）・部品化の差分上書き。
  *
  * 統合フック（親が actions.js / app.js で配線する）:
- *   import { shareDialog, registerShareActions, openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js?v=2026-12-30-bootfix2';
+ *   import { shareDialog, registerShareActions, openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js?v=2026-12-30-bootfix3';
  *   registerShareActions(app);            // file.share / file.screenshot / file.snapshot を登録
  *   await openShareLinkIfPresent(app);    // 起動直後: #massive-play=... があれば読み込んで Play
  *   startRecoveryAutosave(app.studio);    // 任意: 自動復旧スナップショット
  * メニューへは File に act('file.share') 等を足す。
  */
-import { h, dialog, toast, confirmDialog } from './dom.js?v=2026-12-30-bootfix2';
-import { download, sanitizeFileName, pickFiles, clone, uid, fmtDate } from '../core/util.js?v=2026-12-30-bootfix2';
-import { FnCommand, SetPathCommand, GroupCommand } from '../core/commands.js?v=2026-12-30-bootfix2';
-import { instantiatePrefabData, validateScene, createProject, siblingNames } from '../core/document.js?v=2026-12-30-bootfix2';
-import { uniqueName } from '../core/util.js?v=2026-12-30-bootfix2';
+import { h, dialog, toast, confirmDialog } from './dom.js?v=2026-12-30-bootfix3';
+import { download, sanitizeFileName, pickFiles, clone, uid, fmtDate } from '../core/util.js?v=2026-12-30-bootfix3';
+import { FnCommand, SetPathCommand, GroupCommand } from '../core/commands.js?v=2026-12-30-bootfix3';
+import { instantiatePrefabData, validateScene, createProject, siblingNames } from '../core/document.js?v=2026-12-30-bootfix3';
+import { uniqueName } from '../core/util.js?v=2026-12-30-bootfix3';
 import {
   exportProjectZip, exportSceneJSON, exportEngineSceneJSON, exportWebPlayer, exportHtml,
   exportProjectJSON, exportAiPackage, exportSnapshotFile, exportSharePackage, parseProjectFile
-} from '../editor/project-io.js?v=2026-12-30-bootfix2';
+} from '../editor/project-io.js?v=2026-12-30-bootfix3';
 import {
   preflightExport, buildShareLink, parseShareHash, decodeSharePayload, buildAiExportText,
   captureScreenshot, startVideoRecording, videoSupport, copyText, shareFileBase
-} from '../core/share-export.js?v=2026-12-30-bootfix2';
-import { drawQrToCanvas, qrSvg, qrCapacityBytes } from '../core/qr.js?v=2026-12-30-bootfix2';
+} from '../core/share-export.js?v=2026-12-30-bootfix3';
+import { drawQrToCanvas, qrSvg, qrCapacityBytes } from '../core/qr.js?v=2026-12-30-bootfix3';
 import {
   SnapshotRing, makeSnapshot, verifySnapshot, diffProjects, summarizeDiff,
   threeWayMerge, makeOpLog, appendOp, mergeOpLogs, parseOpLog
-} from '../core/history-diff.js?v=2026-12-30-bootfix2';
+} from '../core/history-diff.js?v=2026-12-30-bootfix3';
 import {
   unionReport, planCommonMaterial, booleanOpStatus,
   capturePrefabOverrides, applyPrefabOverrides, diffPrefabInstance
-} from '../core/parts-ops.js?v=2026-12-30-bootfix2';
-import { SAMPLE_SCENES, MAKING_RECIPES, createSampleScene } from '../editor/templates.js?v=2026-12-30-bootfix2';
+} from '../core/parts-ops.js?v=2026-12-30-bootfix3';
+import { SAMPLE_SCENES, MAKING_RECIPES, createSampleScene } from '../editor/templates.js?v=2026-12-30-bootfix3';
 
 const row = (...c) => h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '8px 0', alignItems: 'center' } }, c);
 const note = text => h('div.small.dim', { style: { whiteSpace: 'pre-wrap', margin: '6px 0' } }, text);

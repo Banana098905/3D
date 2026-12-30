@@ -4,7 +4,7 @@
  * 形状はすべて「単位サイズ」（cube=1x1x1, sphere 直径1, plane 1x1, cylinder 直径1 高さ1, capsule 直径1 全高2, torus 外径約1）で、
  * 大きさはエンティティの scale で決める（Unity と同じ考え方）。
  */
-import { ME } from './engine-loader.js?v=2026-12-30-bootfix2';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix3';
 
 export const PRIM_INFO = {
   cube:     { label: 'Cube', collider: 'box',     params: [] },

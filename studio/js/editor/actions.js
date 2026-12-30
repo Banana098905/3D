@@ -2,19 +2,19 @@
  * アクション登録とメニューバーの構成。メニュー・ショートカット・コマンドパレットは同じアクション ID を共有する。
  * 拡張機能（plugins.js）も studio.registerAction() と addMenuItem() で同じ仕組みに参加できる。
  */
-import { openLightSample } from './light-sample.js?v=2026-12-30-bootfix2';
-import { PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix2';
-import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix2';
-import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js?v=2026-12-30-bootfix2';
-import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js?v=2026-12-30-bootfix2';
-import { aiChatDialog } from '../ui/ai-chat-dialog.js?v=2026-12-30-bootfix2';
-import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js?v=2026-12-30-bootfix2';
-import { beginnerGuideDialog } from '../ui/guide.js?v=2026-12-30-bootfix2';
-import { promptDialog, confirmDialog, toast } from '../ui/dom.js?v=2026-12-30-bootfix2';
-import { pickFiles } from '../core/util.js?v=2026-12-30-bootfix2';
-import { createMenuItems } from '../ui/create-menu.js?v=2026-12-30-bootfix2';
-import { SCRIPT_TEMPLATE } from './templates.js?v=2026-12-30-bootfix2';
-import { registerShareActions } from '../ui/share-panel.js?v=2026-12-30-bootfix2';
+import { openLightSample } from './light-sample.js?v=2026-12-30-bootfix3';
+import { PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix3';
+import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix3';
+import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js?v=2026-12-30-bootfix3';
+import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js?v=2026-12-30-bootfix3';
+import { aiChatDialog } from '../ui/ai-chat-dialog.js?v=2026-12-30-bootfix3';
+import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js?v=2026-12-30-bootfix3';
+import { beginnerGuideDialog } from '../ui/guide.js?v=2026-12-30-bootfix3';
+import { promptDialog, confirmDialog, toast } from '../ui/dom.js?v=2026-12-30-bootfix3';
+import { pickFiles } from '../core/util.js?v=2026-12-30-bootfix3';
+import { createMenuItems } from '../ui/create-menu.js?v=2026-12-30-bootfix3';
+import { SCRIPT_TEMPLATE } from './templates.js?v=2026-12-30-bootfix3';
+import { registerShareActions } from '../ui/share-panel.js?v=2026-12-30-bootfix3';
 
 export function registerActions(app) {
   registerShareActions(app);

@@ -8,10 +8,10 @@
  *   - スクリーンショット / 動画書き出し（ブラウザ API の範囲。音声は入らない）
  *   - QR（qr.js の自前実装）への橋渡し
  */
-import { clone, sanitizeFileName } from './util.js?v=2026-12-30-bootfix2';
-import { sceneToCode, aiPrompt } from './scene-code.js?v=2026-12-30-bootfix2';
-import { qrSvg, qrCapacityBytes, QrTooLongError } from './qr.js?v=2026-12-30-bootfix2';
-import { hashValue } from './history-diff.js?v=2026-12-30-bootfix2';
+import { clone, sanitizeFileName } from './util.js?v=2026-12-30-bootfix3';
+import { sceneToCode, aiPrompt } from './scene-code.js?v=2026-12-30-bootfix3';
+import { qrSvg, qrCapacityBytes, QrTooLongError } from './qr.js?v=2026-12-30-bootfix3';
+import { hashValue } from './history-diff.js?v=2026-12-30-bootfix3';
 
 export { qrSvg, qrCapacityBytes, QrTooLongError };
 export const SHARE_LINK_PREFIX = '#massive-play=';

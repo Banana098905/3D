@@ -13,14 +13,23 @@
  * ※ Web プレイヤー出力（editor/project-io.js）は、下の BEGIN〜END の間を「実際に使った 1 経路だけ」に書き換えて収録する。
  *    マーカー文字列を変更・削除しないこと。
  */
-let loaded = null;
+/*
+ * 読み込み状態はモジュール内変数ではなく globalThis 上で共有する。
+ * 版クエリの有無（engine-loader.js と engine-loader.js?v=…）や CDN／ブラウザ
+ * キャッシュの混在でこのモジュールが二重に評価されると、loadEngine() を呼んだ
+ * インスタンスだけ loaded が立ち、ME() を呼ぶ別インスタンスでは未ロード扱いに
+ * なって「エンジンが未ロードです」で落ちる（2026-12-30 bootfix2 で実際に発生）。
+ * Symbol.for のキーで共有すれば、どのインスタンスからでも同じ状態が見える。
+ */
+const SHARED_KEY = Symbol.for('massive-studio.engine-loader-state.v1');
+const shared = globalThis[SHARED_KEY] || (globalThis[SHARED_KEY] = { loaded: null, loading: null });
 
 /* エンジン更新直後にブラウザ／CDN の古いモジュールが混ざると、Studio だけ新しく
  * エンジンだけ古い状態で起動エラーになる（2026-12-28 sunAnglesFromVector 欠落）。
  * 対策: (1) 単一ファイルの esm を最優先（139 モジュールの部分キャッシュ混在を避け、読み込みも速い）
  *       (2) URL に版クエリを付けて古いキャッシュを回避
  *       (3) Studio が使う全 export の有無を検査し、欠けていたら次の経路へ進む */
-export const ENGINE_BUILD = '2026-12-30-bootfix2';
+export const ENGINE_BUILD = '2026-12-30-bootfix3';
 const bust = u => u + '?v=' + ENGINE_BUILD;
 export const REQUIRED_EXPORTS = ['AmbientLight', 'AtmosphereSky', 'BallSocketConstraint', 'CloudSystem', 'ConeConstraint', 'DayNightCycle', 'DirectionalLight', 'DistanceConstraint', 'FixedConstraint', 'FogSystem', 'FogVolumeSystem', 'GLTFAnimationPlayer', 'Geometry', 'Group', 'HingeConstraint', 'InstancedMesh', 'LocalFogVolume', 'Material', 'Mesh', 'ParticleSystem', 'PointLight', 'QUALITY_PRESETS', 'RainSystem', 'Ray', 'RealisticWater', 'SkySystem', 'SliderConstraint', 'SnowAccumulation', 'SpotLight', 'SpringConstraint', 'StreamingWorld', 'TerrainGenerator', 'Texture', 'WaterSystem', 'create', 'createGlassMaterial', 'createMirrorMaterial', 'decomposeNodeMatrix', 'parseGLTF', 'parseOBJ', 'serializeScene', 'sunAnglesFromTime', 'sunAnglesFromVector', 'sunLighting', 'sunVector'];
 export const ENGINE_CANDIDATES = [
@@ -32,7 +41,13 @@ export const ENGINE_CANDIDATES = [
 ];
 
 export async function loadEngine() {
-  if (loaded) return loaded;
+  if (shared.loaded) return shared.loaded;
+  if (shared.loading) return shared.loading; // 二重評価・並行呼び出しでも読み込みは1回だけ
+  shared.loading = loadEngineOnce().catch(e => { shared.loading = null; throw e; });
+  return shared.loading;
+}
+
+async function loadEngineOnce() {
   const errors = [];
   for (const c of ENGINE_CANDIDATES) {
     try {
@@ -40,7 +55,7 @@ export async function loadEngine() {
       const version = mod.version || (mod.default && mod.default.version);
       if (!version || !String(version).startsWith('3.')) { errors.push('[' + c.kind + '] ' + c.url + ' : バージョン ' + version + '（3.x が必要。古いビルドが残っている可能性）'); continue; }
       const missing = REQUIRED_EXPORTS.filter(k => mod[k] === undefined); if (missing.length) { errors.push('[' + c.kind + '] ' + c.url + ' : 必要な export が不足（古いキャッシュの可能性）: ' + missing.join(', ')); continue; }
-      loaded = { ME: mod, url: c.url, version, kind: c.kind, label: c.label }; return loaded;
+      shared.loaded = { ME: mod, url: c.url, version, kind: c.kind, label: c.label }; return shared.loaded;
     } catch (e) { errors.push('[' + c.kind + '] ' + c.url + ' : ' + (e && e.message ? e.message : e)); }
   }
   const err = new Error('MASSIVE ENGINE 3.x を読み込めませんでした。試した経路:\n' + errors.join('\n') +
@@ -49,6 +64,6 @@ export async function loadEngine() {
 }
 
 /** 読み込み済みのエンジン名前空間（loadEngine() 完了後に使う）。 */
-export function ME() { if (!loaded) throw new Error('エンジンが未ロードです。先に loadEngine() を await してください。'); return loaded.ME; }
+export function ME() { if (!shared.loaded) throw new Error('エンジンが未ロードです。先に loadEngine() を await してください。'); return shared.loaded.ME; }
 /** { url, version, kind: 'esm'|'src'|'vendor', label } */
-export function engineInfo() { return loaded ? { url: loaded.url, version: loaded.version, kind: loaded.kind, label: loaded.label } : null; }
+export function engineInfo() { return shared.loaded ? { url: shared.loaded.url, version: shared.loaded.version, kind: shared.loaded.kind, label: shared.loaded.label } : null; }

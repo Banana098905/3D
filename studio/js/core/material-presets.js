@@ -8,7 +8,7 @@
  *   prefs・ZIP / HTML / シーンコードの書き出しには含めない（保存先を分ける）。
  * - DOM にもエンジンにも依存しない純粋なデータ＋関数（Node でテスト可能）。
  */
-import { clone } from './util.js?v=2026-12-30-bootfix2';
+import { clone } from './util.js?v=2026-12-30-bootfix3';
 
 export const PRESET_STORAGE_KEY = 'massive-studio-material-presets';
 

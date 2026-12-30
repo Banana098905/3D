@@ -1,10 +1,10 @@
 /* Studio のダイアログ群。ロジックは studio / shortcuts に委譲し、ここは表示と入力だけを担当する。 */
-import { h, dialog, confirmDialog, promptDialog, toast, clear } from './dom.js?v=2026-12-30-bootfix2';
-import { numberInput, checkbox, selectInput, colorInput, textInput, row } from './fields.js?v=2026-12-30-bootfix2';
-import { fmtDate, fmtBytes, pickFiles } from '../core/util.js?v=2026-12-30-bootfix2';
-import { prettyCombo } from '../editor/shortcuts.js?v=2026-12-30-bootfix2';
-import { icon } from './icons.js?v=2026-12-30-bootfix2';
-import { loadOpenAISettings, saveOpenAISettings, clearOpenAIKey, OPENAI_MODEL_SUGGESTIONS } from '../core/openai.js?v=2026-12-30-bootfix2';
+import { h, dialog, confirmDialog, promptDialog, toast, clear } from './dom.js?v=2026-12-30-bootfix3';
+import { numberInput, checkbox, selectInput, colorInput, textInput, row } from './fields.js?v=2026-12-30-bootfix3';
+import { fmtDate, fmtBytes, pickFiles } from '../core/util.js?v=2026-12-30-bootfix3';
+import { prettyCombo } from '../editor/shortcuts.js?v=2026-12-30-bootfix3';
+import { icon } from './icons.js?v=2026-12-30-bootfix3';
+import { loadOpenAISettings, saveOpenAISettings, clearOpenAIKey, OPENAI_MODEL_SUGGESTIONS } from '../core/openai.js?v=2026-12-30-bootfix3';
 
 export async function newProjectDialog(studio) {
   const name = h('input', { type: 'text', value: 'My Project', style: { width: '100%' } });

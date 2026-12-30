@@ -8,13 +8,13 @@
  *   'tool' ()          ツール・スナップ・空間などの変更        'play' (state)   Play の状態が変わった
  *   'prefs' ()         設定が変わった                          'dirty' ()       未保存状態が変わった   'assets' ()  アセットが変わった
  */
-import { Emitter, uid, clone, deepEqual, getPath, uniqueName, debounce, fmtTime } from '../core/util.js?v=2026-12-30-bootfix2';
-import { loadEngine, engineInfo } from '../core/engine-loader.js?v=2026-12-30-bootfix2';
-import { UndoStack, SetPathCommand, GroupCommand, AddEntitiesCommand, RemoveEntitiesCommand, ReparentCommand, TransformCommand, FnCommand } from '../core/commands.js?v=2026-12-30-bootfix2';
-import { createProject, createScene, createEntity, defaultComponent, defaultMaterialProps, getEntity, subtreeIds, snapshotSubtree, cloneSubtree, instantiatePrefabData, makePrefabData, siblingsOf, isAncestor, worldMatrix, worldTRS, parentWorldMatrix, setWorldMatrix, moveEntity, validateScene, siblingNames, PRIMITIVE_KINDS, FORMAT_VERSION, PROJECT_FORMAT } from '../core/document.js?v=2026-12-30-bootfix2';
-import { mDecompose, mMul, mInvert, mCompose, eulerToQuat, quatToEuler, mPoint } from '../core/mathx.js?v=2026-12-30-bootfix2';
-import { AssetLibrary } from '../core/assets.js?v=2026-12-30-bootfix2';
-import { ProjectStore } from '../core/store.js?v=2026-12-30-bootfix2';
+import { Emitter, uid, clone, deepEqual, getPath, uniqueName, debounce, fmtTime } from '../core/util.js?v=2026-12-30-bootfix3';
+import { loadEngine, engineInfo } from '../core/engine-loader.js?v=2026-12-30-bootfix3';
+import { UndoStack, SetPathCommand, GroupCommand, AddEntitiesCommand, RemoveEntitiesCommand, ReparentCommand, TransformCommand, FnCommand } from '../core/commands.js?v=2026-12-30-bootfix3';
+import { createProject, createScene, createEntity, defaultComponent, defaultMaterialProps, getEntity, subtreeIds, snapshotSubtree, cloneSubtree, instantiatePrefabData, makePrefabData, siblingsOf, isAncestor, worldMatrix, worldTRS, parentWorldMatrix, setWorldMatrix, moveEntity, validateScene, siblingNames, PRIMITIVE_KINDS, FORMAT_VERSION, PROJECT_FORMAT } from '../core/document.js?v=2026-12-30-bootfix3';
+import { mDecompose, mMul, mInvert, mCompose, eulerToQuat, quatToEuler, mPoint } from '../core/mathx.js?v=2026-12-30-bootfix3';
+import { AssetLibrary } from '../core/assets.js?v=2026-12-30-bootfix3';
+import { ProjectStore } from '../core/store.js?v=2026-12-30-bootfix3';
 
 export const DEFAULT_PREFS = {
   theme: 'dark', fontSize: 13, autosave: true, autosaveSec: 30, gridSize: 1, gridExtent: 200, cameraSpeed: 1, scriptTimeoutMs: 2000,

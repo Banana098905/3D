@@ -5,7 +5,7 @@
  * 応答が timeoutMs を超えたら Worker を terminate() し、onFatal を呼ぶ（無限ループ対策）。
  * Worker からのコマンド（transform 変更・spawn・destroy など）は onCommands で PlaySession が解釈する。
  */
-import { createWorkerUrl, workerMain } from './script-worker.js?v=2026-12-30-bootfix2';
+import { createWorkerUrl, workerMain } from './script-worker.js?v=2026-12-30-bootfix3';
 
 /** Blob Worker が CSP で止まる環境向けに data: URL でも試す。どちらも駄目なら理由を返す。 */
 export function createScriptWorker() {

@@ -1,7 +1,7 @@
-import { h, dialog, toast } from './dom.js?v=2026-12-30-bootfix2';
-import { download, pickFiles, sanitizeFileName } from '../core/util.js?v=2026-12-30-bootfix2';
-import { sceneToCode, codeToScene, diffScenes, aiPrompt } from '../core/scene-code.js?v=2026-12-30-bootfix2';
-import { FnCommand } from '../core/commands.js?v=2026-12-30-bootfix2';
+import { h, dialog, toast } from './dom.js?v=2026-12-30-bootfix3';
+import { download, pickFiles, sanitizeFileName } from '../core/util.js?v=2026-12-30-bootfix3';
+import { sceneToCode, codeToScene, diffScenes, aiPrompt } from '../core/scene-code.js?v=2026-12-30-bootfix3';
+import { FnCommand } from '../core/commands.js?v=2026-12-30-bootfix3';
 
 const area = (label, value = '') => { const t = h('textarea', { 'aria-label': label, spellcheck: false, style: { width: '100%', height: '45vh', fontFamily: 'monospace', fontSize: '12px', whiteSpace: 'pre' } }); t.value = value; return t; };
 const bar = (...c) => h('div.row', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '8px 0' } }, c);

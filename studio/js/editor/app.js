@@ -2,28 +2,28 @@
  * App: Studio のアプリケーションシェル。Studio（状態）・Layout（ドッキング）・各パネル・メニュー・ツールバー・Play 制御を組み立てる。
  * window.MassiveStudio = { studio, app } として公開（コンソールや外部ツールから API を試せる）。
  */
-import { installTouch } from '../ui/touch.js?v=2026-12-30-bootfix2';
-import { h, showMenu, closeMenus, toast, alertDialog } from '../ui/dom.js?v=2026-12-30-bootfix2';
-import { Studio } from './studio.js?v=2026-12-30-bootfix2';
-import { Layout } from '../ui/layout.js?v=2026-12-30-bootfix2';
-import { HierarchyPanel } from '../ui/hierarchy.js?v=2026-12-30-bootfix2';
-import { InspectorPanel } from '../ui/inspector.js?v=2026-12-30-bootfix2';
-import { AssetsPanel } from '../ui/assets-panel.js?v=2026-12-30-bootfix2';
-import { ConsolePanel } from '../ui/console-panel.js?v=2026-12-30-bootfix2';
-import { ScriptPanel } from '../ui/script-panel.js?v=2026-12-30-bootfix2';
-import { TerrainPanel, EnvironmentPanel, PhysicsPanel } from '../ui/scene-panels.js?v=2026-12-30-bootfix2';
-import { FoundationPanel } from '../ui/foundation-panel.js?v=2026-12-30-bootfix2';
-import { createMenuItems, CREATE_ICONS } from '../ui/create-menu.js?v=2026-12-30-bootfix2';
-import { Viewport } from './viewport.js?v=2026-12-30-bootfix2';
-import { ShortcutManager, prettyCombo } from './shortcuts.js?v=2026-12-30-bootfix2';
-import { registerActions, buildMenus } from './actions.js?v=2026-12-30-bootfix2';
-import { PluginManager } from './plugins.js?v=2026-12-30-bootfix2';
-import { PlaySession } from '../runtime/play-session.js?v=2026-12-30-bootfix2';
-import { icon, iconLabel } from '../ui/icons.js?v=2026-12-30-bootfix2';
-import { maybeShowBeginnerGuide } from '../ui/guide.js?v=2026-12-30-bootfix2';
-import { createWalkPanel } from '../ui/walk-panel.js?v=2026-12-30-bootfix2';
-import { AssetBoxPanel } from '../ui/asset-box-panel.js?v=2026-12-30-bootfix2';
-import { openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js?v=2026-12-30-bootfix2';
+import { installTouch } from '../ui/touch.js?v=2026-12-30-bootfix3';
+import { h, showMenu, closeMenus, toast, alertDialog } from '../ui/dom.js?v=2026-12-30-bootfix3';
+import { Studio } from './studio.js?v=2026-12-30-bootfix3';
+import { Layout } from '../ui/layout.js?v=2026-12-30-bootfix3';
+import { HierarchyPanel } from '../ui/hierarchy.js?v=2026-12-30-bootfix3';
+import { InspectorPanel } from '../ui/inspector.js?v=2026-12-30-bootfix3';
+import { AssetsPanel } from '../ui/assets-panel.js?v=2026-12-30-bootfix3';
+import { ConsolePanel } from '../ui/console-panel.js?v=2026-12-30-bootfix3';
+import { ScriptPanel } from '../ui/script-panel.js?v=2026-12-30-bootfix3';
+import { TerrainPanel, EnvironmentPanel, PhysicsPanel } from '../ui/scene-panels.js?v=2026-12-30-bootfix3';
+import { FoundationPanel } from '../ui/foundation-panel.js?v=2026-12-30-bootfix3';
+import { createMenuItems, CREATE_ICONS } from '../ui/create-menu.js?v=2026-12-30-bootfix3';
+import { Viewport } from './viewport.js?v=2026-12-30-bootfix3';
+import { ShortcutManager, prettyCombo } from './shortcuts.js?v=2026-12-30-bootfix3';
+import { registerActions, buildMenus } from './actions.js?v=2026-12-30-bootfix3';
+import { PluginManager } from './plugins.js?v=2026-12-30-bootfix3';
+import { PlaySession } from '../runtime/play-session.js?v=2026-12-30-bootfix3';
+import { icon, iconLabel } from '../ui/icons.js?v=2026-12-30-bootfix3';
+import { maybeShowBeginnerGuide } from '../ui/guide.js?v=2026-12-30-bootfix3';
+import { createWalkPanel } from '../ui/walk-panel.js?v=2026-12-30-bootfix3';
+import { AssetBoxPanel } from '../ui/asset-box-panel.js?v=2026-12-30-bootfix3';
+import { openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js?v=2026-12-30-bootfix3';
 
 export class App {
   constructor(root, opts = {}) { this.root = root; this.session = null; this.playPending = false; this.safeBoot = !!opts.safeBoot; this.studio = new Studio({ safeBoot: this.safeBoot }); }

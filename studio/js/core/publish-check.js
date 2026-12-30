@@ -8,7 +8,7 @@
  *   const m = summarizeMeasuredPerf(samples); // Play/編集画面の実測サンプルから
  *   const e = explainError(err);              // { title, cause, fix, raw }
  */
-import { findSpawn, hasExplicitSpawn, buildWalkColliders, checkSpawnClear, entityVisible, needsAutoCollider } from './walk-explore.js?v=2026-12-30-bootfix2';
+import { findSpawn, hasExplicitSpawn, buildWalkColliders, checkSpawnClear, entityVisible, needsAutoCollider } from './walk-explore.js?v=2026-12-30-bootfix3';
 
 const ents = scene => Object.values((scene && scene.entities) || {});
 const hexLum = hex => {

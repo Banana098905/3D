@@ -12,8 +12,8 @@
  * - ビームは区間ごとの円柱（外側＋芯）で描く。太さ曲線・色グラデーション・
  *   流れの帯・揺れ・包絡（出る/出ている/消える）が効く。
  */
-import { normalizeEmitter, normalizeBeam, normalizeClip, normalizeConstraint, normalizeStateGraph, normalizeCameraRig, normalizeSceneFoundation, sampleCurve, sampleGradient, evalTrack, wrapTime, beamEnvelope, resolveValues, evalExpression, inputTriggered, isColorProperty } from './foundation.js?v=2026-12-30-bootfix2';
-import { eulerToQuat, quatToEuler, mDecompose, mPoint, mDir, mInvert, rotateVec, DEG } from './mathx.js?v=2026-12-30-bootfix2';
+import { normalizeEmitter, normalizeBeam, normalizeClip, normalizeConstraint, normalizeStateGraph, normalizeCameraRig, normalizeSceneFoundation, sampleCurve, sampleGradient, evalTrack, wrapTime, beamEnvelope, resolveValues, evalExpression, inputTriggered, isColorProperty } from './foundation.js?v=2026-12-30-bootfix3';
+import { eulerToQuat, quatToEuler, mDecompose, mPoint, mDir, mInvert, rotateVec, DEG } from './mathx.js?v=2026-12-30-bootfix3';
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
