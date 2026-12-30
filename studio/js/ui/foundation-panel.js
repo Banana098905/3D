@@ -14,7 +14,7 @@ export class FoundationPanel {
     el.style.flexDirection = 'column';
     this.frame = document.createElement('iframe');
     this.frame.title = '基盤（Foundation）';
-    this.frame.src = 'foundation.html?v=2026-12-30-foundation1';
+    this.frame.src = 'foundation.html?v=2026-12-30-foundation2';
     this.frame.style.cssText = 'flex:1;width:100%;border:0;background:#101418;min-height:0';
     el.appendChild(this.frame);
     this._ready = false;

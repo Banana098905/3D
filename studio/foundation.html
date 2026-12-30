@@ -2329,17 +2329,74 @@ window.values=values;
 let undoStack=[],redoStack=[];
 function extSnapshot(){try{syncSelectedEmitter()}catch(e){}
  const extCopy=JSON.parse(JSON.stringify(EXT,(k,v)=>k==="img"?undefined:v));
- return JSON.stringify({emitters:emitters.map(emitterJson),selEmitter,clips,joints,
-  sounds:sounds.map(({_audio,url,...r})=>r),EXT:extCopy,mat:typeof MAT!=="undefined"?{...MAT}:{}})}
-function extRestore(json){const o=JSON.parse(json);
- emitters=o.emitters.map(e=>({...e,_acc:0}));selEmitter=Math.min(o.selEmitter||0,emitters.length-1);
- clips=o.clips;joints=o.joints;
+ // 試作の全部を保存する: 発生器・クリップ・関節・音の数値・拡張一式に加え、
+ // 合体（BOOL）・ビーム帯・マテリアルの色など、表示JSONにしか無かった状態も含める。
+ // 画像・音ファイル自体は外から追加する素材なので、ここでは名前だけを残す
+ // （同梱保存 extUndo.exportBundle が素材ごと書き出す）。
+ return JSON.stringify({version:2,emitters:emitters.map(emitterJson),selEmitter,selClip,fxEmitting,
+  clips,joints,
+  sounds:sounds.map(({_audio,url,...r})=>r),EXT:extCopy,
+  mat:typeof MAT!=="undefined"?{...MAT}:{},
+  matExtra:{color:$("matColor")?$("matColor").value:null,
+   emissive:$("matEmissive")?$("matEmissive").value:null,
+   alphaMode:$("matAlphaMode")?$("matAlphaMode").value:null,
+   textureFile:typeof matTexFile!=="undefined"?matTexFile:""},
+  bool:typeof BOOL!=="undefined"?JSON.parse(JSON.stringify(BOOL)):null,
+  beam:{params:{...BEAM},gradient:JSON.parse(JSON.stringify(beamGradient)),
+   widthCurve:JSON.parse(JSON.stringify(beamWidthCurve)),
+   start:{...beamStart},end:{...beamEnd},
+   startAttach:$("beamStartAttach")?$("beamStartAttach").value:"free",
+   endAttach:$("beamEndAttach")?$("beamEndAttach").value:"free",
+   tint:$("beamTint")?$("beamTint").checked:false,
+   alphaMode:$("beamAlphaMode")?$("beamAlphaMode").value:"blend",
+   alphaTest:$("beamAlphaTest")?+$("beamAlphaTest").value:.5,
+   image:typeof beamImageName==="function"?beamImageName():null},
+  fxImages:fxImages.map(im=>({name:im.name,file:im.file}))})}
+function extRestore(json){const o=JSON.parse(json)||{};
+ // 古い保存（versionなし・項目不足）でも壊れないよう、足りない項目は今の値／既定で補う
+ if(Array.isArray(o.emitters)&&o.emitters.length)
+  emitters=o.emitters.map(e=>({...e,_acc:0}));
+ selEmitter=Math.max(0,Math.min(o.selEmitter||0,emitters.length-1));
+ if(Array.isArray(o.clips)&&o.clips.length)clips=o.clips;
+ if(typeof o.selClip==="number")selClip=Math.max(0,Math.min(o.selClip,clips.length-1));
+ if(Array.isArray(o.joints)&&o.joints.length)joints=o.joints;
+ if(typeof o.fxEmitting==="boolean")fxEmitting=o.fxEmitting;
  const urls={};sounds.forEach(s=>urls[s.name]=s.url);
- sounds=o.sounds.map(s=>({...s,url:urls[s.name]||""}));
+ if(Array.isArray(o.sounds))
+  sounds=o.sounds.map(s=>({...s,url:urls[s.name]||""}));
  const keepSlotImgs={};for(const k in EXT.matSlots)keepSlotImgs[k]=EXT.matSlots[k].img;
- Object.assign(EXT,o.EXT);
+ if(o.EXT&&typeof o.EXT==="object")Object.assign(EXT,o.EXT);
+ if(!EXT.matSlots)EXT.matSlots={};
  for(const k in EXT.matSlots)if(!EXT.matSlots[k].img)EXT.matSlots[k].img=keepSlotImgs[k]||null;
  if(typeof MAT!=="undefined"&&o.mat)Object.assign(MAT,o.mat);
+ if(o.matExtra){
+  if(o.matExtra.color&&$("matColor"))$("matColor").value=o.matExtra.color;
+  if(o.matExtra.emissive&&$("matEmissive"))$("matEmissive").value=o.matExtra.emissive;
+  if(o.matExtra.alphaMode&&$("matAlphaMode"))$("matAlphaMode").value=o.matExtra.alphaMode;
+  if(typeof matTexFile!=="undefined"&&o.matExtra.textureFile!==undefined){
+   matTexFile=o.matExtra.textureFile||"";
+   const tn=$("matTexName");if(tn)tn.textContent=matTexFile;}}
+ if(o.bool&&typeof BOOL!=="undefined"){
+  for(const k of["op","colorMode","owner","cutMode"])if(o.bool[k])BOOL[k]=o.bool[k];
+  for(const k of["a","b","cut"])if(o.bool[k])Object.assign(BOOL[k],o.bool[k]);
+  try{boolSync();boolDraw()}catch(e){}}
+ if(o.beam){
+  if(o.beam.params)Object.assign(BEAM,o.beam.params);
+  if(Array.isArray(o.beam.gradient)&&o.beam.gradient.length)
+   beamGradient=JSON.parse(JSON.stringify(o.beam.gradient));
+  if(Array.isArray(o.beam.widthCurve)&&o.beam.widthCurve.length)
+   beamWidthCurve=JSON.parse(JSON.stringify(o.beam.widthCurve));
+  if(o.beam.start)beamStart={x:+o.beam.start.x||0,y:+o.beam.start.y||0};
+  if(o.beam.end)beamEnd={x:+o.beam.end.x||0,y:+o.beam.end.y||0};
+  const setVal=(id,v)=>{const el=$(id);if(el&&v!==undefined&&v!==null)el.value=v};
+  setVal("beamStartAttach",o.beam.startAttach);
+  setVal("beamEndAttach",o.beam.endAttach);
+  setVal("beamAlphaMode",o.beam.alphaMode);
+  if(o.beam.alphaTest!==undefined)setVal("beamAlphaTest",o.beam.alphaTest);
+  const bt=$("beamTint");if(bt&&typeof o.beam.tint==="boolean")bt.checked=o.beam.tint;
+  try{beamSyncParams();renderBeamGradient();
+   if(typeof curveEditors!=="undefined"&&curveEditors.beamWidth)
+    curveEditors.beamWidth.refresh();}catch(e){}}
  selectedKeys.clear();loadEmitter(selEmitter);renderJoints();renderClips();renderSounds();renderExt();show();
  if(window.__matSyncAll)window.__matSyncAll();}
 function pushUndo(label){undoStack.push(extSnapshot());if(undoStack.length>60)undoStack.shift();
@@ -4981,7 +5038,7 @@ requestAnimationFrame(compFrame);
 </script>
 
 <section class="wide" id="terrainSection"><h2>地形基盤（高さ・材質の塗り分け・水面を調整する／飾りは置かない）</h2>
-<p><small>地形そのものだけの基盤。木・岩などの飾りは置かない（そのまま使う物ではないため）。高さはブラシで彫刻でき、数値でも直接置け、高さの効き方は曲線で変えられる。材質は高さ・斜度・湿りの条件でブレンドし、ブラシでも塗れる。水面の高さ・波・深さの色も数値と曲線で調整する。状態は保存JSON（foundation.terrain）とUndoに入る。Studioへの反映は最後、本人の良しが出てから。</small></p>
+<p><small>地形そのものだけの基盤。木・岩などの飾りは置かない（そのまま使う物ではないため）。高さはブラシで彫刻でき、数値でも直接置け、高さの効き方は曲線で変えられる。材質は高さ・斜度・湿りの条件でブレンドし、ブラシでも塗れる。水面の高さ・波・深さの色も数値と曲線で調整する。状態は保存JSON（foundation.terrain）とUndoに入る。</small></p>
 <canvas id="terCanvas" style="height:340px;cursor:crosshair"></canvas>
 <div class="log" id="terReadout">地形の上をなぞると、高さ・斜度・湿り・材質の混ざり具合・水深が出る。ドラッグで彫刻／塗り。</div>
 <div class="keyTools">
@@ -5985,13 +6042,18 @@ function reflectionCheck(){
  add("地形の無い古い保存の読み込み",
    !!oldTerrain.terrain&&Array.isArray(oldTerrain.terrain.layers),
    "terrainが無い旧形式は既定の地形で補う（既存形式へ追加だけ）");
- add("Studioへ未反映（反映は最後）",true,
-   "この試作はローカルのみ。反映は本人の良しが出てから別途");
+ // 試作の全部が保存スナップショットに入っているか（合体・ビーム・マテリアル色の漏れ防止）
+ let snap=null;try{snap=JSON.parse(extSnapshot())}catch(e){}
+ add("試作の全部が保存に入る",
+   !!(snap&&snap.bool&&snap.beam&&snap.matExtra&&snap.EXT&&
+      snap.EXT.foundation&&snap.EXT.comp&&snap.emitters&&snap.clips),
+   "合体・ビーム帯・マテリアル色・部品化・地形まで含む（画像・音ファイル自体は名前だけ）");
+ add("反映範囲は試作全部（風景は含めない）",true,
+   "Studioへ入れるのはこの基盤ページ全部。landscape（風景）は実験場側で別");
  const failed=checks.filter(c=>!c.ok);
  return{ok:failed.length===0,checks,
   summary:failed.length?("要修正 "+failed.length+"件"):
-   "全部チェック合格。ただし実描画・実音・スマホ実機は未確認で、"+
-   "Studio反映は本人の良しが出てから"};
+   "全部チェック合格。ただし実描画・実音・スマホ実機は未確認"};
 }
 const foundation={
  state:F,defaults,curveAt,
@@ -6528,11 +6590,18 @@ if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
 // Studio 本体との橋: 状態をプロジェクトへ保存し、開き直したら戻す。
 (function(){
   if(window.parent===window)return;
-  let last="";
+  // 開いただけ・プロジェクトを切り替えただけで未保存扱いにしない:
+  // 最初の状態（と読み込み直後の状態）を基準にして、変わった時だけ送る。
+  let last=null;
+  function snapshotText(){
+    return (typeof extSnapshot==="function")?extSnapshot():document.getElementById("json").textContent;
+  }
   function send(){
     try{
-      const text=(typeof extSnapshot==="function")?extSnapshot():document.getElementById("json").textContent;
-      if(text&&text!==last){last=text;window.parent.postMessage({type:"massive-foundation-state",state:{snapshot:text}},"*");}
+      const text=snapshotText();
+      if(!text)return;
+      if(last===null){last=text;return;}
+      if(text!==last){last=text;window.parent.postMessage({type:"massive-foundation-state",state:{snapshot:text}},"*");}
     }catch(e){}
   }
   window.addEventListener("message",e=>{
@@ -6540,7 +6609,8 @@ if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
     if(d.type!=="massive-foundation-load")return;
     try{
       if(d.state&&d.state.snapshot&&typeof extRestore==="function"){
-        extRestore(d.state.snapshot);last=d.state.snapshot;
+        extRestore(d.state.snapshot);
+        try{last=snapshotText();}catch(e){last=d.state.snapshot;}
         if(window.foundation&&window.foundation.load&&window.EXT&&window.EXT.foundation)window.foundation.load(window.EXT.foundation);
       }
     }catch(err){console.warn("基盤の状態を読み込めませんでした",err);}
