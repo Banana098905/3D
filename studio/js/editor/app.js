@@ -12,6 +12,7 @@ import { AssetsPanel } from '../ui/assets-panel.js';
 import { ConsolePanel } from '../ui/console-panel.js';
 import { ScriptPanel } from '../ui/script-panel.js';
 import { TerrainPanel, EnvironmentPanel, PhysicsPanel } from '../ui/scene-panels.js';
+import { FoundationPanel } from '../ui/foundation-panel.js';
 import { createMenuItems, CREATE_ICONS } from '../ui/create-menu.js';
 import { Viewport } from './viewport.js';
 import { ShortcutManager, prettyCombo } from './shortcuts.js';
@@ -63,14 +64,15 @@ export class App {
   }
   buildPanels() {
     const st = this.studio, L = this.layout, mk = (cls) => h('div.' + cls);
-    const hEl = mk('panel-hier'), iEl = mk('panel-insp'), aEl = mk('panel-assets'), cEl = mk('panel-console'), tEl = mk('panel-form'), eEl = mk('panel-form'), pEl = mk('panel-form'), sEl = mk('panel-script');
+    const hEl = mk('panel-hier'), iEl = mk('panel-insp'), aEl = mk('panel-assets'), cEl = mk('panel-console'), tEl = mk('panel-form'), eEl = mk('panel-form'), pEl = mk('panel-form'), sEl = mk('panel-script'), fEl = mk('panel-foundation');
     this.vpHost = h('div.vp-host'); this.vpPanel = h('div.panel-vp', this.vpHost); this.gameHost = h('div.game-host'); this.gamePanel = h('div.panel-game', this.gameHost, h('div.game-empty', h('div.empty-ico', icon('play')), h('div', 'Play を押すとここでゲームが実行されます。'), h('div.small', '実行用のシーンは編集中のシーンとは別に作られ、Stop で破棄されます。')));
     this.hierarchy = new HierarchyPanel(st, hEl); this.inspector = new InspectorPanel(st, iEl); this.assetsPanel = new AssetsPanel(st, aEl); this.consolePanel = new ConsolePanel(st, cEl); this.scriptPanel = new ScriptPanel(st, sEl);
-    this.terrainPanel = new TerrainPanel(st, tEl); this.envPanel = new EnvironmentPanel(st, eEl); this.physPanel = new PhysicsPanel(st, pEl);
+    this.terrainPanel = new TerrainPanel(st, tEl); this.envPanel = new EnvironmentPanel(st, eEl); this.physPanel = new PhysicsPanel(st, pEl); this.foundationPanel = new FoundationPanel(st, fEl);
     L.register({ id: 'hierarchy', title: 'Hierarchy', icon: 'hierarchy', el: hEl, dock: 'left' });
     L.register({ id: 'viewport', title: 'Scene', icon: 'scene', el: this.vpPanel, dock: 'center', closable: false, onShow: () => { if (this.viewport && !this.session) this.viewport.resume(); }, onHide: () => { if (this.viewport) this.viewport.suspend(); } });
     L.register({ id: 'game', title: 'Game', icon: 'game', el: this.gamePanel, dock: 'center' });
     L.register({ id: 'script', title: 'Script', icon: 'script', el: sEl, dock: 'center' });
+    L.register({ id: 'foundation', title: '基盤', icon: 'wrench', el: fEl, dock: 'center' });
     L.register({ id: 'inspector', title: 'Inspector', icon: 'inspector', el: iEl, dock: 'right' });
     L.register({ id: 'terrain', title: 'Terrain', icon: 'terrain', el: tEl, dock: 'right' });
     L.register({ id: 'environment', title: 'Environment', icon: 'environment', el: eEl, dock: 'right' });
