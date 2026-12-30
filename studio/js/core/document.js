@@ -15,13 +15,14 @@ import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignet
 import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js';
 import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js';
 import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js';
+import { FOUNDATION_COMPONENTS, defaultFoundationComponent, normalizeFoundationComponent, defaultSceneFoundation, normalizeSceneFoundation, remapFoundationRefs } from './foundation.js';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';
 export const FORMAT_VERSION = 1;
 
 export const PRIMITIVE_KINDS = ['cube', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'torus'];
-export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain', 'FogVolume'];
+export const COMPONENT_TYPES = ['Mesh', 'Material', 'Light', 'Camera', 'RigidBody', 'Collider', 'Joint', 'Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules', 'Terrain', 'FogVolume', ...FOUNDATION_COMPONENTS];
 export const ASSET_TYPES = ['model', 'material', 'physmaterial', 'texture', 'script', 'audio', 'prefab', 'other'];
 /** アセット種別ごとの既定の最上位フォルダ（Project パネルのツリー） */
 export const ASSET_ROOT_FOLDERS = { model: 'Models', material: 'Materials', physmaterial: 'Materials', texture: 'Textures', script: 'Scripts', audio: 'Audio', prefab: 'Prefabs', other: 'Other Assets' };
@@ -29,7 +30,7 @@ export const ROOT_FOLDER_LIST = ['Models', 'Materials', 'Textures', 'Scripts', '
 
 /* ------------------------------------------------------------------ 既定値 */
 export function defaultMaterialProps() {
-  return { color: '#c8ccd4', emissive: '#000000', opacity: 1, map: null, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false, surfaceType: 'none', glass: defaultGlassSettings(), mirror: defaultMirrorSettings() };
+  return { color: '#c8ccd4', emissive: '#000000', emissiveIntensity: 1, opacity: 1, map: null, normalMap: null, normalScale: 1, pbr: false, metallic: 0, roughness: 0.5, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false, surfaceType: 'none', glass: defaultGlassSettings(), mirror: defaultMirrorSettings() };
 }
 
 export function defaultComponent(type) {
@@ -50,7 +51,8 @@ export function defaultComponent(type) {
     case 'Rules': return defaultRulesComponent();
     case 'Terrain': return defaultTerrainComponent();
     case 'FogVolume': return defaultFogVolumeComponent();
-    case 'Scatter': return { count: 200, shape: 'rect', size: [40, 40], seed: 1, scaleMin: 0.8, scaleMax: 1.4, randomYaw: true, tiltDeg: 0, snapToTerrain: true, yOffset: 0, colorVariation: 0.1, maxDistance: 0 };
+    case 'Scatter': return { count: 200, shape: 'rect', size: [40, 40], seed: 1, scaleMin: 0.8, scaleMax: 1.4, randomYaw: true, tiltDeg: 0, snapToTerrain: true, yOffset: 0, colorVariation: 0.1, maxDistance: 0, minSpacing: 0, exclusion: null };
+    case 'Emitter': case 'Beam': case 'Clip': case 'Constraint': case 'StateGraph': case 'CameraRig': return defaultFoundationComponent(type);
     default: throw new Error('未知のコンポーネント種別: ' + type);
   }
 }
@@ -102,7 +104,7 @@ export function createEntity(o = {}) {
 }
 
 export function createScene(name = 'Scene', template = 'basic') {
-  const s = { id: uid('s'), name, entities: {}, roots: [], environment: defaultEnvironment(), terrain: defaultTerrain(), physics: defaultPhysics(), editor: { camera: { target: [0, 1, 0], distance: 14, yaw: 0.68, pitch: 0.45 } } };
+  const s = { id: uid('s'), name, entities: {}, roots: [], environment: defaultEnvironment(), terrain: defaultTerrain(), physics: defaultPhysics(), foundation: defaultSceneFoundation(), editor: { camera: { target: [0, 1, 0], distance: 14, yaw: 0.68, pitch: 0.45 } } };
   const sun = createEntity({ name: 'Directional Light', rotation: [-50, -30, 0], position: [0, 10, 0], components: { Light: Object.assign(defaultComponent('Light'), { kind: 'directional', intensity: 0.9, castShadow: true }) } });
   const cam = createEntity({ name: 'Main Camera', position: [0, 3, 10], rotation: [-12, 0, 0], components: { Camera: defaultComponent('Camera') } });
   addEntity(s, sun); addEntity(s, cam);
@@ -208,6 +210,7 @@ export function cloneSubtree(scene, id) {
     c.children = c.children.map(x => map.get(x));
     if (c.components.Joint && c.components.Joint.connected && map.has(c.components.Joint.connected)) c.components.Joint.connected = map.get(c.components.Joint.connected);
     if (c.components.Rules) for (const r of c.components.Rules.items || []) if (r.target && map.has(r.target)) r.target = map.get(r.target);
+    remapFoundationRefs(c, map);
     return c;
   });
   return { entities, rootId: map.get(id), idMap: map };
@@ -238,6 +241,7 @@ export function instantiatePrefabData(data) {
     const c = clone(src); c.id = map.get(src.id); c.parent = src.parent ? map.get(src.parent) : null; c.children = src.children.map(x => map.get(x));
     if (c.components.Joint && c.components.Joint.connected) c.components.Joint.connected = map.get(c.components.Joint.connected) || null;
     if (c.components.Rules) for (const r of c.components.Rules.items || []) if (r.target) r.target = map.get(r.target) || null;
+    remapFoundationRefs(c, map);
     return c;
   });
   return { entities, rootId: map.get(data.rootId), idMap: map };
@@ -263,6 +267,18 @@ export function validateScene(scene, assets = null) {
     if (e.components.Terrain) { if (!sanitizeTerrainComponent(e.components.Terrain)) warns.push(`「${e.name}」の地形データを修復`); e.components.Terrain = normalizeTerrainComponent(e.components.Terrain); }
     if (e.components.Rules) { const before = (e.components.Rules.items || []).length, norm = normalizeRules(e.components.Rules); if (norm.items.length !== before) warns.push(`「${e.name}」の不正なルール項目を除去`); for (const r of norm.items) if (r.target && !scene.entities[r.target]) { warns.push(`「${e.name}」のルールの対象が存在しないため自分に変更`); r.target = null; } e.components.Rules = norm; }
     const J = e.components.Joint; if (J && J.connected && !scene.entities[J.connected]) { warns.push(`「${e.name}」の Joint 接続先が存在しないため解除`); J.connected = null; }
+    for (const type of FOUNDATION_COMPONENTS) {
+      if (!e.components[type]) continue;
+      e.components[type] = normalizeFoundationComponent(type, e.components[type]);
+      const C = e.components[type];
+      const fixRef = (holder, key) => { if (holder[key] && !scene.entities[holder[key]]) { warns.push(`「${e.name}」の基盤（${type}）の対象が存在しないため解除`); holder[key] = null; } };
+      if (type === 'Emitter') { fixRef(C, 'target'); fixRef(C, 'attractorTarget'); if (assets && C.image && !assets[C.image]) { warns.push(`「${e.name}」の発生器の画像が見つからないため解除`); C.image = null; } }
+      if (type === 'Beam') { fixRef(C, 'target'); if (assets && C.image && !assets[C.image]) { warns.push(`「${e.name}」のビームの画像が見つからないため解除`); C.image = null; } }
+      if (type === 'Clip') for (const tr of C.tracks) fixRef(tr, 'target');
+      if (type === 'Constraint') fixRef(C, 'target');
+      if (type === 'StateGraph') for (const st of C.states) { fixRef(st, 'clip'); fixRef(st, 'emitter'); fixRef(st, 'beam'); }
+      if (type === 'CameraRig') { fixRef(C, 'follow'); fixRef(C, 'lookAt'); }
+    }
     if (assets) {
       const M = e.components.Mesh; if (M && M.asset && !assets[M.asset]) { warns.push(`「${e.name}」のモデルアセット ${M.asset} が見つかりません`); }
       const Mt = e.components.Material; if (Mt && Mt.asset && !assets[Mt.asset]) { warns.push(`「${e.name}」のマテリアルアセットが見つからないため埋め込み値を使用`); Mt.asset = null; }
@@ -283,5 +299,6 @@ export function validateScene(scene, assets = null) {
   warns.push(...normalizeCameraFinish(scene.environment));
   scene.terrain = Object.assign(defaultTerrain(), scene.terrain || {});
   scene.physics = Object.assign(defaultPhysics(), scene.physics || {});
+  scene.foundation = normalizeSceneFoundation(scene.foundation);
   return warns;
 }

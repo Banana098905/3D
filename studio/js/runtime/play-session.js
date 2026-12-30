@@ -20,6 +20,8 @@ import { AnimationPlayer } from '../core/animations.js';
 import { ScreenUIOverlay } from '../core/screen-ui.js';
 import { normalizeAudio, audioSource, registerBuiltinSounds, SoundRepeater, soundKind, builtinSoundName, isBuiltinSoundName } from '../core/sounds.js';
 import { RuleEngine, describeRule } from '../core/rules.js';
+import { FoundationRuntime } from '../core/foundation-runtime.js';
+import { normalizeSceneFoundation } from '../core/foundation.js';
 
 const FRAME_STRIDE = 13;
 
@@ -80,7 +82,7 @@ export class PlaySession {
     const cam = Object.values(doc.entities).find(e => e.components.Camera && e.components.Camera.primary) || Object.values(doc.entities).find(e => e.components.Camera);
     rt.cameraId = cam ? cam.id : null;
     // パーティクル・エフェクト・音声
-    this._setupParticles(rt); this._setupEffects(rt); this._setupAnimations(rt); this._setupScreenUI(rt); this._setupRules(rt); await this._setupAudio(rt);
+    this._setupParticles(rt); this._setupEffects(rt); this._setupAnimations(rt); this._setupFoundation(rt); this._setupScreenUI(rt); this._setupRules(rt); await this._setupAudio(rt);
     // スクリプト
     await this._setupScripts(rt);
     this.log('info', 'Play 開始: シーン「' + doc.name + '」（エンティティ ' + Object.keys(doc.entities).length + '、物理 ' + (rt.physics ? 'ON' : 'OFF') + '、地形 ' + (doc.terrain.enabled ? 'ON' : 'OFF') + '）', 'play');
@@ -91,6 +93,7 @@ export class PlaySession {
     if (rt.scripts) rt.scripts.stop();
     for (const p of rt.particles) { try { p.remove(); } catch (_) { /* 無視 */ } }
     if (rt.effects) { try { rt.effects.dispose(); } catch (_) { /* 無視 */ } }
+    if (rt.foundation) { try { rt.foundation.dispose(); } catch (_) { /* 無視 */ } rt.foundation = null; }
     if (rt.animations) { try { rt.animations.reset(); } catch (_) { /* 無視 */ } }
     if (rt.screenUI) { try { rt.screenUI.dispose(); } catch (_) { /* 無視 */ } rt.screenUI = null; }
     if (rt.rules) { rt.rules.reset(); rt.rules = null; } rt.ruleTweens = [];
@@ -128,6 +131,55 @@ export class PlaySession {
     rt.animations = new AnimationPlayer({ getNode: id => rt.instance && rt.instance.getNode(id) });
     rt.animDt = 0;
     rt.animations.sync(rt.doc);
+  }
+  _setupFoundation(rt) {
+    rt.foundation = new FoundationRuntime({ ME: ME(), engine: this.engine, mode: 'play',
+      getNode: id => rt.instance && rt.instance.getNode(id),
+      getContent: id => rt.instance ? rt.instance.contentNodes(id) : [],
+      assets: this.assets,
+      getInputKeys: () => (this.engine.input && this.engine.input.keys) || new Set(),
+      onWarn: m => this.log('warn', m, 'foundation'),
+      onEvent: ev => {
+        this.log('info', '基盤イベント: ' + ev.name + (ev.type === 'state' ? '（状態）' : ''), 'foundation');
+        this._events.push({ type: 'foundation', name: ev.name, id: ev.entityId });
+        if (ev.sound) {
+          const audio = this.engine.audio || this.engine.enableAudio();
+          if (audio && audio.supported) { audio.unlock(); registerBuiltinSounds(audio); audio.play(builtinSoundName(ev.sound), {}); }
+        }
+      },
+      applyPost: post => this._applyFoundationPost(rt, post) });
+    rt.foundation.sync(rt.doc);
+  }
+  _applyFoundationPost(rt, post) {
+    const base = rt.doc.environment;
+    const active = post.bloom > 0 || post.vignette > 0 || post.contrast !== 1 || post.saturation !== 1 || post.warm !== 0;
+    if (!active) { rt.env.apply(base); return; }
+    const env = JSON.parse(JSON.stringify(base));
+    env.post = env.post || {};
+    if (post.bloom > 0) env.post.bloom = { ...(env.post.bloom || {}), enabled: true, intensity: post.bloom };
+    if (post.vignette > 0) env.post.vignette = { ...(env.post.vignette || {}), enabled: true, strength: post.vignette };
+    if (post.contrast !== 1 || post.saturation !== 1 || post.warm !== 0) env.post.colorGrade = { ...(env.post.colorGrade || {}), enabled: true, contrast: post.contrast, saturation: post.saturation, temperature: post.warm };
+    rt.env.apply(env);
+  }
+  /** 画面UIの名前付き数値接続（bindValue）と {名前} 差し込みを反映する。 */
+  _updateBoundUI(rt) {
+    if (!rt.foundation) return;
+    let changed = false;
+    for (const e of Object.values(rt.doc.entities)) {
+      const ui = e.components.ScreenUI; if (!ui) continue;
+      if (ui.bindValue && Object.prototype.hasOwnProperty.call(rt.foundation.values, ui.bindValue)) {
+        const v = Math.min(1, Math.max(0, rt.foundation.values[ui.bindValue] / (ui.bindMax || 100)));
+        if (Math.abs((ui.value || 0) - v) > 0.0001) { ui.value = v; changed = true; }
+      }
+      if (typeof ui.text === 'string' && ui.text.includes('{')) {
+        if (!rt.uiTemplates) rt.uiTemplates = new Map();
+        if (!rt.uiTemplates.has(e.id)) rt.uiTemplates.set(e.id, ui.text);
+        const tpl = rt.uiTemplates.get(e.id);
+        const next = tpl.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name) => name === 'score' ? String(rt.rules ? rt.rules.score : 0) : (Object.prototype.hasOwnProperty.call(rt.foundation.values, name) ? String(Math.round(rt.foundation.values[name] * 100) / 100) : m));
+        if (ui.text !== next) { ui.text = next; changed = true; }
+      }
+    }
+    if (changed) this._syncScreenUI(rt);
   }
   _setupScreenUI(rt) {
     rt.screenUI = new ScreenUIOverlay(this.container, { onButton: entry => {
@@ -254,8 +306,20 @@ export class PlaySession {
     const audio = this.engine && this.engine.audio; if (!audio || !audio.supported) return null;
     const A = normalizeAudio(e.components.Audio), src = audioSource(A); if (!src) return null;
     const W = mDecompose(worldMatrix(rt.doc, e.id));
+    const foundation = normalizeSceneFoundation(rt.doc.foundation);
+    const group = foundation.mixer.groups.find(g => g.name === A.group);
+    let volume = A.volume * foundation.mixer.master * (group ? group.volume : 1);
+    if (A.spatial && rt.cameraId) {
+      const cg = rt.instance.getNode(rt.cameraId);
+      if (cg) {
+        const cm = cg.worldMatrix, d = Math.hypot(W.p[0] - cm[12], W.p[1] - cm[13], W.p[2] - cm[14]);
+        if (d > A.range) return null; // 届く範囲の外では鳴らさない
+        volume *= Math.max(0, 1 - d / Math.max(0.1, A.range)) * 0.7 + 0.3;
+      }
+    }
+    const rate = A.pitch * (A.pitchVar > 0 ? 1 - A.pitchVar + Math.random() * A.pitchVar * 2 : 1);
     const voice = audio.play(src.type === 'asset' ? src.id : src.name, {
-      volume: A.volume, loop: A.loop && !(A.repeatInterval > 0), rate: A.pitch,
+      volume, loop: A.loop && !(A.repeatInterval > 0), rate,
       position: A.spatial ? W.p : undefined,
     });
     if (voice) {
@@ -375,7 +439,7 @@ export class PlaySession {
   _destroyEntity(rt, id) {
     if (!rt.doc.entities[id]) return; const ids = subtreeIds(rt.doc, id);
     for (const x of ids) { this._stopEntityAudio(rt, x); if (rt.physics) rt.physics.removeEntity(x); const i = rt.particles.findIndex(p => p.id === x); if (i >= 0) { rt.particles[i].remove(); rt.particles.splice(i, 1); } }
-    removeEntity(rt.doc, id); rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(rt.doc); if (rt.animations) rt.animations.sync(rt.doc); if (rt.rules) rt.rules.sync(rt.doc); this._syncScreenUI(rt); rt.idOrder = Object.keys(rt.doc.entities);
+    removeEntity(rt.doc, id); rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(rt.doc); if (rt.animations) rt.animations.sync(rt.doc); if (rt.foundation) rt.foundation.sync(rt.doc); if (rt.rules) rt.rules.sync(rt.doc); this._syncScreenUI(rt); rt.idOrder = Object.keys(rt.doc.entities);
     if (rt.scripts) rt.scripts.send({ type: 'idOrder', idOrder: rt.idOrder });
   }
   _spawn(rt, c) {
@@ -424,6 +488,7 @@ export class PlaySession {
     rt.animDt = (rt.animDt || 0) + dt;
     this._updateRules(rt, dt);
     if (rt.effects) rt.effects.update(dt, rt.doc);
+    if (rt.foundation) { rt.foundation.update(dt, rt.doc); this._updateBoundUI(rt); }
     rt.instance.updateAnimations(dt);
     rt.env.update(dt);
     if (this.engine.audio && rt.cameraId) { const g = rt.instance.getNode(rt.cameraId); if (g) { const m = g.worldMatrix; this.engine.audio.setListener([m[12], m[13], m[14]], [-m[8], -m[9], -m[10]], [m[4], m[5], m[6]]); } }
@@ -449,9 +514,14 @@ export class PlaySession {
     const rt = this._runtime; if (!rt) return; const cam = this.engine.camera;
     // アニメーションは物理の姿勢同期の後・描画直前に適用する（物理で動いた姿勢を基準に相対オフセットを重ねる）
     if (rt.animations) { rt.animations.update(rt.animDt || 0, rt.doc); rt.animDt = 0; }
-    if (rt.cameraId) {
+    if (rt.foundation) rt.foundation.applyPose(rt.doc);
+    if (rt.foundation && rt.foundation.cameraPose) {
+      const pose = rt.foundation.cameraPose;
+      cam.fov = pose.fov; cam.near = 0.1; cam.far = 4000;
+      cam.setPosition(pose.p[0], pose.p[1], pose.p[2]); cam.setQuaternion(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
+    } else if (rt.cameraId) {
       const g = rt.instance.getNode(rt.cameraId), e = rt.doc.entities[rt.cameraId];
-      if (g && e) { const C = e.components.Camera, d = mDecompose(Array.from(g.updateWorldMatrix())); cam.fov = C.fov; cam.near = C.near; cam.far = C.far; cam.setPosition(d.p[0], d.p[1], d.p[2]); cam.setQuaternion(d.q[0], d.q[1], d.q[2], d.q[3]); }
+      if (g && e) { const C = e.components.Camera, d = mDecompose(Array.from(g.updateWorldMatrix())); cam.fov = rt.foundation && rt.foundation.fovOverride !== null ? rt.foundation.fovOverride : C.fov; cam.near = C.near; cam.far = C.far; cam.setPosition(d.p[0], d.p[1], d.p[2]); cam.setQuaternion(d.q[0], d.q[1], d.q[2], d.q[3]); }
     }
     rt.instance.syncAllLights();
     this._drawDebug(rt);

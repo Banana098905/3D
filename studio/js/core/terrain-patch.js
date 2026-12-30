@@ -55,12 +55,49 @@ export function generateTerrainHeights(kind, resolution) {
   return out;
 }
 
+export function defaultTerrainLayers() {
+  return [
+    { name: '浜・土', color: '#d9c08a', heightMin: -6, heightMax: 0.25, slopeMin: 0, slopeMax: 2, weight: 1 },
+    { name: '草', color: '#5f9e4e', heightMin: 0.1, heightMax: 3.2, slopeMin: 0, slopeMax: 0.8, weight: 1 },
+    { name: '岩', color: '#8d8d94', heightMin: -6, heightMax: 12, slopeMin: 0.55, slopeMax: 9, weight: 1 },
+    { name: '雪', color: '#f2f5f7', heightMin: 5.2, heightMax: 12, slopeMin: 0, slopeMax: 0.9, weight: 1 }
+  ];
+}
+export function defaultTerrainWater() {
+  return { enabled: false, level: 0.1, color: '#286f91', opacity: 0.75 };
+}
+function normalizeTerrainLayers(layers) {
+  if (!Array.isArray(layers) || !layers.length) return defaultTerrainLayers();
+  return layers.slice(0, 16).map((l, i) => {
+    const src = l && typeof l === 'object' ? l : {};
+    return {
+      name: typeof src.name === 'string' && src.name ? src.name : 'レイヤー' + (i + 1),
+      color: /^#[0-9a-fA-F]{6}$/.test(src.color || '') ? src.color.toLowerCase() : '#8d8d94',
+      heightMin: clamp(finite(src.heightMin, -6), TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX),
+      heightMax: clamp(finite(src.heightMax, 12), TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX),
+      slopeMin: clamp(finite(src.slopeMin, 0), 0, 99), slopeMax: clamp(finite(src.slopeMax, 9), 0, 99),
+      weight: clamp(finite(src.weight, 1), 0, 100)
+    };
+  });
+}
+function normalizeTerrainWater(w) {
+  const src = w && typeof w === 'object' ? w : {};
+  return {
+    enabled: !!src.enabled,
+    level: clamp(finite(src.level, 0.1), TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX),
+    color: /^#[0-9a-fA-F]{6}$/.test(src.color || '') ? src.color.toLowerCase() : '#286f91',
+    opacity: clamp(finite(src.opacity, 0.75), 0, 1)
+  };
+}
 export function defaultTerrainComponent() {
   const resolution = 32;
   return {
     size: 24, resolution,
     heights: generateTerrainHeights('hills', resolution),
-    brush: { mode: 'raise', radius: 3, strength: 0.35, targetHeight: 0 }
+    brush: { mode: 'raise', radius: 3, strength: 0.35, targetHeight: 0 },
+    layers: defaultTerrainLayers(),
+    water: defaultTerrainWater(),
+    generation: { seed: 1, frequency: 1, amplitude: 1, octaves: 4 }
   };
 }
 
@@ -72,6 +109,38 @@ function normalizeBrush(b) {
     strength: clamp(finite(src.strength, 0.35), 0.01, 3),
     targetHeight: clamp(finite(src.targetHeight, 0), TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX)
   };
+}
+
+function normalizeGeneration(g) {
+  const src = g && typeof g === 'object' ? g : {};
+  return { seed: Math.round(finite(src.seed, 1)), frequency: clamp(finite(src.frequency, 1), 0.01, 100), amplitude: clamp(finite(src.amplitude, 1), 0, 100), octaves: Math.round(clamp(finite(src.octaves, 4), 1, 10)) };
+}
+/** 生成条件から高さを作り直す（決定的）。生成は初期値の出口で、彫刻した高さは上書きされる。 */
+export function generateHeightsFromGeneration(generation, resolution) {
+  const g = normalizeGeneration(generation), n = Math.max(2, Math.round(resolution)), w = n + 1, out = new Array(w * w);
+  let s = (g.seed * 2654435761) >>> 0 || 1;
+  const rand = () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const grids = [];
+  for (let o = 0; o < g.octaves; o++) {
+    const cells = Math.max(2, Math.round(3 * Math.pow(2, o) * g.frequency));
+    const grid = new Float32Array((cells + 1) * (cells + 1));
+    for (let i = 0; i < grid.length; i++) grid[i] = rand() * 2 - 1;
+    grids.push({ cells, grid, amp: Math.pow(0.55, o) });
+  }
+  const sample = (grid, cells, u, v) => {
+    const x = u * cells, z = v * cells, i = Math.min(cells - 1, Math.floor(x)), j = Math.min(cells - 1, Math.floor(z));
+    const fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz), wdt = cells + 1;
+    const a = grid[j * wdt + i], b = grid[j * wdt + i + 1], c = grid[(j + 1) * wdt + i], d = grid[(j + 1) * wdt + i + 1];
+    return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+  };
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const u = i / n, v = j / n;
+    let h = 0, norm = 0;
+    for (const gr of grids) { h += sample(gr.grid, gr.cells, u, v) * gr.amp; norm += gr.amp; }
+    const edge = smoothstep((1.02 - Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2) / 0.3);
+    out[j * w + i] = Math.round(clamp(h / (norm || 1) * 2.2 * g.amplitude * edge, TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX) * 1000) / 1000;
+  }
+  return out;
 }
 
 /** 格子の解像度を変えて高さを移し替える（双線形）。 */
@@ -104,7 +173,10 @@ export function sanitizeTerrainComponent(c) {
   return {
     size: c.size, resolution,
     heights: c.heights.map(v => clamp(v, TERRAIN_HEIGHT_MIN, TERRAIN_HEIGHT_MAX)),
-    brush: normalizeBrush(c.brush)
+    brush: normalizeBrush(c.brush),
+    layers: normalizeTerrainLayers(c.layers),
+    water: normalizeTerrainWater(c.water),
+    generation: normalizeGeneration(c.generation)
   };
 }
 
@@ -122,7 +194,10 @@ export function normalizeTerrainComponent(c) {
   return {
     size: clamp(finite(src.size, 24), 1, 1000), resolution,
     heights: heights || generateTerrainHeights('flat', resolution),
-    brush: normalizeBrush(src.brush)
+    brush: normalizeBrush(src.brush),
+    layers: normalizeTerrainLayers(src.layers),
+    water: normalizeTerrainWater(src.water),
+    generation: normalizeGeneration(src.generation)
   };
 }
 
@@ -181,14 +256,28 @@ const PALETTE = {
   sand: hexRgb('#d9c08a'), dirt: hexRgb('#8a6a4a'), grass: hexRgb('#5f9e4e'), grassDry: hexRgb('#93b45e'),
   rock: hexRgb('#8d8d94'), snow: hexRgb('#f2f5f7'), skirt: hexRgb('#6e5138')
 };
-function vertexColor(h, slope, i, j) {
-  let c;
-  if (h < -0.35) c = mix(PALETTE.dirt, PALETTE.sand, smoothstep((h + 1.4) / 1.05));
-  else if (h < 0.25) c = mix(PALETTE.sand, PALETTE.grass, smoothstep((h + 0.35) / 0.6));
-  else c = mix(PALETTE.grass, PALETTE.grassDry, smoothstep((h - 0.25) / 2.4));
-  c = mix(c, PALETTE.rock, smoothstep((slope - 0.55) / 0.9));            // 急な所は岩
-  c = mix(c, PALETTE.rock, smoothstep((h - 3.2) / 1.6) * 0.75);          // 高い所も岩寄り
-  c = mix(c, PALETTE.snow, smoothstep((h - 5.2) / 1.8) * (1 - smoothstep((slope - 0.9) / 0.8)));
+function vertexColor(h, slope, i, j, layers) {
+  let c = null;
+  if (layers && layers.length) {
+    let sum = 0; const acc = [0, 0, 0];
+    for (const l of layers) {
+      const hIn = smoothstep((h - (l.heightMin - 0.4)) / 0.8) * (1 - smoothstep((h - (l.heightMax - 0.4)) / 0.8));
+      const sIn = smoothstep((slope - (l.slopeMin - 0.15)) / 0.3) * (1 - smoothstep((slope - (l.slopeMax - 0.15)) / 0.3));
+      const wgt = hIn * sIn * Math.max(0, l.weight);
+      if (wgt <= 0) continue;
+      const col = hexRgb(l.color);
+      acc[0] += col[0] * wgt; acc[1] += col[1] * wgt; acc[2] += col[2] * wgt; sum += wgt;
+    }
+    if (sum > 0) c = [acc[0] / sum, acc[1] / sum, acc[2] / sum];
+  }
+  if (!c) {
+    if (h < -0.35) c = mix(PALETTE.dirt, PALETTE.sand, smoothstep((h + 1.4) / 1.05));
+    else if (h < 0.25) c = mix(PALETTE.sand, PALETTE.grass, smoothstep((h + 0.35) / 0.6));
+    else c = mix(PALETTE.grass, PALETTE.grassDry, smoothstep((h - 0.25) / 2.4));
+    c = mix(c, PALETTE.rock, smoothstep((slope - 0.55) / 0.9));
+    c = mix(c, PALETTE.rock, smoothstep((h - 3.2) / 1.6) * 0.75);
+    c = mix(c, PALETTE.snow, smoothstep((h - 5.2) / 1.8) * (1 - smoothstep((slope - 0.9) / 0.8)));
+  }
   const jitter = 0.96 + 0.07 * (((i * 73856093) ^ (j * 19349663)) % 100 / 100); // 決定的なむら
   return [clamp(c[0] * jitter, 0, 1), clamp(c[1] * jitter, 0, 1), clamp(c[2] * jitter, 0, 1)];
 }
@@ -208,7 +297,7 @@ export function terrainGeometryData(comp) {
     const hx = heights[j * w + Math.min(n, i + 1)] - heights[j * w + Math.max(0, i - 1)];
     const hz = heights[Math.min(n, j + 1) * w + i] - heights[Math.max(0, j - 1) * w + i];
     const slope = Math.hypot(hx, hz) / (2 * cell);
-    colors.push(...vertexColor(h, slope, i, j));
+    colors.push(...vertexColor(h, slope, i, j, comp.layers));
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const a = j * w + i, b = a + 1, c = a + w, d = c + 1;

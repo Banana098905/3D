@@ -399,3 +399,18 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
   .foundation-entry-btn { justify-content: center; min-height: 40px; }
   .initial-values > summary { min-height: 40px; display: flex; align-items: center; }
 }
+
+/* 基盤パネル（ネイティブ編集） */
+.foundation-panel { overflow-y: auto; min-height: 0; }
+.foundation-root { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.foundation-head { display: flex; flex-direction: column; gap: 2px; }
+.foundation-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.foundation-grid button { min-height: 36px; }
+.foundation-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.foundation-row > * { min-width: 0; }
+.foundation-selected { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); word-break: break-all; }
+.foundation-curve, .foundation-gradient { margin: 6px 0; }
+@media (max-width: 760px) {
+  .foundation-grid { grid-template-columns: repeat(2, 1fr); }
+  .foundation-grid button, .foundation-row button { min-height: 40px; }
+}

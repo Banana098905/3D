@@ -24,7 +24,7 @@ import { probeScript } from '../runtime/script-host.js';
 import { SCRIPT_TEMPLATE } from '../editor/templates.js';
 import { icon } from './icons.js';
 
-const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）', FogVolume: '局所霧' };
+const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）', FogVolume: '局所霧', Emitter: '発生器（エフェクト基盤）', Beam: 'ビーム（点と点）', Clip: 'クリップ（アニメーション基盤）', Constraint: '接続と制約', StateGraph: '状態と出来事', CameraRig: 'カメラ基盤' };
 const SHAPES = [['auto', '自動（メッシュに合わせる）'], ['box', 'Box'], ['sphere', 'Sphere'], ['capsule', 'Capsule'], ['plane', 'Plane（無限平面・静的）']];
 const JOINTS = [['fixed', 'Fixed（固定）'], ['hinge', 'Hinge（蝶番）'], ['spring', 'Spring（バネ）'], ['ball', 'Ball Socket（球関節）'], ['distance', 'Distance（距離固定）'], ['slider', 'Slider（スライダー）'], ['cone', 'Cone（円錐制限）']];
 
@@ -99,7 +99,31 @@ const SCHEMA = {
     { key: 'count', label: '個数', t: 'int', min: 0, max: 500000 }, { key: 'shape', label: '範囲の形', t: 'select', options: () => [['rect', '矩形'], ['circle', '円']] }, { key: 'size', label: '範囲 (幅, 奥行)', t: 'vec2', min: 0.1 },
     { key: 'seed', label: 'シード', t: 'int' }, { key: 'scaleMin', label: 'スケール最小', t: 'num', min: 0.01, step: 0.05 }, { key: 'scaleMax', label: 'スケール最大', t: 'num', min: 0.01, step: 0.05 },
     { key: 'randomYaw', label: 'ランダムな向き', t: 'bool' }, { key: 'tiltDeg', label: '傾き (°)', t: 'num', min: 0, max: 45, step: 1 }, { key: 'snapToTerrain', label: '地形に吸着', t: 'bool' },
-    { key: 'yOffset', label: '高さオフセット', t: 'num', step: 0.05 }, { key: 'colorVariation', label: '明暗のばらつき', t: 'range', min: 0, max: 0.8, step: 0.01 }, { key: 'maxDistance', label: '描画距離 (0=無制限)', t: 'num', min: 0, step: 10 }
+    { key: 'yOffset', label: '高さオフセット', t: 'num', step: 0.05 }, { key: 'colorVariation', label: '明暗のばらつき', t: 'range', min: 0, max: 0.8, step: 0.01 }, { key: 'maxDistance', label: '描画距離 (0=無制限)', t: 'num', min: 0, step: 10 },
+    { key: 'minSpacing', label: '最小間隔 (m)', t: 'num', min: 0, step: 0.1 }
+  ],
+  // 基盤 component の基本欄。細かい調整（曲線・色の変化・キーなど）は右パネル「基盤」タブ。
+  Emitter: [
+    { key: 'enabled', label: '有効', t: 'bool' }, { key: 'rate', label: '発生数 / 秒', t: 'num', min: 0, step: 1 },
+    { key: 'life', label: '寿命 (秒)', t: 'num', min: 0.01, step: 0.1 }, { key: 'speed', label: '初速', t: 'num', step: 0.1 },
+    { key: 'size', label: '大きさ', t: 'num', min: 0.001, step: 0.01 }, { key: 'glow', label: '発光（加算）', t: 'bool' }
+  ],
+  Beam: [
+    { key: 'enabled', label: '有効', t: 'bool' }, { key: 'target', label: '終点の物', t: 'entity' },
+    { key: 'width', label: '太さ', t: 'num', min: 0.001, step: 0.01 }, { key: 'opacity', label: '不透明度', t: 'range', min: 0, max: 1, step: 0.01 }
+  ],
+  Clip: [
+    { key: 'enabled', label: '有効', t: 'bool' }, { key: 'duration', label: '長さ (秒)', t: 'num', min: 0.01, step: 0.1 },
+    { key: 'speed', label: '再生速度', t: 'num', step: 0.05 }, { key: 'weight', label: '重み', t: 'range', min: 0, max: 1, step: 0.05 }
+  ],
+  Constraint: [
+    { key: 'enabled', label: '有効', t: 'bool' }, { key: 'target', label: '対象', t: 'entity' },
+    { key: 'distance', label: '距離', t: 'num', min: 0, step: 0.1 }, { key: 'stiffness', label: '硬さ', t: 'range', min: 0, max: 1, step: 0.05 }
+  ],
+  StateGraph: [{ key: 'enabled', label: '有効', t: 'bool' }],
+  CameraRig: [
+    { key: 'enabled', label: '有効', t: 'bool' }, { key: 'follow', label: '追う物', t: 'entity' },
+    { key: 'distance', label: '距離', t: 'num', min: 0.1, step: 0.1 }, { key: 'fov', label: '視野角', t: 'num', min: 5, max: 150, step: 1 }
   ]
 };
 
@@ -218,6 +242,7 @@ export class InspectorPanel {
     if (type === 'Joint') body.push(h('div.note.small', 'Joint は両端に RigidBody/Collider が必要です。接続先が空ならワールドの固定点に取り付けます。アンカーはオブジェクトのローカル座標（スケール適用）。'));
     if (type === 'FogVolume') body.push(h('div.note.small', '大きさは Transform のスケールで決まります。谷や水面の上など、霧をためたい場所に置いてください。'));
     if (type === 'Scatter') body.push(h('button', { onclick: () => st.viewport && st.viewport.rebuildScatters() }, '地形に合わせて再配置'), h('div.note.small', 'Mesh（プリミティブ）を 1 つの InstancedMesh で描画します。コライダーは付きません。'));
+    if (['Emitter', 'Beam', 'Clip', 'Constraint', 'StateGraph', 'CameraRig'].includes(type)) body.push(h('div.note.small', '細かい調整（曲線・色の変化・キー・状態など）は右パネルの「基盤」タブで。scene に置いたままプレビューと Play で試せます。'));
     if (type === 'Scripts') return this._scriptsSection(e, ids, targets);
     if (type === 'Mesh' && C.primitive === 'model' && C.asset && !st.assets.modelSync(C.asset)) body.push(h('div.small.dim', 'モデルを読み込み中…'));
     return this._wrap(type, body, targets);
@@ -696,6 +721,6 @@ export class InspectorPanel {
   _addMenu(anchor) {
     const st = this.studio, have = st.primary ? st.scene.entities[st.primary].components : {};
     const group = (label, types) => ({ label, items: types.map(t => ({ label: COMP_LABEL[t], disabled: !!have[t], run: () => st.addComponent(t) })) });
-    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera', 'Terrain', 'FogVolume']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules'])], anchor);
+    showMenu([group('レンダリング', ['Mesh', 'Material', 'Light', 'Camera', 'Terrain', 'FogVolume']), group('物理', ['RigidBody', 'Collider', 'Joint']), group('ロジック・メディア', ['Scripts', 'Audio', 'Particles', 'Scatter', 'Effect', 'Animation', 'ScreenUI', 'Rules']), group('基盤（sceneで試せる）', ['Emitter', 'Beam', 'Clip', 'Constraint', 'StateGraph', 'CameraRig'])], anchor);
   }
 }

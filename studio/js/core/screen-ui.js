@@ -51,6 +51,8 @@ export function sanitizeScreenUI(input) {
     background: hexColor(input.background, kind.background),
     opacity: clampNum(input.opacity, 0, 1, kind.opacity),
     value: clampNum(input.value, 0, 1, kind.value),
+    bindValue: typeof input.bindValue === 'string' ? input.bindValue : '',
+    bindMax: clampNum(input.bindMax, 0.0001, 1e9, 100),
     enabled: input.enabled !== false,
   };
 }

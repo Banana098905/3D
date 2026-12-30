@@ -202,6 +202,13 @@ export class Studio extends Emitter {
         nm = nm || (kind === 'glass' ? 'Glass' : 'Mirror'); break;
       }
       case 'model': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'model', asset }); nm = nm || (this.assets.get(asset) ? this.assets.get(asset).name.replace(/\.[^.]+$/, '') : 'Model'); break;
+      // 基盤: scene の物として置けて、プレビュー/Play でそのまま試せる
+      case 'emitter': C.Emitter = defaultComponent('Emitter'); nm = nm || '発生器'; break;
+      case 'beam': C.Beam = defaultComponent('Beam'); nm = nm || 'ビーム'; break;
+      case 'clip': C.Mesh = Object.assign(defaultComponent('Mesh'), { primitive: 'cube' }); C.Material = Object.assign(defaultComponent('Material'), { props: Object.assign(defaultMaterialProps(), { color: '#7dd3fc' }) }); C.Clip = defaultComponent('Clip'); nm = nm || 'クリップ'; break;
+      case 'constraint': C.Constraint = defaultComponent('Constraint'); nm = nm || '制約'; break;
+      case 'state-graph': C.StateGraph = defaultComponent('StateGraph'); nm = nm || '状態グラフ'; break;
+      case 'camera-rig': C.CameraRig = defaultComponent('CameraRig'); nm = nm || 'カメラ追従'; break;
       default: throw new Error('未知のオブジェクト種別: ' + kind);
     }
     const e = createEntity({ name: this._uniqueNameIn(parent, nm), position: pos, components: C });
@@ -210,7 +217,23 @@ export class Studio extends Emitter {
     if (kind === 'scatter') { e.position = [pos[0], pos[1], pos[2]]; }
     if (kind === 'glass' || kind === 'mirror') { e.rotation = [90, 0, 0]; e.position = [pos[0], pos[1] + 1, pos[2]]; e.scale = [2.4, 1, 2.4]; }
     if (kind === 'fog-volume') { e.scale = [14, 5, 14]; e.position = [pos[0], pos[1] + 2, pos[2]]; } // 霧の塊として見える初期サイズ（大きさは scale）
+    if (kind === 'emitter' || kind === 'beam' || kind === 'clip') e.position = [pos[0], pos[1] + 0.6, pos[2]];
     return e;
+  }
+  /** 関節チェーン: 根（クリップ付き）→関節1→関節2。トラック対象に関節を選んで曲げる。 */
+  createJointChain() {
+    const pos = this.placementPoint();
+    const base = this.makeEntity('clip', { position: pos, name: '関節の根' });
+    const mid = this.makeEntity('cube', { position: [0, 0.8, 0], parent: base.id, name: '関節1' });
+    mid.parent = base.id; mid.scale = [0.3, 0.8, 0.3];
+    const tip = this.makeEntity('cube', { position: [0, 0.8, 0], parent: mid.id, name: '関節2' });
+    tip.parent = mid.id; tip.scale = [0.25, 0.8, 0.25];
+    base.children = [mid.id]; mid.children = [tip.id];
+    const list = this.scene.roots;
+    this.execute(new AddEntitiesCommand([{ rootId: base.id, parent: null, index: list.length, entities: [base, mid, tip] }], '関節チェーンを追加'));
+    this.select([base.id]);
+    this.log.info('関節チェーンを作りました。クリップのトラック対象に関節1・関節2を選ぶと曲げられます。', 'foundation');
+    return base;
   }
   create(kind, opts = {}) {
     const e = this.makeEntity(kind, opts), parent = opts.parent || null;
@@ -290,6 +313,92 @@ export class Studio extends Emitter {
     this.reparent(kids, parent, idx + 1, 'グループ解除'); const rep = this.undo.undoList.pop(); this.undo.emit('change');
     const rem = new RemoveEntitiesCommand(this.scene, [id], 'グループ解除'); rem.do(this); this.notify({ kind: 'structure' });
     this.commitExecuted(new GroupCommand([rep, rem].filter(Boolean), 'グループ解除')); this.select(kids);
+  }
+
+  /**
+   * 合体: 選択した物を1つの親の下へまとめる。形だけまとめ、面ごとの色・マテリアルは
+   * 子ごとにそのまま残る（共通の1色に潰さない）。描画回数はマテリアルの数だけ残る。
+   * くり抜き（subtract）/重なり（intersect）の形の演算は未実装で、ここでは行わない。
+   */
+  unionSelection() {
+    const ids = this.topLevelSelection(); if (ids.length < 2) { this.log.warn('合体するには2つ以上選んでください。', 'studio'); return null; }
+    this.groupSelection();
+    const g = this.scene.entities[this.primary];
+    if (g) {
+      g.name = this._uniqueNameIn(g.parent, '合体');
+      g.union = { colorMode: 'keep', op: 'union' };
+      this.notify({ kind: 'structure' }); this.markDirty();
+      this.log.info('合体しました。色とマテリアルは部品ごとに残っています（描画回数はマテリアルの数だけ残ります）。', 'studio');
+    }
+    return g || null;
+  }
+  /** 合体の共通色は明示的操作としてだけ行う（既定では色を残す）。 */
+  setUnionCommonColor(id, color) {
+    const g = this.scene.entities[id]; if (!g) return;
+    const cmds = [];
+    for (const cid of subtreeIds(this.scene, id)) {
+      const e = this.scene.entities[cid];
+      if (e && e.components.Material) cmds.push(new SetPathCommand({ kind: 'entity', id: cid }, 'components.Material.props.color', e.components.Material.props.color, color, { name: '合体の共通色' }));
+    }
+    if (cmds.length) { this.execute(new GroupCommand(cmds, '合体の共通色')); if (g.union) g.union.colorMode = 'common'; }
+  }
+  /**
+   * 部品（Prefab）配置の差分上書きを記録する。今の姿勢とマテリアルの色を
+   * prefabOverrides に残し、部品を直して反映しても上書きは残る。
+   */
+  recordPrefabOverrides(id = this.primary) {
+    const e = this.scene.entities[id]; if (!e || !e.prefab) { this.log.warn('部品（Prefab）の配置を選んでください。', 'studio'); return null; }
+    const overrides = { position: e.position.slice(), rotation: e.rotation.slice(), scale: e.scale.slice(), colors: {} };
+    for (const cid of subtreeIds(this.scene, id)) {
+      const x = this.scene.entities[cid];
+      if (x && x.components.Material) overrides.colors[x.name] = x.components.Material.props.color;
+    }
+    this.setEntityPath([id], 'prefabOverrides', overrides, { name: '差分上書きを記録' });
+    this.log.info('差分上書きを記録しました（' + Object.keys(overrides.colors).length + ' 色）。部品を直して反映しても残ります。', 'studio');
+    return overrides;
+  }
+  /** 部品の最新データで配置を作り直し、記録した差分上書きを重ね直す。 */
+  refreshPrefabInstance(id = this.primary) {
+    const e = this.scene.entities[id]; if (!e || !e.prefab) { this.log.warn('部品（Prefab）の配置を選んでください。', 'studio'); return false; }
+    const a = this.assets.get(e.prefab); if (!a || a.type !== 'prefab') { this.log.warn('部品データが見つかりません。', 'studio'); return false; }
+    const parent = e.parent, list = siblingsOf(this.scene, id), index = list.indexOf(id);
+    const overrides = e.prefabOverrides || { position: e.position.slice(), rotation: e.rotation.slice(), scale: e.scale.slice(), colors: {} };
+    const name = e.name;
+    const before = snapshotSubtree(this.scene, id);
+    const apply = () => {
+      const cl = instantiatePrefabData(a.data), root = cl.entities[0];
+      root.parent = parent; root.name = name; root.prefab = e.prefab; root.prefabOverrides = overrides;
+      root.position = overrides.position.slice(); root.rotation = overrides.rotation.slice(); root.scale = overrides.scale.slice();
+      for (const x of cl.entities) if (x.components.Material && overrides.colors[x.name]) x.components.Material.props.color = overrides.colors[x.name];
+      // 古い配置を消して新しい配置を同じ場所へ
+      for (const cid of subtreeIds(this.scene, id)) delete this.scene.entities[cid];
+      const lst = parent ? this.scene.entities[parent].children : this.scene.roots;
+      const at = lst.indexOf(id); if (at >= 0) lst.splice(at, 1);
+      for (const x of cl.entities) this.scene.entities[x.id] = x;
+      lst.splice(Math.min(index, lst.length), 0, root.id);
+      this.select([root.id]);
+      return root.id;
+    };
+    const undoApply = () => {
+      const cur = this.primary;
+      if (cur && this.scene.entities[cur]) {
+        for (const cid of subtreeIds(this.scene, cur)) delete this.scene.entities[cid];
+        const lst = parent ? this.scene.entities[parent].children : this.scene.roots;
+        const at = lst.indexOf(cur); if (at >= 0) lst.splice(at, 1);
+      }
+      for (const x of before.entities) this.scene.entities[x.id] = clone(x);
+      const lst = parent ? this.scene.entities[parent].children : this.scene.roots;
+      lst.splice(Math.min(index, lst.length), 0, before.rootId);
+      this.select([before.rootId]);
+    };
+    this.execute(new FnCommand('部品を反映（差分上書きを保持）', () => { apply(); }, () => { undoApply(); }));
+    this.log.info('部品の最新を反映しました。差分上書きは残っています。', 'studio');
+    return true;
+  }
+  detachPrefab(id = this.primary) {
+    const e = this.scene.entities[id]; if (!e || !e.prefab) return;
+    this.setEntityPath([id], 'prefab', null, { name: '部品から切り離し' });
+    this.log.info('部品から切り離しました。以後は普通の物として編集できます。', 'studio');
   }
 
   /* ---------------- コンポーネント ---------------- */

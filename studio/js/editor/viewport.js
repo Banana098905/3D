@@ -21,6 +21,8 @@ import { Gizmo } from './gizmo.js';
 import { EffectEmitters } from '../core/effects.js';
 import { AnimationPlayer } from '../core/animations.js';
 import { ScreenUIOverlay } from '../core/screen-ui.js';
+import { FoundationRuntime } from '../core/foundation-runtime.js';
+import { playBuiltinPreview } from '../core/sounds.js';
 
 const SHOW_DEFAULT = { grid: true, axes: true, icons: true, localAxes: true, colliders: false, joints: false, bodyInfo: false, wireframe: false, sceneLights: true, stats: true };
 
@@ -29,7 +31,7 @@ export class Viewport {
     this.studio = studio; this.host = host; this.show = Object.assign({}, SHOW_DEFAULT, studio.prefs.viewShow || {});
     this.engine = null; this.instance = null; this.env = null; this.terrain = null; this.gizmo = new Gizmo(this); this.cameraView = null;
     this.markers = []; this.keys = new Set(); this._overlayDirty = true; this._lightsDirty = true; this._lastCamKey = ''; this._drag = null; this._brush = null; this.hoverBrush = null; this.hoverPatch = null; this._scatterQueue = new Set();
-    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false; this.effects = null; this.animations = null; this._animDt = 0; this.screenUI = null;
+    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false; this.effects = null; this.animations = null; this._animDt = 0; this.screenUI = null; this.foundation = null;
   }
   get height() { return this.host.clientHeight || 1; }
   get width() { return this.host.clientWidth || 1; }
@@ -50,6 +52,15 @@ export class Viewport {
     this.terrain = new TerrainSystem({ engine: this.engine, getDoc: () => st.scene.terrain, rigid: null, onWarn: m => st.log.warn(m, 'terrain') }); st.terrain = this.terrain;
     this.effects = new EffectEmitters({ ParticleSystem: ME_.ParticleSystem, addMesh: m => this.engine.add(m), addSystem: ps => this.engine.addSystem(ps), getNode: id => this.instance && this.instance.getNode(id), onWarn: m => st.log.warn(m, 'effect') });
     this.animations = new AnimationPlayer({ getNode: id => this.instance && this.instance.getNode(id) });
+    this.foundation = new FoundationRuntime({ ME: ME_, engine: this.engine, mode: 'edit',
+      getNode: id => this.instance && this.instance.getNode(id),
+      getContent: id => this.instance ? this.instance.contentNodes(id) : [],
+      assets: st.assets,
+      getInputKeys: () => this.keys,
+      onWarn: m => st.log.warn(m, 'foundation'),
+      onEvent: ev => { st.log.info('基盤イベント: ' + ev.name + (ev.type === 'state' ? '（状態）' : ''), 'foundation'); if (ev.sound) playBuiltinPreview(ev.sound, 0.9); st.emit('foundationEvent', ev); },
+      applyPost: post => this._applyFoundationPost(post) });
+    st.foundation = this.foundation;
     this._rect = this.host.getBoundingClientRect(); this._bind(); this.rebuildGrid(); this.onSceneChanged();
     this.engine.addUpdate(dt => this._update(dt)); this.engine.on('beforeRender', () => this._beforeRender()); this.engine.on('afterRender', () => this._afterRender());
     st.on('change', c => this._onChange(c)); st.on('scene', () => this.onSceneChanged()); st.on('selection', () => { this.requestOverlay(); if (this.screenUI) this.screenUI.sync(st.scene, st.selection); }); st.on('tool', () => { this.requestOverlay(); if (st.tool !== 'terrain') { this.hoverBrush = null; this.hoverPatch = null; } });
@@ -68,6 +79,7 @@ export class Viewport {
     this.controls.update(); this.cameraView = null; this._applyLightMode(); this._lightsDirty = true; this.requestOverlay(); void ME_;
     if (this.effects) this.effects.sync(st.scene);
     if (this.animations) { this.animations.reset(); this.animations.sync(st.scene); }
+    if (this.foundation) { this.foundation.reset(); this.foundation.sync(st.scene); }
     if (this.screenUI) this.screenUI.sync(st.scene, st.selection);
   }
   storeCameraInScene() {
@@ -90,10 +102,12 @@ export class Viewport {
       if (p.startsWith('environment')) this.env.apply(st.scene.environment);
       else if (p.startsWith('terrain')) { this.terrain.sync(); if (p === 'terrain') this.terrain.setJournal(st.scene.terrain.edits); this.rebuildScatters(); }
     } else if (c.kind === 'asset') {
-      for (const e of Object.values(st.scene.entities)) { const M = e.components.Material; if (M && (M.asset === c.id || (M.props && M.props.map === c.id)) || (e.components.Mesh && e.components.Mesh.asset === c.id)) inst.rebuildEntity(e.id); }
+      for (const e of Object.values(st.scene.entities)) { const M = e.components.Material; if (M && (M.asset === c.id || (M.props && (M.props.map === c.id || M.props.normalMap === c.id))) || (e.components.Mesh && e.components.Mesh.asset === c.id)) inst.rebuildEntity(e.id); }
+      if (this.foundation) { this.foundation.reset(); this.foundation.sync(st.scene); }
     } else if (c.kind === 'terrainEdit') this.rebuildScatters();
     if (this.effects && (c.kind === 'structure' || c.kind === 'entities')) this.effects.sync(st.scene);
     if (this.animations && (c.kind === 'structure' || c.kind === 'entities')) this.animations.sync(st.scene);
+    if (this.foundation && (c.kind === 'structure' || c.kind === 'entities' || c.kind === 'scene')) { this.foundation.sync(st.scene); if (c.kind === 'entities') this.foundation._bases.clear(); }
     if (this.screenUI && !this._uiDragging && (c.kind === 'structure' || c.kind === 'entities')) this.screenUI.sync(st.scene, st.selection);
     this.requestOverlay();
   }
@@ -367,6 +381,7 @@ export class Viewport {
     const t = c.target; this.terrain.update([t[0], t[1], t[2]], this.engine.camera); this.env.update(dt);
     if (!this.paused) this._animDt += dt;
     if (this.effects && !this.paused) this.effects.update(dt, st.scene);
+    if (this.foundation) { this.foundation.playing = !this.paused; this.foundation.update(dt, st.scene); if (this.foundation.debugLines.length) this.requestOverlay(); }
     // ヘッドライトの向きをカメラに追従
     const cp = this.engine.camera.position; this.headSun.direction[0] = t[0] - cp[0] + 0.3 * c.distance; this.headSun.direction[1] = -c.distance * 0.8 - 1; this.headSun.direction[2] = t[2] - cp[2] - 0.2 * c.distance;
     // 統計表示
@@ -380,12 +395,17 @@ export class Viewport {
   _beforeRender() {
     // アニメーションは描画直前に適用する（編集操作で戻された姿勢を基準に相対オフセットを重ねる）
     if (this.animations && !this.paused) { this.animations.update(this._animDt, this.studio.scene); this._animDt = 0; if (this.animations.affectsLights) this.instance.syncAllLights(); if (this.animations.active) this.requestOverlay(); }
+    if (this.foundation) this.foundation.applyPose(this.studio.scene);
     const cam = this.engine.camera;
     if (this.cameraView) {
       const g = this.instance.getNode(this.cameraView), e = this.studio.scene.entities[this.cameraView];
       if (g && e && e.components.Camera) { const C = e.components.Camera, d = mDecompose(Array.from(g.updateWorldMatrix())); cam.fov = C.fov; cam.near = C.near; cam.far = C.far; cam.setPosition(d.p[0], d.p[1], d.p[2]); cam.setQuaternion(d.q[0], d.q[1], d.q[2], d.q[3]); }
       else this.cameraView = null;
-    } else { cam.fov = 50; cam.near = 0.1; cam.far = 4000; }
+    } else if (this.foundation && this.foundation.cameraPose) {
+      const pose = this.foundation.cameraPose;
+      cam.fov = pose.fov; cam.near = 0.1; cam.far = 4000;
+      cam.setPosition(pose.p[0], pose.p[1], pose.p[2]); cam.setQuaternion(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
+    } else { cam.fov = this.foundation && this.foundation.fovOverride !== null ? this.foundation.fovOverride : 50; cam.near = 0.1; cam.far = 4000; }
     const key = Array.from(cam.position).concat(Array.from(cam.quaternion), [this.host.clientWidth, this.host.clientHeight, cam.fov]).join(',');
     if (key !== this._lastCamKey) { this._lastCamKey = key; this._overlayDirty = true; }
     this._drawColliderLines();
@@ -398,12 +418,36 @@ export class Viewport {
     if (this.overlay.width !== W || this.overlay.height !== H) { this.overlay.width = W; this.overlay.height = H; }
     const ctx = this.octx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
     const st = this.studio; this.markers.length = 0;
-    this._drawIcons(ctx); this._drawSelection(ctx); this._drawPhysics(ctx);
+    this._drawIcons(ctx); this._drawSelection(ctx); this._drawPhysics(ctx); this._drawFoundationDebug(ctx);
     if (!this.cameraView) { this.gizmo.draw(ctx); this._drawBrush(ctx); }
     this._drawAxisWidget(ctx, r); this._drawMarquee(ctx);
     if (this.cameraView) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, r.width - 4, r.height - 4); ctx.fillStyle = '#fde047'; ctx.font = '12px sans-serif'; ctx.fillText('カメラ視点: ' + (st.scene.entities[this.cameraView] ? st.scene.entities[this.cameraView].name : ''), 10, 20); }
   }
   _line3(ctx, a, b) { const pa = this.project(a), pb = this.project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
+  _drawFoundationDebug(ctx) {
+    if (!this.foundation || !this.foundation.debugLines.length) return;
+    ctx.lineWidth = 1.5;
+    let color = null;
+    for (const line of this.foundation.debugLines) {
+      if (line.color !== color) { if (color) ctx.stroke(); color = line.color; ctx.strokeStyle = color; ctx.beginPath(); }
+      this._line3(ctx, line.a, line.b);
+    }
+    if (color) ctx.stroke();
+  }
+  /** 基盤のポスト数値を環境のポストへ重ねる（scene データは書き換えない）。 */
+  _applyFoundationPost(post) {
+    const st = this.studio;
+    if (!this.env) return;
+    const base = st.scene.environment;
+    const active = post.bloom > 0 || post.vignette > 0 || post.contrast !== 1 || post.saturation !== 1 || post.warm !== 0;
+    if (!active) { this.env.apply(base); return; }
+    const env = JSON.parse(JSON.stringify(base));
+    env.post = env.post || {};
+    if (post.bloom > 0) env.post.bloom = { ...(env.post.bloom || {}), enabled: true, intensity: post.bloom };
+    if (post.vignette > 0) env.post.vignette = { ...(env.post.vignette || {}), enabled: true, strength: post.vignette };
+    if (post.contrast !== 1 || post.saturation !== 1 || post.warm !== 0) env.post.colorGrade = { ...(env.post.colorGrade || {}), enabled: true, contrast: post.contrast, saturation: post.saturation, temperature: post.warm };
+    this.env.apply(env);
+  }
   _drawAxisWidget(ctx, r) {
     const q = this.cameraQuat(), cx = 44, cy = r.height - 44, L = 26, axes = [[1, 0, 0, '#ef4444', 'X'], [0, 1, 0, '#22c55e', 'Y'], [0, 0, 1, '#3b82f6', 'Z']], inv = [-q[0], -q[1], -q[2], q[3]];
     ctx.font = 'bold 11px sans-serif'; ctx.lineWidth = 2;
@@ -426,7 +470,9 @@ export class Viewport {
       if (C.Light) { ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.stroke(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.moveTo(p[0] + Math.cos(a) * 10, p[1] + Math.sin(a) * 10); ctx.lineTo(p[0] + Math.cos(a) * 14, p[1] + Math.sin(a) * 14); } ctx.stroke(); }
       else if (C.Camera) { ctx.strokeRect(p[0] - 9, p[1] - 6, 14, 12); ctx.beginPath(); ctx.moveTo(p[0] + 5, p[1] - 3); ctx.lineTo(p[0] + 11, p[1] - 6); ctx.lineTo(p[0] + 11, p[1] + 6); ctx.lineTo(p[0] + 5, p[1] + 3); ctx.stroke(); }
       else if (C.Audio) { ctx.beginPath(); ctx.moveTo(p[0] - 6, p[1] - 3); ctx.lineTo(p[0] - 2, p[1] - 3); ctx.lineTo(p[0] + 3, p[1] - 8); ctx.lineTo(p[0] + 3, p[1] + 8); ctx.lineTo(p[0] - 2, p[1] + 3); ctx.lineTo(p[0] - 6, p[1] + 3); ctx.closePath(); ctx.stroke(); }
-      else if (C.Particles) { for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(p[0] + Math.cos(k * 1.1) * 7, p[1] + Math.sin(k * 1.7) * 7, 1.8, 0, 7); ctx.fill(); } }
+      else if (C.Particles || C.Emitter) { for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(p[0] + Math.cos(k * 1.1) * 7, p[1] + Math.sin(k * 1.7) * 7, 1.8, 0, 7); ctx.fill(); } }
+      else if (C.Beam) { ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] + 4); ctx.lineTo(p[0] + 10, p[1] - 4); ctx.stroke(); ctx.beginPath(); ctx.arc(p[0] - 10, p[1] + 4, 2.5, 0, 7); ctx.arc(p[0] + 10, p[1] - 4, 2.5, 0, 7); ctx.fill(); }
+      else if (C.Clip || C.StateGraph || C.Constraint || C.CameraRig) { ctx.strokeRect(p[0] - 8, p[1] - 8, 16, 16); ctx.beginPath(); ctx.moveTo(p[0] - 4, p[1] + 4); ctx.lineTo(p[0], p[1] - 5); ctx.lineTo(p[0] + 4, p[1] + 4); ctx.stroke(); }
       else { ctx.beginPath(); ctx.moveTo(p[0] - 6, p[1]); ctx.lineTo(p[0] + 6, p[1]); ctx.moveTo(p[0], p[1] - 6); ctx.lineTo(p[0], p[1] + 6); ctx.stroke(); if (g.children.length || e.children.length) { ctx.beginPath(); ctx.rect(p[0] - 8, p[1] - 8, 16, 16); ctx.stroke(); } }
     }
   }

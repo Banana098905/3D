@@ -16,6 +16,8 @@ import { buildScatter } from './scatter.js';
 import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js';
 import { normalizeFogVolume } from './sky-cloud-rain.js';
 
+const scaleHex = (hex, k) => { const n = parseInt(String(hex || '#000000').replace('#', ''), 16); if (!Number.isFinite(n)) return [0, 0, 0]; return [Math.min(1, ((n >> 16) & 255) / 255 * k), Math.min(1, ((n >> 8) & 255) / 255 * k), Math.min(1, (n & 255) / 255 * k)]; };
+
 export class SceneInstance {
   /**
    * @param {{engine:any, scene:object, assets:any, mode?:'edit'|'play', wireframe?:boolean, heightAt?:Function, onWarn?:Function}} o
@@ -80,7 +82,9 @@ export class SceneInstance {
     // 段階3: ガラス・鏡はエンジンの surface マテリアル（屈折・平面反射）
     if (props.surfaceType === 'glass' && ME_.createGlassMaterial) return ME_.createGlassMaterial(props.glass || {}, { opacity: props.opacity });
     if (props.surfaceType === 'mirror' && ME_.createMirrorMaterial) return ME_.createMirrorMaterial(props.mirror || {}, { opacity: props.opacity });
-    return new Material({ color: props.color, emissive: props.emissive, opacity: props.opacity, map: tex, pbr: !!props.pbr, metallic: props.metallic, roughness: props.roughness, normalMap: props.normalMap ? this.assets.texture(props.normalMap) : null, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
+    const ei = props.emissiveIntensity === undefined ? 1 : props.emissiveIntensity;
+    const emissive = ei === 1 ? props.emissive : scaleHex(props.emissive, ei);
+    return new Material({ color: props.color, emissive, opacity: props.opacity, map: tex, pbr: !!props.pbr, metallic: props.metallic, roughness: props.roughness, normalMap: props.normalMap ? this.assets.texture(props.normalMap) : null, normalScale: props.normalScale === undefined ? 1 : props.normalScale, unlit: !!props.unlit, specular: props.specular, shininess: props.shininess, doubleSided: !!props.doubleSided, alphaTest: props.alphaTest || 0, blending: props.blending === 'additive' ? 'additive' : 'normal', vertexColors: !!props.vertexColors });
   }
   _partMaterial(part, pbr = false) {
     const { Material, Texture } = ME(), m = part.material, p = Object.assign(defaultMaterialProps(), m.props);
@@ -128,6 +132,13 @@ export class SceneInstance {
       const props = Object.assign(this._materialOptions(e), { vertexColors: true });
       if (!C.Material) props.color = '#ffffff';
       this._addMesh(e.id, g, geo, this._makeMaterial(props), M, e.name);
+      const terr = normalizeTerrainComponent(C.Terrain);
+      if (terr.water && terr.water.enabled) {
+        const wgeo = ME_.Geometry.plane(terr.size, terr.size, 1, 1);
+        const wmat = new ME_.Material({ color: terr.water.color, opacity: terr.water.opacity, transparent: terr.water.opacity < 1, specular: 0.6, shininess: 90, doubleSided: true });
+        const wmesh = this._add(e.id, g, new ME_.Mesh(wgeo, wmat, { name: e.name + ' 水面', castShadow: false, receiveShadow: false }));
+        wmesh.setPosition(0, terr.water.level, 0); wmesh.renderOrder = 500;
+      }
     }
     if (M) {
       const props = this._materialOptions(e);

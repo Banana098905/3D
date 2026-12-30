@@ -46,10 +46,21 @@ export function normalizeAudio(comp) {
     pitch: clamp(c.pitch === undefined ? 1 : c.pitch, 0.5, 2, 1),
     playOnStart: c.playOnStart !== false,
     spatial: c.spatial !== false,
+    group: typeof c.group === 'string' && c.group ? c.group : 'se',
+    trimStart: clamp(c.trimStart === undefined ? 0 : c.trimStart, 0, 3600, 0),
+    trimEnd: clamp(c.trimEnd === undefined ? 0 : c.trimEnd, 0, 3600, 0),
+    fadeIn: clamp(c.fadeIn === undefined ? 0 : c.fadeIn, 0, 60, 0),
+    fadeOut: clamp(c.fadeOut === undefined ? 0 : c.fadeOut, 0, 60, 0),
+    pitchVar: clamp(c.pitchVar === undefined ? 0 : c.pitchVar, 0, 1, 0),
+    range: clamp(c.range === undefined ? 8 : c.range, 0.1, 1000, 8),
+    priority: clamp(c.priority === undefined ? 0 : c.priority, -100, 100, 0),
+    volumeCurve: (Array.isArray(c.volumeCurve) && c.volumeCurve.length ? c.volumeCurve : [{ t: 0, v: 1, e: 'smooth' }, { t: 1, v: 1, e: 'smooth' }])
+      .map(pt => ({ t: clamp(pt && pt.t, 0, 1, 0), v: clamp(pt && pt.v, 0, 2, 1), e: ['smooth', 'linear', 'step'].includes(pt && pt.e) ? pt.e : 'smooth' }))
+      .sort((a, b) => a.t - b.t),
   };
 }
 export function defaultAudioComponent() {
-  return { asset: null, builtin: null, volume: 1, loop: false, repeatInterval: 0, pitch: 1, playOnStart: true, spatial: true };
+  return { asset: null, builtin: null, volume: 1, loop: false, repeatInterval: 0, pitch: 1, playOnStart: true, spatial: true, group: 'se', trimStart: 0, trimEnd: 0, fadeIn: 0, fadeOut: 0, pitchVar: 0, range: 8, priority: 0, volumeCurve: [{ t: 0, v: 1, e: 'smooth' }, { t: 1, v: 1, e: 'smooth' }] };
 }
 /** その Audio が実際に鳴らすもの: 音声ファイル優先、無ければ内蔵音、どちらも無ければ null。 */
 export function audioSource(comp) {

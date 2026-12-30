@@ -17,10 +17,21 @@ export function buildScatter(sc, W, heightAt) {
   const n = Math.max(0, Math.min(500000, Math.floor(sc.count))), rnd = mulberry32((sc.seed | 0) + 1), inv = mInvert(W);
   const matrices = new Float32Array(n * 16), colors = new Float32Array(n * 4);
   const sx = (sc.size && sc.size[0]) || 10, sz = (sc.size && (sc.size[1] !== undefined ? sc.size[1] : sc.size[0])) || 10, circle = sc.shape === 'circle';
+  const placed = [], minSpacing = Math.max(0, sc.minSpacing || 0);
+  const exclusion = sc.exclusion && typeof sc.exclusion === 'object' ? sc.exclusion : null;
+  let written = 0;
   for (let i = 0; i < n; i++) {
-    let lx, lz;
-    if (circle) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()); lx = Math.cos(a) * r * sx / 2; lz = Math.sin(a) * r * sz / 2; }
-    else { lx = (rnd() - 0.5) * sx; lz = (rnd() - 0.5) * sz; }
+    let lx = 0, lz = 0, ok = true;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      if (circle) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()); lx = Math.cos(a) * r * sx / 2; lz = Math.sin(a) * r * sz / 2; }
+      else { lx = (rnd() - 0.5) * sx; lz = (rnd() - 0.5) * sz; }
+      ok = true;
+      if (exclusion && Math.hypot(lx - (exclusion.x || 0), lz - (exclusion.z || 0)) < (exclusion.radius || 0)) ok = false;
+      if (ok && minSpacing > 0) for (const q of placed) if (Math.hypot(lx - q[0], lz - q[1]) < minSpacing) { ok = false; break; }
+      if (ok) break;
+    }
+    if (!ok) continue; // 置けない分は減る（間隔・除外を守る）
+    placed.push([lx, lz]);
     let p = [lx, sc.yOffset || 0, lz];
     if (sc.snapToTerrain && heightAt && inv) {
       const w = mPoint(W, [lx, 0, lz]), h = heightAt(w[0], w[2]);
@@ -29,9 +40,10 @@ export function buildScatter(sc, W, heightAt) {
     const s = (sc.scaleMin || 1) + rnd() * Math.max(0, (sc.scaleMax || 1) - (sc.scaleMin || 1));
     let q = sc.randomYaw ? quatAxisAngle([0, 1, 0], rnd() * Math.PI * 2) : [0, 0, 0, 1];
     if (sc.tiltDeg) q = quatMul(q, eulerToQuat([(rnd() - 0.5) * 2 * sc.tiltDeg, 0, (rnd() - 0.5) * 2 * sc.tiltDeg]));
-    const m = mCompose(p, q, [s, s, s]); for (let k = 0; k < 16; k++) matrices[i * 16 + k] = m[k];
-    const v = 1 - rnd() * (sc.colorVariation || 0); colors[i * 4] = v; colors[i * 4 + 1] = v; colors[i * 4 + 2] = v; colors[i * 4 + 3] = 0;
+    const m = mCompose(p, q, [s, s, s]); for (let k = 0; k < 16; k++) matrices[written * 16 + k] = m[k];
+    const v = 1 - rnd() * (sc.colorVariation || 0); colors[written * 4] = v; colors[written * 4 + 1] = v; colors[written * 4 + 2] = v; colors[written * 4 + 3] = 0;
+    written++;
   }
-  return { matrices, colors, count: n };
+  return { matrices, colors, count: written };
 }
 export { DEG };
