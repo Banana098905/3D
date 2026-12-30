@@ -13,11 +13,11 @@ import { clone } from './util.js';
 export const PRESET_STORAGE_KEY = 'massive-studio-material-presets';
 
 /** プリセットが触る Material props のキー（map / normalMap は触らない）。 */
-export const PRESET_KEYS = ['color', 'emissive', 'opacity', 'unlit', 'specular', 'shininess', 'doubleSided', 'alphaTest', 'blending', 'vertexColors', 'pbr', 'metallic', 'roughness'];
+export const PRESET_KEYS = ['color', 'emissive', 'emissiveIntensity', 'opacity', 'unlit', 'specular', 'shininess', 'doubleSided', 'alphaTest', 'blending', 'vertexColors', 'pbr', 'metallic', 'roughness', 'normalScale'];
 
 const P = (id, name, props) => ({ id, name, builtin: true, props });
 
-/** 組み込みプリセット（14種）。props は PRESET_KEYS の範囲で定義する。 */
+/** 組み込みプリセット（25種）。props は PRESET_KEYS の範囲で定義する。あくまで初期値で、適用後は数値を自由に変えられる。 */
 export const BUILTIN_PRESETS = [
   P('frutiger-aero', 'Frutiger Aero', { color: '#7fd4e8', emissive: '#0a2e3a', opacity: 0.92, specular: 0.85, shininess: 96, pbr: true, metallic: 0.05, roughness: 0.18 }),
   P('water', '水', { color: '#2e9bc6', emissive: '#04222e', opacity: 0.62, specular: 0.95, shininess: 160, doubleSided: true, pbr: true, metallic: 0, roughness: 0.08 }),
@@ -32,7 +32,19 @@ export const BUILTIN_PRESETS = [
   P('matte-plastic', 'マットなプラスチック', { color: '#d95f4b', emissive: '#000000', opacity: 1, specular: 0.12, shininess: 16, pbr: true, metallic: 0, roughness: 0.85 }),
   P('wood', '木', { color: '#9a6b43', emissive: '#000000', opacity: 1, specular: 0.08, shininess: 12, pbr: true, metallic: 0, roughness: 0.92 }),
   P('stone', '石', { color: '#8b9096', emissive: '#000000', opacity: 1, specular: 0.05, shininess: 8, pbr: true, metallic: 0, roughness: 0.97 }),
-  P('neon', 'ネオン', { color: '#ff4fd8', emissive: '#c400a5', opacity: 0.9, specular: 0.6, shininess: 80, blending: 'additive', pbr: false, metallic: 0, roughness: 0.3 }),
+  P('neon', 'ネオン', { color: '#ff4fd8', emissive: '#c400a5', emissiveIntensity: 1.6, opacity: 0.9, specular: 0.6, shininess: 80, blending: 'additive', pbr: false, metallic: 0, roughness: 0.3 }),
+  // 物理寄りの素材（metallic / roughness の初期値。色は自由に変えてよい）
+  P('brushed-steel', 'ヘアライン鋼', { color: '#c9ced6', emissive: '#000000', opacity: 1, specular: 0.9, shininess: 180, pbr: true, metallic: 0.9, roughness: 0.38 }),
+  P('copper', '銅', { color: '#b87333', emissive: '#000000', opacity: 1, specular: 0.95, shininess: 200, pbr: true, metallic: 1, roughness: 0.28 }),
+  P('gold', '金', { color: '#d4af37', emissive: '#000000', opacity: 1, specular: 1, shininess: 220, pbr: true, metallic: 1, roughness: 0.22 }),
+  P('painted-metal', '塗装金属', { color: '#3f6d8e', emissive: '#000000', opacity: 1, specular: 0.6, shininess: 90, pbr: true, metallic: 0.25, roughness: 0.42 }),
+  P('rubber', 'ゴム', { color: '#2b2b2e', emissive: '#000000', opacity: 1, specular: 0.08, shininess: 10, pbr: true, metallic: 0, roughness: 0.95 }),
+  P('concrete', 'コンクリート', { color: '#a8a8a4', emissive: '#000000', opacity: 1, specular: 0.04, shininess: 6, pbr: true, metallic: 0, roughness: 0.98 }),
+  P('ceramic', '陶器', { color: '#f4f1ea', emissive: '#000000', opacity: 1, specular: 0.8, shininess: 160, pbr: true, metallic: 0, roughness: 0.16 }),
+  P('ice', '氷', { color: '#cfe8f5', emissive: '#0a1e2a', opacity: 0.72, specular: 1, shininess: 240, doubleSided: true, pbr: true, metallic: 0, roughness: 0.14 }),
+  P('fabric', '布', { color: '#7a8ba0', emissive: '#000000', opacity: 1, specular: 0.03, shininess: 4, doubleSided: true, pbr: true, metallic: 0, roughness: 1 }),
+  P('asphalt', 'アスファルト', { color: '#3c3f44', emissive: '#000000', opacity: 1, specular: 0.05, shininess: 8, pbr: true, metallic: 0, roughness: 0.97 }),
+  P('lamp-glow', 'ランプの発光', { color: '#fff2cc', emissive: '#ffca66', emissiveIntensity: 2.5, opacity: 1, specular: 0.3, shininess: 40, pbr: false, metallic: 0, roughness: 0.4 }),
 ];
 
 /** Light 用の色プリセット（色と強さだけ）。 */
@@ -43,6 +55,8 @@ export const LIGHT_PRESETS = [
   { id: 'light-aqua', name: '水色', color: '#9fdcf2', intensity: 0.9 },
   { id: 'light-green', name: '木漏れ日', color: '#bfe8a8', intensity: 0.9 },
   { id: 'light-night', name: '夜', color: '#5f74b8', intensity: 0.45 },
+  { id: 'light-moon', name: '月明かり', color: '#8fa8d8', intensity: 0.35 },
+  { id: 'light-lamp', name: '暖かいランプ', color: '#ffd9a0', intensity: 1.2 },
 ];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -57,6 +71,8 @@ export function sanitizePresetProps(input) {
   if ('specular' in src) out.specular = num(src.specular, 0, 1, 0.15);
   if ('shininess' in src) out.shininess = num(src.shininess, 1, 256, 32);
   if ('alphaTest' in src) out.alphaTest = num(src.alphaTest, 0, 1, 0);
+  if ('emissiveIntensity' in src) out.emissiveIntensity = num(src.emissiveIntensity, 0, 16, 1);
+  if ('normalScale' in src) out.normalScale = num(src.normalScale, 0, 4, 1);
   if ('metallic' in src) out.metallic = num(src.metallic, 0, 1, 0);
   if ('roughness' in src) out.roughness = num(src.roughness, 0, 1, 0.5);
   for (const k of ['unlit', 'doubleSided', 'vertexColors', 'pbr']) if (k in src) out[k] = !!src[k];
@@ -69,7 +85,7 @@ export function applyPresetProps(current, preset) {
   const base = clone(current && typeof current === 'object' ? current : {});
   const patch = sanitizePresetProps(preset && preset.props ? preset.props : preset);
   // プリセットが指定していない質感項目は既定側へ戻す（前のプリセットの残りを消す）
-  const reset = { emissive: '#000000', opacity: 1, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false, pbr: false, metallic: 0, roughness: 0.5 };
+  const reset = { emissive: '#000000', emissiveIntensity: 1, normalScale: 1, opacity: 1, unlit: false, specular: 0.15, shininess: 32, doubleSided: false, alphaTest: 0, blending: 'normal', vertexColors: false, pbr: false, metallic: 0, roughness: 0.5 };
   return Object.assign(base, reset, patch);
 }
 

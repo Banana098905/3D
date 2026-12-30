@@ -5,15 +5,91 @@
 import { h, showMenu, promptDialog } from './dom.js';
 import { createMenuItems, CREATE_ICONS } from './create-menu.js';
 import { icon } from './icons.js';
+import { TransformCommand } from '../core/commands.js';
+
+/**
+ * 階層検索の解釈。空白区切りは AND。
+ *   type:light / type:camera / type:mesh / type:model / type:audio / type:script …
+ *   has:script / has:effect / has:animation / has:rules / has:children
+ *   tag:敵 / is:hidden / is:locked / is:visible
+ *   それ以外は名前・タグの部分一致。
+ */
+export function parseHierarchyQuery(query) {
+  const out = { terms: [], types: [], has: [], tags: [], states: [] };
+  for (const tok of String(query || '').trim().split(/\s+/).filter(Boolean)) {
+    const m = /^([^:：]+)[:：](.+)$/.exec(tok);
+    if (m) {
+      const k = m[1].toLowerCase(), v = m[2].toLowerCase();
+      if (k === 'type' || k === '種類') { out.types.push(v); continue; }
+      if (k === 'has' || k === 'あり') { out.has.push(v); continue; }
+      if (k === 'tag' || k === 'タグ') { out.tags.push(v); continue; }
+      if (k === 'is' || k === '状態') { out.states.push(v); continue; }
+    }
+    out.terms.push(tok.toLowerCase());
+  }
+  return out;
+}
+const TYPE_COMPONENT = { light: 'Light', camera: 'Camera', mesh: 'Mesh', audio: 'Audio', particles: 'Particles', terrain: 'Terrain', scatter: 'Scatter', ui: 'ScreenUI', rigidbody: 'RigidBody', collider: 'Collider' };
+export function matchesHierarchyQuery(e, parsed) {
+  if (!e) return false;
+  const C = e.components || {};
+  for (const t of parsed.types) {
+    if (t === 'model') { if (!(C.Mesh && C.Mesh.primitive === 'model')) return false; }
+    else if (t === 'script' || t === 'scripts') { if (!(C.Scripts && C.Scripts.items && C.Scripts.items.length)) return false; }
+    else if (TYPE_COMPONENT[t]) { if (!C[TYPE_COMPONENT[t]]) return false; }
+    else if (!Object.keys(C).some(k => k.toLowerCase() === t)) return false;
+  }
+  for (const h of parsed.has) {
+    if (h === 'children' || h === '子') { if (!e.children || !e.children.length) return false; }
+    else if (h === 'script') { if (!(C.Scripts && C.Scripts.items && C.Scripts.items.length)) return false; }
+    else if (h === 'effect') { if (!(C.Effect && C.Effect.items && C.Effect.items.length)) return false; }
+    else if (h === 'animation') { if (!(C.Animation && C.Animation.items && C.Animation.items.length)) return false; }
+    else if (h === 'rules') { if (!(C.Rules && C.Rules.items && C.Rules.items.length)) return false; }
+    else return false;
+  }
+  for (const t of parsed.tags) if (!String(e.tag || '').toLowerCase().includes(t)) return false;
+  for (const st of parsed.states) {
+    if (st === 'hidden' || st === '非表示') { if (e.visible !== false) return false; }
+    else if (st === 'visible' || st === '表示') { if (e.visible === false) return false; }
+    else if (st === 'locked' || st === 'ロック') { if (!e.locked) return false; }
+    else return false;
+  }
+  const hay = (String(e.name || '') + ' ' + String(e.tag || '')).toLowerCase();
+  for (const term of parsed.terms) if (!hay.includes(term)) return false;
+  return true;
+}
+/** 選択エンティティの位置を axis（0=X,1=Y,2=Z）で基準値に合わせた新しい位置 Map。 */
+export function alignPositions(entities, axis, reference) {
+  const out = new Map();
+  for (const e of entities) { const pos = e.position.slice(); pos[axis] = reference; out.set(e.id, pos); }
+  return out;
+}
+/** axis 方向に等間隔へ並べた新しい位置 Map（両端は固定。3 個未満は空）。 */
+export function distributePositions(entities, axis) {
+  const out = new Map();
+  if (!entities || entities.length < 3) return out;
+  const sorted = entities.slice().sort((a, b) => a.position[axis] - b.position[axis]);
+  const lo = sorted[0].position[axis], hi = sorted[sorted.length - 1].position[axis];
+  sorted.forEach((e, i) => { const pos = e.position.slice(); pos[axis] = lo + (hi - lo) * (i / (sorted.length - 1)); out.set(e.id, pos); });
+  return out;
+}
 
 const rowH = () => (window.matchMedia('(max-width:760px)').matches ? 40 : 22);
 
 export class HierarchyPanel {
   constructor(studio, el) {
     this.studio = studio; this.el = el; this.search = ''; this.anchor = null; this.rows = []; this._raf = 0; this.renaming = null;
-    this.input = h('input.search', { type: 'search', placeholder: '名前・タグで検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
+    this.input = h('input.search', { type: 'search', placeholder: '検索（type:light / has:script / tag:敵）', title: 'Enter: 先頭を選択 / Esc: 検索を消す', oninput: e => { this.search = e.target.value.trim(); this.schedule(); } });
+    this.input.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && this.rows.length) { studio.select([this.rows[0].id]); this.reveal(); }
+      else if (e.key === 'Escape') { this.input.value = ''; this.search = ''; this.schedule(); }
+    });
     const plus = h('button', { title: 'オブジェクトを作成', onclick: ev => showMenu(createMenuItems(studio), ev.currentTarget) }, icon('plus'));
-    this.head = h('div.panel-toolbar', plus, this.input);
+    this.count = h('span.crumb', { title: '表示中の行数 / 全オブジェクト数' });
+    const expandBtn = h('button', { title: 'すべて展開', onclick: () => this.setAllExpanded(true) }, '全開');
+    const collapseBtn = h('button', { title: 'すべて折りたたむ（ルートは残す）', onclick: () => this.setAllExpanded(false) }, '全閉');
+    this.head = h('div.panel-toolbar', plus, this.input, expandBtn, collapseBtn, this.count);
     this.scroller = h('div.tree-scroll', { tabIndex: 0 }); this.spacer = h('div.tree-spacer'); this.scroller.appendChild(this.spacer);
     this.empty = h('div.empty', h('div.empty-ico', icon('sprout')), h('div', 'オブジェクトがありません。'), h('div.small', '「＋」ボタンまたは GameObject メニューから作成できます。'));
     el.append(this.head, this.scroller);
@@ -42,12 +118,15 @@ export class HierarchyPanel {
   rebuild() {
     const sc = this.studio.scene, rows = [];
     if (this.search) {
-      for (const id in sc.entities) { const e = sc.entities[id]; if (e.name.toLowerCase().includes(this.search) || (e.tag && e.tag.toLowerCase().includes(this.search))) rows.push({ id, depth: 0, e }); }
+      const parsed = parseHierarchyQuery(this.search);
+      for (const id in sc.entities) { const e = sc.entities[id]; if (matchesHierarchyQuery(e, parsed)) rows.push({ id, depth: 0, e }); }
+      rows.sort((a, b) => String(a.e.name).localeCompare(String(b.e.name), 'ja'));
     } else {
       const walk = (id, depth) => { const e = sc.entities[id]; if (!e) return; rows.push({ id, depth, e }); if (e.expanded !== false && e.children.length) for (const c of e.children) walk(c, depth + 1); };
       for (const r of sc.roots) walk(r, 0);
     }
     this.rows = rows; this.spacer.style.height = rows.length * rowH() + 'px';
+    if (this.count) this.count.textContent = rows.length + ' / ' + Object.keys(sc.entities).length;
     if (!rows.length) { if (!this.empty.parentNode) this.scroller.appendChild(this.empty); } else if (this.empty.parentNode) this.empty.remove();
     this.paint();
   }
@@ -94,6 +173,29 @@ export class HierarchyPanel {
     if (ev.ctrlKey || ev.metaKey) { st.select([id], 'toggle'); this.anchor = id; return; }
     this.anchor = id; if (!(st.selection.includes(id) && st.selection.length > 1)) st.select([id]);
   }
+  setAllExpanded(expanded) {
+    const sc = this.studio.scene;
+    for (const id in sc.entities) { const e = sc.entities[id]; if (e.children && e.children.length) e.expanded = expanded; }
+    this.schedule();
+  }
+  /** 選択を整列 / 等間隔にする（同じ親のものだけ。Undo は 1 回分）。 */
+  arrange(kind, axis) {
+    const st = this.studio, sc = st.scene;
+    const primary = sc.entities[st.primary]; if (!primary) return;
+    const ids = st.topLevelSelection().filter(id => { const e = sc.entities[id]; return e && !st.isLocked(id); });
+    const sameParent = ids.filter(id => sc.entities[id].parent === primary.parent);
+    if (sameParent.length !== ids.length) st.log.info('親が違うオブジェクトは整列から除きました（' + (ids.length - sameParent.length) + ' 個）。', 'hierarchy');
+    const entities = sameParent.map(id => sc.entities[id]);
+    const positions = kind === 'align' ? alignPositions(entities, axis, primary.position[axis]) : distributePositions(entities, axis);
+    if (!positions.size) { st.log.info(kind === 'align' ? '整列には 2 個以上の選択が必要です。' : '等間隔には 3 個以上の選択が必要です。', 'hierarchy'); return; }
+    if (kind === 'align' && entities.length < 2) { st.log.info('整列には 2 個以上の選択が必要です。', 'hierarchy'); return; }
+    const items = entities.map(e => ({
+      id: e.id,
+      before: { position: e.position.slice(), rotation: e.rotation.slice(), scale: e.scale.slice() },
+      after: { position: positions.get(e.id), rotation: e.rotation.slice(), scale: e.scale.slice() },
+    }));
+    st.execute(new TransformCommand(items, (kind === 'align' ? '整列 ' : '等間隔 ') + 'XYZ'[axis]));
+  }
   beginRename(id) { this.renaming = id; this.schedule(); }
   _renameInput(e) {
     const inp = h('input.rename', { value: e.name }), done = ok => { if (this.renaming !== e.id) return; this.renaming = null; if (ok && inp.value.trim()) this.studio.rename(e.id, inp.value); this.schedule(); };
@@ -115,6 +217,11 @@ export class HierarchyPanel {
       { label: '削除', shortcut: 'Del', run: () => st.deleteSelection() }, { separator: true },
       { label: 'グループ化', shortcut: 'Ctrl+G', run: () => st.groupSelection() }, { label: 'グループ解除', run: () => st.ungroupSelection() }, { label: '子を作成', enabled: () => one, items: createMenuItems(st, st.primary) }, { separator: true },
       { label: 'Prefab を作成', enabled: () => one, run: () => st.createPrefabFromSelection() }, { label: '選択にフォーカス', shortcut: 'F', run: () => st.focusSelection() },
+      { separator: true },
+      { label: '整列（基準 = 最後に選んだもの）', enabled: () => st.selection.length >= 2, items: [0, 1, 2].map(axis => ({ label: 'XYZ'[axis] + ' を合わせる', run: () => this.arrange('align', axis) })) },
+      { label: '等間隔に並べる', enabled: () => st.selection.length >= 3, items: [0, 1, 2].map(axis => ({ label: 'XYZ'[axis] + ' 方向', run: () => this.arrange('distribute', axis) })) },
+      { label: 'すべて展開', run: () => this.setAllExpanded(true) },
+      { label: 'すべて折りたたむ', run: () => this.setAllExpanded(false) },
       { separator: true },
       { label: '移動（次にタップした行の子にする）', run: () => { this.moving = st.selection.slice(); st.log.info('移動先の行をタップしてください。余白をタップするとルートへ移動します。', 'hierarchy'); } }
     ], { x, y });

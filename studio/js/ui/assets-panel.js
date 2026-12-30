@@ -4,13 +4,16 @@
  * フォルダ作成・名前変更・移動（ドラッグ）・削除（参照チェックつき）・検索に対応。
  */
 import { h, showMenu, promptDialog, confirmDialog, dialog, toast } from './dom.js';
-import { numberInput, colorInput, sliderInput, checkbox, refInput, row } from './fields.js';
+import { numberInput, colorInput, sliderInput, checkbox, refInput, selectInput, row } from './fields.js';
 import { ROOT_FOLDER_LIST, ASSET_ROOT_FOLDERS } from '../core/document.js';
 import { pickFiles, download, sanitizeFileName, fmtBytes, clone } from '../core/util.js';
 import { SCRIPT_TEMPLATE, SCRIPT_EXAMPLES } from '../editor/templates.js';
 import { MATERIAL_ASSET_FORMAT, PREFAB_ASSET_FORMAT } from '../core/assets.js';
 import { FnCommand } from '../core/commands.js';
 import { icon, iconLabel } from './icons.js';
+import { ASSET_SORTS, ASSET_TYPE_LABELS, reuseActionFor } from '../core/asset-box.js';
+import { applyReuseAsset } from './asset-box-panel.js';
+import { materialAdvice, roughnessLabel, metallicLabel } from '../core/realism-tuning.js';
 
 /** 表示順 ids の中で anchorId から targetId まで（両端含む）の範囲を返す。anchor が無ければ [targetId]。 */
 export function rangeIds(ids, anchorId, targetId) {
@@ -26,15 +29,21 @@ const ACCEPT = '.glb,.gltf,.obj,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.ogg,.wav,.
 
 export class AssetsPanel {
   constructor(studio, el) {
-    this.studio = studio; this.el = el; this.folder = 'Models'; this.search = ''; this.selected = new Set(); this._anchorId = null; this._visibleIds = []; this._raf = 0; this.thumbCache = new Map();
+    this.studio = studio; this.el = el; this.folder = 'Models'; this.search = ''; this.sort = 'name'; this.filter = ''; this.selected = new Set(); this._anchorId = null; this._visibleIds = []; this._raf = 0; this.thumbCache = new Map();
     this.tree = h('div.asset-tree'); this.grid = h('div.asset-grid', { tabIndex: 0, title: 'クリックで選択 / Shift+クリックで範囲選択 / Ctrl(⌘)+クリックで追加選択 / Delete で一括削除' });
     const imp = h('button', { title: 'ファイルを取り込む', onclick: () => this.importDialog() }, icon('download'), ' インポート');
     const add = h('button', { onclick: ev => this.createMenu(ev.currentTarget) }, icon('plus'), ' 作成');
     this.delBtn = h('button', { title: '選択中のアセットをまとめて削除 (Delete)', disabled: true, onclick: () => this.deleteSelected() }, icon('trash'), ' 削除');
     this.selInfo = h('span.crumb');
     this.crumb = h('span.crumb');
-    this.input = h('input.search', { type: 'search', placeholder: '検索', oninput: e => { this.search = e.target.value.trim().toLowerCase(); this.schedule(); } });
-    el.append(h('div.panel-toolbar', imp, add, this.delBtn, this.selInfo, this.crumb, h('span.tspacer'), this.input), h('div.asset-body', this.tree, this.grid));
+    this.input = h('input.search', { type: 'search', placeholder: '検索（tag:水 / type:画像 / #タグ）', oninput: e => { this.search = e.target.value.trim(); this.schedule(); } });
+    const mkSelect = (options, onchange, title) => { const sel = h('select', { title, onchange: e => { onchange(e.target.value); this.schedule(); } }); for (const [v, label] of options) sel.appendChild(h('option', { value: v }, label)); return sel; };
+    this.sortSel = mkSelect(ASSET_SORTS, v => { this.sort = v; }, '並び替え');
+    this.filterSel = mkSelect([['', 'すべて'], ['missing', '不足だけ'], ['unused', '未使用だけ']], v => { this.filter = v; }, '絞り込み');
+    this.boxSummary = h('span.crumb', { title: '素材箱の集計（件数 / 合計容量 / 不足 / 未使用）' });
+    el.append(h('div.panel-toolbar', imp, add, this.delBtn, this.selInfo, this.crumb, h('span.tspacer'), this.input),
+      h('div.panel-toolbar', this.sortSel, this.filterSel, this.boxSummary),
+      h('div.asset-body', this.tree, this.grid));
     this.grid.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); this.grid.classList.add('drop'); } });
     this.grid.addEventListener('dragleave', () => this.grid.classList.remove('drop'));
     this.grid.addEventListener('drop', e => { this.grid.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); this.importFiles(Array.from(e.dataTransfer.files)); } });
@@ -72,18 +81,25 @@ export class AssetsPanel {
       this.tree.appendChild(r);
     }
     this.crumb.textContent = this.folder;
+    const scenes = Object.values(st.project.scenes || {});
+    const sum = st.assets.summary(scenes);
+    this.boxSummary.textContent = '素材 ' + sum.count + ' 個 / ' + fmtBytes(sum.totalBytes) + (sum.missingCount ? ' / 不足 ' + sum.missingCount + ' 件' : '') + ' / 未使用 ' + sum.unusedCount;
     this.grid.innerHTML = '';
     let items;
-    if (this.search) items = st.assets.list().filter(a => a.name.toLowerCase().includes(this.search)).map(a => ({ kind: 'asset', a }));
-    else if (this.folder === 'Scenes') items = st.project.sceneOrder.map(id => ({ kind: 'scene', s: st.project.scenes[id] }));
-    else items = st.assets.list().filter(a => a.folder === this.folder).map(a => ({ kind: 'asset', a }));
+    const filtering = !!(this.search || this.filter);
+    if (!filtering && this.folder === 'Scenes') items = st.project.sceneOrder.map(id => ({ kind: 'scene', s: st.project.scenes[id] }));
+    else {
+      let entries = st.assets.searchBox({ query: this.search, sort: this.sort, scenes, onlyMissing: this.filter === 'missing', onlyUnused: this.filter === 'unused' });
+      if (!filtering) entries = entries.filter(e => e.asset.folder === this.folder);
+      items = entries.map(e => ({ kind: 'asset', a: e.asset, entry: e }));
+    }
     if (!items.length) this.grid.appendChild(h('div.empty', h('div.empty-ico', icon('folder-open')), h('div', this.search ? '一致するアセットがありません。' : 'このフォルダは空です。'), h('div.small', 'ファイルをここへドロップするか、「インポート」「作成」を使ってください。')));
     this._visibleIds = items.filter(it => it.kind === 'asset').map(it => it.a.id);
     for (const id of Array.from(this.selected)) if (!st.assets.get(id)) this.selected.delete(id);
     this.delBtn.disabled = !this.selected.size;
     iconLabel(this.delBtn, 'trash', this.selected.size ? ' 削除 (' + this.selected.size + ')' : ' 削除');
     this.selInfo.textContent = this.selected.size ? this.selected.size + ' 個選択中' : '';
-    for (const it of items) this.grid.appendChild(it.kind === 'scene' ? this.sceneItem(it.s) : this.assetItem(it.a));
+    for (const it of items) this.grid.appendChild(it.kind === 'scene' ? this.sceneItem(it.s) : this.assetItem(it.a, it.entry));
   }
 
   thumb(a) {
@@ -91,8 +107,13 @@ export class AssetsPanel {
     if (a.type === 'material' && a.data) return h('div.swatch', { style: { background: a.data.color } });
     return h('span.big', icon(ICON[a.type] || 'file'));
   }
-  assetItem(a) {
-    const st = this.studio, sel = this.selected.has(a.id), el = h('div.asset' + (sel ? '.sel' : ''), { draggable: true, title: a.name + '\n' + a.type + (a.size ? ' · ' + fmtBytes(a.size) : '') + (a.info ? ' · ' + a.info.triangles + ' tris' : '') }, h('div.athumb', this.thumb(a)), h('div.aname', a.name));
+  assetItem(a, entry = null) {
+    const st = this.studio, sel = this.selected.has(a.id);
+    const meta = entry ? [fmtBytes(entry.size), entry.usageCount ? entry.usageCount + ' か所で使用' : '未使用', ...entry.tags.map(t => '#' + t)].join(' · ') : '';
+    const el = h('div.asset' + (sel ? '.sel' : ''), { draggable: true, title: a.name + '\n' + (ASSET_TYPE_LABELS[a.type] || a.type) + (entry ? ' · ' + fmtBytes(entry.size) : '') + (a.info ? ' · ' + a.info.triangles + ' tris' : '') + (entry && entry.missing ? '\n不足: 実ファイルがありません' : '') + (entry && entry.usages.length ? '\n使用先: ' + entry.usages.slice(0, 6).join(' / ') : '') },
+      h('div.athumb', this.thumb(a)), h('div.aname', a.name),
+      entry && entry.missing ? h('div', { style: { color: 'var(--danger, #e5534b)', fontSize: '11px' } }, '不足（実ファイルなし）') : null,
+      meta ? h('div', { style: { fontSize: '10px', opacity: '0.75', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, meta) : null);
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       this.grid.focus({ preventScroll: true });
@@ -165,8 +186,29 @@ export class AssetsPanel {
     if (a.type === 'prefab') items.push({ label: 'シーンに配置', run: () => st.instantiatePrefab(a.id) });
     if (a.type === 'material' || a.type === 'prefab') items.push({ label: 'JSON としてエクスポート', run: () => download(sanitizeFileName(a.name) + '.json', JSON.stringify(a.type === 'material' ? { format: MATERIAL_ASSET_FORMAT, props: a.data } : { format: PREFAB_ASSET_FORMAT, data: a.data }, null, 1), 'application/json') });
     if (a.storage === 'blob') items.push({ label: '元ファイルを保存', run: () => { const b = st.assets.blob(a.id); if (b) download(a.name, b); } });
+    const reuse = reuseActionFor(a);
+    if (reuse.kind !== 'none') items.push({ label: reuse.label, enabled: () => one, run: () => applyReuseAsset(st, a) });
+    if (a.type !== 'prefab' && a.type !== 'other') items.push({ label: '部品化（Prefab にする）', enabled: () => one, run: () => { const part = st.assets.makePart(a.id); if (part) { this.folder = part.folder; this.selected = new Set([part.id]); toast('部品「' + part.name + '」を作りました'); this.schedule(); } } });
+    items.push({ label: '複製', enabled: () => one, run: () => { const c = st.assets.duplicate(a.id); if (c) { this.selected = new Set([c.id]); this._anchorId = c.id; this.schedule(); } } });
+    items.push({ label: 'タグを編集', enabled: () => one, run: () => this.editTags(a) });
+    items.push({ label: '参照を表示', enabled: () => one, run: () => this.showUsages(a) });
     items.push({ separator: true }, { label: '名前を変更', shortcut: 'F2', enabled: () => one, run: () => this.renameSelected() }, { label: this.selected.size > 1 ? '削除 (' + this.selected.size + ' 個まとめて)' : '削除', shortcut: 'Del', run: () => this.deleteSelected() });
     showMenu(items, pos);
+  }
+  async editTags(a) {
+    const cur = (a.tags || []).join(' ');
+    const n = await promptDialog('タグを編集', 'タグ（空白かカンマ区切り。検索で tag:水 / #水）', cur);
+    if (n === null || n === undefined) return;
+    this.studio.assets.setTags(a.id, n); this.schedule();
+  }
+  showUsages(a) {
+    const st = this.studio, scenes = Object.values(st.project.scenes || {});
+    const usages = st.assets.usages(a.id, scenes);
+    const missing = st.assets.missing(scenes).filter(m => m.id === a.id);
+    const lines = [];
+    if (missing.length) lines.push('不足: 実ファイル（blob）がありません。再インポートしてください。');
+    lines.push(usages.length ? '使用先 (' + usages.length + ' 件):\n' + usages.join('\n') : 'どこからも使われていません（未使用）。');
+    dialog({ title: '参照: ' + a.name, body: h('div', { style: { whiteSpace: 'pre-wrap' } }, lines.join('\n\n')), buttons: [{ label: '閉じる', primary: true, value: true }], width: 460 });
   }
   async renameSelected() { const a = this.studio.assets.get(Array.from(this.selected)[0]); if (!a) return; const n = await promptDialog('名前を変更', '新しい名前', a.name); if (n) this.studio.assets.rename(a.id, n.trim()); }
   async deleteSelected() {
@@ -187,9 +229,20 @@ export class AssetsPanel {
     const st = this.studio, P = a.data, body = h('div.form'); const set = (k, v) => st.setAssetPath(a.id, 'data.' + k, v, { name: 'マテリアルの変更', mergeKey: 'ma.' + k });
     const add = (l, c) => body.appendChild(row(l, c).el);
     add('色', colorInput({ value: P.color, onChange: v => set('color', v) })); add('発光色', colorInput({ value: P.emissive, onChange: v => set('emissive', v) })); add('透明度', sliderInput({ value: P.opacity, min: 0, max: 1, step: 0.01, onChange: v => set('opacity', v) }));
-    add('テクスチャ', refInput({ value: P.map, options: () => st.assets.list('texture').map(t => [t.id, t.name]), onChange: v => set('map', v) })); add('光沢の強さ', sliderInput({ value: P.specular, min: 0, max: 1, step: 0.01, onChange: v => set('specular', v) }));
-    add('光沢の鋭さ', numberInput({ value: P.shininess, min: 1, max: 256, step: 1, precision: 0, onChange: v => set('shininess', v) })); add('ライティング無効', checkbox({ value: P.unlit, onChange: v => set('unlit', v) })); add('両面描画', checkbox({ value: P.doubleSided, onChange: v => set('doubleSided', v) }));
-    body.appendChild(h('div.note.small', 'metallic / roughness はエンジン未対応です。このマテリアルを使うオブジェクトに即時反映されます（Undo 可）。'));
+    add('発光の強さ', sliderInput({ value: P.emissiveIntensity ?? 1, min: 0, max: 4, step: 0.05, onChange: v => set('emissiveIntensity', v) }));
+    add('テクスチャ', refInput({ value: P.map, options: () => st.assets.list('texture').map(t => [t.id, t.name]), onChange: v => set('map', v) }));
+    add('法線マップ', refInput({ value: P.normalMap || null, options: () => st.assets.list('texture').map(t => [t.id, t.name]), onChange: v => set('normalMap', v) }));
+    add('法線の強さ', sliderInput({ value: P.normalScale ?? 1, min: 0, max: 2, step: 0.05, onChange: v => set('normalScale', v) }));
+    add('PBR', checkbox({ value: !!P.pbr, onChange: v => set('pbr', v) }));
+    add('メタリック（' + metallicLabel(P.metallic ?? 0) + '）', sliderInput({ value: P.metallic ?? 0, min: 0, max: 1, step: 0.01, onChange: v => set('metallic', v) }));
+    add('ラフネス（' + roughnessLabel(P.roughness ?? 0.5) + '）', sliderInput({ value: P.roughness ?? 0.5, min: 0, max: 1, step: 0.01, onChange: v => set('roughness', v) }));
+    add('光沢の強さ（PBR オフ時）', sliderInput({ value: P.specular, min: 0, max: 1, step: 0.01, onChange: v => set('specular', v) }));
+    add('光沢の鋭さ（PBR オフ時）', numberInput({ value: P.shininess, min: 1, max: 256, step: 1, precision: 0, onChange: v => set('shininess', v) }));
+    add('アルファテスト', sliderInput({ value: P.alphaTest || 0, min: 0, max: 1, step: 0.01, onChange: v => set('alphaTest', v) }));
+    add('ブレンド', selectInput({ value: P.blending || 'normal', options: [['normal', '通常'], ['additive', '加算']], onChange: v => set('blending', v) }));
+    add('ライティング無効', checkbox({ value: P.unlit, onChange: v => set('unlit', v) })); add('両面描画', checkbox({ value: P.doubleSided, onChange: v => set('doubleSided', v) })); add('頂点カラー', checkbox({ value: P.vertexColors, onChange: v => set('vertexColors', v) }));
+    for (const adv of materialAdvice(P)) body.appendChild(h('div.note.small', (adv.level === 'warn' ? '注意: ' : '') + adv.message));
+    body.appendChild(h('div.note.small', '数値は初期値ではなく自由に変えられます。このマテリアルを使うオブジェクトに即時反映されます（Undo 可）。'));
     dialog({ title: 'マテリアル: ' + a.name, body, buttons: [{ label: '閉じる', primary: true, value: true }], width: 420 });
   }
   physEditor(a) {

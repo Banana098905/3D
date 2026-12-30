@@ -11,6 +11,7 @@ import { uid, Emitter, extOf, baseName, uniqueName, clone } from './util.js';
 import { ME } from './engine-loader.js';
 import { parseModelFile } from './gltf.js';
 import { ASSET_ROOT_FOLDERS, defaultMaterialProps } from './document.js';
+import { normalizeTags, searchAssetBox, summarizeAssetBox, missingAssets, collectAssetReferences, makePartPrefabData } from './asset-box.js';
 
 const EXT_TYPE = { glb: 'model', gltf: 'model', obj: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', gif: 'texture', bmp: 'texture', mp3: 'audio', ogg: 'audio', wav: 'audio', m4a: 'audio', flac: 'audio', js: 'script', mjs: 'script' };
 export const MATERIAL_ASSET_FORMAT = 'massive-engine-studio-material', PREFAB_ASSET_FORMAT = 'massive-engine-studio-prefab';
@@ -116,19 +117,33 @@ export class AssetLibrary extends Emitter {
     const p = blob.arrayBuffer().then(buf => parseModelFile(a.ext, buf, a.name)).then(m => { this._models.set(id, m); this._modelPromises.delete(id); return m; }, e => { this._modelPromises.delete(id); throw e; });
     this._modelPromises.set(id, p); return p;
   }
+  /* ---------------- 自分の素材箱（検索・タグ・複製・部品化・不足） ---------------- */
+  /** タグを付ける（asset.tags。検索で tag:水 / #水 が使える）。 */
+  setTags(id, tags) { const a = this.get(id); if (!a) return null; a.tags = normalizeTags(tags); this.emit('changed'); return a.tags; }
+  /** アセットを複製する（blob は実体もコピー扱いで dirty にする）。 */
+  duplicate(id) {
+    const a = this.get(id); if (!a) return null;
+    const nid = uid('a'), ext = a.ext ? '.' + a.ext : '';
+    const base = ext && a.name.endsWith(ext) ? a.name.slice(0, -ext.length) : a.name;
+    const meta = Object.assign(clone(a), { id: nid, name: this._uniqueName(a.folder, base + ' copy' + ext), createdAt: Date.now() });
+    if (a.storage === 'blob' && this.blobs.has(id)) { this.blobs.set(nid, this.blobs.get(id)); this.dirty.add(nid); }
+    this.project.assets[nid] = meta; this.emit('changed'); this.emit('added', meta); return meta;
+  }
+  /** 素材箱の検索（注釈付きエントリ）。opts は asset-box.js の searchAssetBox 参照。 */
+  searchBox(opts = {}) { return searchAssetBox(this.assets, Object.assign({ blobs: this.blobs }, opts)); }
+  /** 件数・容量・不足・未使用などの集計。scenes は project.scenes の値配列。 */
+  summary(scenes = []) { return summarizeAssetBox(this.assets, { blobs: this.blobs, scenes }); }
+  /** 不足（実ファイル無し / 参照先無し）の一覧。 */
+  missing(scenes = []) { return missingAssets(this.assets, { blobs: this.blobs, scenes }); }
+  /** アセットを部品（Prefab アセット）にする。できない種類は null。 */
+  makePart(id, name = null) {
+    const a = this.get(id); if (!a) return null;
+    const data = makePartPrefabData(a); if (!data) return null;
+    return this.addPrefab(name || a.name.replace(/\.[^.]+$/, ''), data);
+  }
+
   /** シーン配列の中で asset を参照している箇所の説明（削除前の警告用）。 */
   usages(id, scenes) {
-    const out = [];
-    for (const s of scenes) for (const eid in s.entities) {
-      const e = s.entities[eid], C = e.components; let hit = false;
-      if (C.Mesh && C.Mesh.asset === id) hit = true;
-      if (C.Material && (C.Material.asset === id || (C.Material.props && C.Material.props.map === id || C.Material.props.normalMap === id))) hit = true;
-      if (C.Collider && C.Collider.physMaterial === id) hit = true;
-      if (C.Audio && C.Audio.asset === id) hit = true;
-      if (C.Scripts && C.Scripts.items.some(it => it.script === id)) hit = true;
-      if (hit) out.push(s.name + ' / ' + e.name);
-    }
-    for (const a of Object.values(this.assets)) if (a.type === 'material' && a.data && (a.data.map === id || a.data.normalMap === id)) out.push('Material: ' + a.name);
-    return out;
+    return collectAssetReferences(scenes, this.assets).get(id) || [];
   }
 }

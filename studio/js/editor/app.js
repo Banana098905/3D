@@ -21,6 +21,9 @@ import { PluginManager } from './plugins.js';
 import { PlaySession } from '../runtime/play-session.js';
 import { icon, iconLabel } from '../ui/icons.js';
 import { maybeShowBeginnerGuide } from '../ui/guide.js';
+import { createWalkPanel } from '../ui/walk-panel.js';
+import { AssetBoxPanel } from '../ui/asset-box-panel.js';
+import { openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js';
 
 export class App {
   constructor(root) { this.root = root; this.session = null; this.playPending = false; this.studio = new Studio(); }
@@ -39,7 +42,7 @@ export class App {
     window.addEventListener('unhandledrejection', e => st.log.error('未処理の Promise 拒否: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), 'window'));
     await this.plugins.loadManifest(); this.rebuildMenus(); this.updateTitle(); this.updateStatus();
     st.log.info('MASSIVE ENGINE STUDIO を起動しました。F1 でショートカット一覧、Ctrl+K でコマンドパレット。', 'studio');
-    maybeShowBeginnerGuide(this);
+    startRecoveryAutosave(st); await openShareLinkIfPresent(this); maybeShowBeginnerGuide(this);
   }
 
   fatal(e) {
@@ -64,10 +67,11 @@ export class App {
   }
   buildPanels() {
     const st = this.studio, L = this.layout, mk = (cls) => h('div.' + cls);
-    const hEl = mk('panel-hier'), iEl = mk('panel-insp'), aEl = mk('panel-assets'), cEl = mk('panel-console'), tEl = mk('panel-form'), eEl = mk('panel-form'), pEl = mk('panel-form'), sEl = mk('panel-script'), fEl = mk('panel-foundation');
+    const hEl = mk('panel-hier'), iEl = mk('panel-insp'), aEl = mk('panel-assets'), cEl = mk('panel-console'), tEl = mk('panel-form'), eEl = mk('panel-form'), pEl = mk('panel-form'), sEl = mk('panel-script'), fEl = mk('panel-foundation'), wEl = mk('panel-walk'), bEl = mk('panel-asset-box');
     this.vpHost = h('div.vp-host'); this.vpPanel = h('div.panel-vp', this.vpHost); this.gameHost = h('div.game-host'); this.gamePanel = h('div.panel-game', this.gameHost, h('div.game-empty', h('div.empty-ico', icon('play')), h('div', 'Play を押すとここでゲームが実行されます。'), h('div.small', '実行用のシーンは編集中のシーンとは別に作られ、Stop で破棄されます。')));
     this.hierarchy = new HierarchyPanel(st, hEl); this.inspector = new InspectorPanel(st, iEl); this.assetsPanel = new AssetsPanel(st, aEl); this.consolePanel = new ConsolePanel(st, cEl); this.scriptPanel = new ScriptPanel(st, sEl);
     this.terrainPanel = new TerrainPanel(st, tEl); this.envPanel = new EnvironmentPanel(st, eEl); this.physPanel = new PhysicsPanel(st, pEl); this.foundationPanel = new FoundationPanel(st, fEl);
+    this.walkPanelEl = createWalkPanel(st, { onWalkPlay: () => this.startPlay() }); wEl.appendChild(this.walkPanelEl); this.assetBoxPanel = new AssetBoxPanel(st, bEl);
     L.register({ id: 'hierarchy', title: 'Hierarchy', icon: 'hierarchy', el: hEl, dock: 'left' });
     L.register({ id: 'viewport', title: 'Scene', icon: 'scene', el: this.vpPanel, dock: 'center', closable: false, onShow: () => { if (this.viewport && !this.session) this.viewport.resume(); }, onHide: () => { if (this.viewport) this.viewport.suspend(); } });
     L.register({ id: 'game', title: 'Game', icon: 'game', el: this.gamePanel, dock: 'center' });
@@ -79,6 +83,8 @@ export class App {
     L.register({ id: 'terrain', title: 'Terrain', icon: 'terrain', el: tEl, dock: 'right' });
     L.register({ id: 'environment', title: 'Environment', icon: 'environment', el: eEl, dock: 'right' });
     L.register({ id: 'physics', title: 'Physics', icon: 'physics', el: pEl, dock: 'right' });
+    L.register({ id: 'walk', title: '歩行・公開前', icon: 'play', el: wEl, dock: 'right' });
+    L.register({ id: 'asset-box', title: '素材箱', icon: 'box', el: bEl, dock: 'bottom' });
     L.register({ id: 'assets', title: 'Project', icon: 'assets', el: aEl, dock: 'bottom' });
     L.register({ id: 'console', title: 'Console', icon: 'console', el: cEl, dock: 'bottom' });
     st.on('showPanel', id => L.show(id));

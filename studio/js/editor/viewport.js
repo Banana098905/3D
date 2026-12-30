@@ -23,6 +23,9 @@ import { AnimationPlayer } from '../core/animations.js';
 import { ScreenUIOverlay } from '../core/screen-ui.js';
 import { FoundationRuntime } from '../core/foundation-runtime.js';
 import { playBuiltinPreview } from '../core/sounds.js';
+import { findSpawn, buildWalkColliders, checkSpawnClear, WalkController } from '../core/walk-explore.js';
+import { estimateScenePerf, summarizeMeasuredPerf } from '../core/publish-check.js';
+import { attachWalkTouch, isTouchDevice } from '../runtime/walk-touch.js';
 
 const SHOW_DEFAULT = { grid: true, axes: true, icons: true, localAxes: true, colliders: false, joints: false, bodyInfo: false, wireframe: false, sceneLights: true, stats: true };
 
@@ -31,7 +34,7 @@ export class Viewport {
     this.studio = studio; this.host = host; this.show = Object.assign({}, SHOW_DEFAULT, studio.prefs.viewShow || {});
     this.engine = null; this.instance = null; this.env = null; this.terrain = null; this.gizmo = new Gizmo(this); this.cameraView = null;
     this.markers = []; this.keys = new Set(); this._overlayDirty = true; this._lightsDirty = true; this._lastCamKey = ''; this._drag = null; this._brush = null; this.hoverBrush = null; this.hoverPatch = null; this._scatterQueue = new Set();
-    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false; this.effects = null; this.animations = null; this._animDt = 0; this.screenUI = null; this.foundation = null;
+    this.w = 1; this.h = 1; this._statsT = 0; this.paused = false; this.walkPreview = null; this._walkKeys = new Set(); this._walkTouch = null; this._perfEstimate = null; this.effects = null; this.animations = null; this._animDt = 0; this.screenUI = null; this.foundation = null;
   }
   get height() { return this.host.clientHeight || 1; }
   get width() { return this.host.clientWidth || 1; }
@@ -81,6 +84,8 @@ export class Viewport {
     if (this.animations) { this.animations.reset(); this.animations.sync(st.scene); }
     if (this.foundation) { this.foundation.reset(); this.foundation.sync(st.scene); }
     if (this.screenUI) this.screenUI.sync(st.scene, st.selection);
+    try { this._perfEstimate = estimateScenePerf(st.scene, st.project ? st.project.assets : {}); } catch (_) { this._perfEstimate = null; }
+    if (this.walkPreview) this._refreshWalkColliders();
   }
   storeCameraInScene() {
     const sc = this.studio.scene; if (!sc || !this.controls) return; sc.editor = sc.editor || {};
@@ -109,6 +114,7 @@ export class Viewport {
     if (this.animations && (c.kind === 'structure' || c.kind === 'entities')) this.animations.sync(st.scene);
     if (this.foundation && (c.kind === 'structure' || c.kind === 'entities' || c.kind === 'scene')) { this.foundation.sync(st.scene); if (c.kind === 'entities') this.foundation._bases.clear(); }
     if (this.screenUI && !this._uiDragging && (c.kind === 'structure' || c.kind === 'entities')) this.screenUI.sync(st.scene, st.selection);
+    if (this.walkPreview && (c.kind === 'structure' || c.kind === 'entities')) this._refreshWalkColliders();
     this.requestOverlay();
   }
   _hasScatter(id) { const st = this.studio; for (let e = st.scene.entities[id]; e; e = e.parent ? st.scene.entities[e.parent] : null) if (e.components.Scatter) return true; return false; }
@@ -166,6 +172,49 @@ export class Viewport {
   }
   placementPoint() { const r = this.host.getBoundingClientRect(); return this.groundPoint(r.left + r.width / 2, r.top + r.height / 2); }
 
+  /* ---------------- 歩行プレビュー（編集画面で一人称で歩く） ---------------- */
+  _walkTerrainH() { return this.terrain && this.terrain.active ? (x, z) => this.terrain.heightAt(x, z) : null; }
+  _refreshWalkColliders() {
+    if (!this.walkPreview) return;
+    this.walkPreview.setColliders(buildWalkColliders(this.studio.scene, { boundsOf: id => this.instance.localBounds(id) }));
+  }
+  /** 開始位置から歩行プレビュー開始。戻り値 { spawn, warnings[] }。Esc / stopWalkPreview() で終了。 */
+  startWalkPreview() {
+    const st = this.studio;
+    const colliders = buildWalkColliders(st.scene, { boundsOf: id => this.instance.localBounds(id) });
+    const spawn = findSpawn(st.scene);
+    const warnings = checkSpawnClear(st.scene, colliders, this._walkTerrainH()).problems;
+    if (spawn.source === 'camera' || spawn.source === 'origin') warnings.push('開始位置が置かれていないため、' + (spawn.source === 'camera' ? 'カメラの足元' : '原点付近') + 'から歩き始めます。「開始位置」を置くと固定できます。');
+    this.walkPreview = new WalkController({ spawn, colliders, terrainHeightAt: this._walkTerrainH() });
+    this._walkInput = { moveX: 0, moveY: 0, run: false, jump: false, lookDX: 0, lookDY: 0 };
+    this._walkKeys.clear(); this.cameraView = null;
+    if (isTouchDevice() && !this._walkTouch) this._walkTouch = attachWalkTouch(this.host, s2 => { this._walkInput = Object.assign({}, s2); });
+    if (this.canvas) this.canvas.focus();
+    this.requestOverlay();
+    st.emit('walkPreview', true);
+    return { spawn, warnings };
+  }
+  stopWalkPreview() {
+    if (!this.walkPreview) return;
+    this.walkPreview = null; this._walkKeys.clear();
+    if (this._walkTouch) { this._walkTouch.dispose(); this._walkTouch = null; }
+    this.controls.update(); this.requestOverlay();
+    this.studio.emit('walkPreview', false);
+  }
+  toggleWalkPreview() { return this.walkPreview ? (this.stopWalkPreview(), null) : this.startWalkPreview(); }
+  /** 重さの実測: ms の間 engine.getStats() を集める。戻り値はサンプル配列（実測）。 */
+  measurePerf(ms = 2000) {
+    const samples = [], t0 = performance.now();
+    return new Promise(resolve => {
+      const tick = () => {
+        try { const s2 = this.engine.getStats(); samples.push({ fps: s2.fps, drawCalls: s2.drawCalls, triangles: s2.triangles }); } catch (_) { /* 実測できない時は入れない */ }
+        if (performance.now() - t0 < ms) setTimeout(tick, 100); else resolve(samples);
+      };
+      tick();
+    });
+  }
+  measuredPerf(samples) { return summarizeMeasuredPerf(samples); }
+
   /* ---------------- カメラ ---------------- */
   focusEntities(ids) {
     const st = this.studio; let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], any = false;
@@ -200,11 +249,23 @@ export class Viewport {
     on(h, 'contextmenu', e => e.preventDefault());
     on(h, 'dragover', e => { const t = e.dataTransfer && e.dataTransfer.types; if (t && (t.includes('application/x-studio-create') || t.includes('application/x-studio-asset'))) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
     on(h, 'drop', e => this._drop(e));
-    on(window, 'keydown', e => { if (this._drag && this._drag.kind === 'orbit-fly') this.keys.add(e.code); }); on(window, 'keyup', e => this.keys.delete(e.code));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'keydown', e => {
+      if (this.walkPreview) {
+        const tg = e.target;
+        if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable)) return;
+        if (e.code === 'Escape') { this.stopWalkPreview(); return; }
+        this._walkKeys.add(e.code);
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+        return;
+      }
+      if (this._drag && this._drag.kind === 'orbit-fly') this.keys.add(e.code);
+    });
+    on(window, 'keyup', e => { this.keys.delete(e.code); this._walkKeys.delete(e.code); });
+    on(window, 'blur', () => { this.keys.clear(); this._walkKeys.clear(); });
   }
   _down(e) {
-    if (this.paused) return; this.canvas.focus(); const st = this.studio; this.host.setPointerCapture(e.pointerId); this._rect = this.host.getBoundingClientRect();
+    if (this.paused) return; this.canvas.focus();
+    if (this.walkPreview) { this._drag = { kind: 'walk-look', sx: e.clientX, sy: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, id: e.pointerId }; try { this.host.setPointerCapture(e.pointerId); } catch (_) { /* 無視 */ } return; } const st = this.studio; this.host.setPointerCapture(e.pointerId); this._rect = this.host.getBoundingClientRect();
     const lx = e.clientX - this._rect.left, ly = e.clientY - this._rect.top, base = { sx: e.clientX, sy: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, id: e.pointerId };
     if (this.cameraView) { this._drag = { kind: 'none', ...base }; return; }
     if (e.button === 1) { this._drag = { kind: 'pan', ...base }; e.preventDefault(); return; }
@@ -229,6 +290,7 @@ export class Viewport {
     const c = this.controls;
     switch (d.kind) {
       case 'orbit': case 'orbit-fly': if (d.moved) { c.rotate(dx, dy); c.update(); this.requestOverlay(); } break;
+      case 'walk-look': if (this.walkPreview) this.walkPreview.look(dx * 2.2, dy * 2.2); this.requestOverlay(); break;
       case 'pan': c.pan(dx, dy); c.update(); this.requestOverlay(); break;
       case 'gizmo': this.gizmo.move(e.clientX, e.clientY, e.ctrlKey || e.metaKey); break;
       case 'select': this.requestOverlay(); break;
@@ -368,6 +430,21 @@ export class Viewport {
   /* ---------------- 毎フレーム ---------------- */
   _update(dt) {
     const st = this.studio, c = this.controls;
+    if (this.walkPreview && !this.paused) {
+      const k = this._walkKeys, t = this._walkInput || {};
+      let mx = t.moveX || 0, mz = -(t.moveY || 0);
+      if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
+      if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
+      if (k.has('KeyW') || k.has('ArrowUp')) mz += 1;
+      if (k.has('KeyS') || k.has('ArrowDown')) mz -= 1;
+      if (k.has('KeyR')) { k.delete('KeyR'); this.walkPreview.reset(); }
+      const r = this.walkPreview.update(dt, { moveX: mx, moveZ: mz, run: !!(t.run || k.has('ShiftLeft') || k.has('ShiftRight')),
+        jump: !!(t.jump || k.has('Space')), lookDX: t.lookDX || 0, lookDY: t.lookDY || 0 });
+      if (this._walkInput) { this._walkInput.lookDX = 0; this._walkInput.lookDY = 0; }
+      if (r.fell) st.log.warn('落下したため開始位置へ戻りました。床の切れ目や当たり判定不足を確認してください。', 'walk');
+      this.terrain.update(this.walkPreview.pos, this.engine.camera);
+      this.requestOverlay();
+    }
     // 右ボタン中の WASD 飛行
     if (this._drag && this._drag.kind === 'orbit-fly' && this._drag.moved && this.keys.size) {
       const sp = st.prefs.cameraSpeed * Math.max(3, c.distance * 0.8) * dt * (this.keys.has('ShiftLeft') ? 3 : 1), yaw = c.yaw, pitch = c.pitch;
@@ -378,7 +455,7 @@ export class Viewport {
     }
     if (this._lightsDirty) { this.instance.syncAllLights(); this._lightsDirty = false; }
     if (this._scatterQueue.size) { for (const id of this._scatterQueue) { for (let e = st.scene.entities[id]; e; e = e.parent ? st.scene.entities[e.parent] : null) if (e.components.Scatter) this.instance.rebuildEntity(e.id); } this._scatterQueue.clear(); }
-    const t = c.target; this.terrain.update([t[0], t[1], t[2]], this.engine.camera); this.env.update(dt);
+    const t = c.target; if (!this.walkPreview) this.terrain.update([t[0], t[1], t[2]], this.engine.camera); this.env.update(dt);
     if (!this.paused) this._animDt += dt;
     if (this.effects && !this.paused) this.effects.update(dt, st.scene);
     if (this.foundation) { this.foundation.playing = !this.paused; this.foundation.update(dt, st.scene); if (this.foundation.debugLines.length) this.requestOverlay(); }
@@ -390,14 +467,20 @@ export class Viewport {
   _updateStats() {
     if (!this.show.stats) { this.statsEl.style.display = 'none'; return; } this.statsEl.style.display = '';
     const s = this.engine.getStats(), st = this.studio, tw = this.terrain.active ? this.terrain.stats() : null;
-    this.statsEl.textContent = 'FPS ' + s.fps.toFixed(0) + '  描画 ' + s.drawCalls + '  三角形 ' + s.triangles + '  オブジェクト ' + Object.keys(st.scene.entities).length + (tw ? '  チャンク ' + ((tw.chunks && tw.chunks.loaded) ?? '?'): '');
+    const est = this._perfEstimate;
+    this.statsEl.textContent = 'FPS ' + s.fps.toFixed(0) + '（実測）  描画 ' + s.drawCalls + '  三角形 ' + s.triangles + '  オブジェクト ' + Object.keys(st.scene.entities).length
+      + (est ? '  重さ: ' + est.gradeLabel + '（見積もり）' : '') + (tw ? '  チャンク ' + ((tw.chunks && tw.chunks.loaded) ?? '?') : '');
   }
   _beforeRender() {
     // アニメーションは描画直前に適用する（編集操作で戻された姿勢を基準に相対オフセットを重ねる）
     if (this.animations && !this.paused) { this.animations.update(this._animDt, this.studio.scene); this._animDt = 0; if (this.animations.affectsLights) this.instance.syncAllLights(); if (this.animations.active) this.requestOverlay(); }
     if (this.foundation) this.foundation.applyPose(this.studio.scene);
     const cam = this.engine.camera;
-    if (this.cameraView) {
+    if (this.walkPreview) {
+      const p = this.walkPreview.eyePosition(), q = this.walkPreview.eyeQuaternion();
+      cam.fov = 68; cam.near = 0.08; cam.far = 4000;
+      cam.setPosition(p[0], p[1], p[2]); cam.setQuaternion(q[0], q[1], q[2], q[3]);
+    } else if (this.cameraView) {
       const g = this.instance.getNode(this.cameraView), e = this.studio.scene.entities[this.cameraView];
       if (g && e && e.components.Camera) { const C = e.components.Camera, d = mDecompose(Array.from(g.updateWorldMatrix())); cam.fov = C.fov; cam.near = C.near; cam.far = C.far; cam.setPosition(d.p[0], d.p[1], d.p[2]); cam.setQuaternion(d.q[0], d.q[1], d.q[2], d.q[3]); }
       else this.cameraView = null;
@@ -421,6 +504,8 @@ export class Viewport {
     this._drawIcons(ctx); this._drawSelection(ctx); this._drawPhysics(ctx); this._drawFoundationDebug(ctx);
     if (!this.cameraView) { this.gizmo.draw(ctx); this._drawBrush(ctx); }
     this._drawAxisWidget(ctx, r); this._drawMarquee(ctx);
+    this._drawSpawnMarker(ctx);
+    if (this.walkPreview) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(8, 8, 330, 24); ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.fillText('歩行プレビュー中: WASD移動 / ドラッグ視点 / Spaceジャンプ / R戻る / Esc終了', 14, 24); }
     if (this.cameraView) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, r.width - 4, r.height - 4); ctx.fillStyle = '#fde047'; ctx.font = '12px sans-serif'; ctx.fillText('カメラ視点: ' + (st.scene.entities[this.cameraView] ? st.scene.entities[this.cameraView].name : ''), 10, 20); }
   }
   _line3(ctx, a, b) { const pa = this.project(a), pb = this.project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
@@ -447,6 +532,21 @@ export class Viewport {
     if (post.vignette > 0) env.post.vignette = { ...(env.post.vignette || {}), enabled: true, strength: post.vignette };
     if (post.contrast !== 1 || post.saturation !== 1 || post.warm !== 0) env.post.colorGrade = { ...(env.post.colorGrade || {}), enabled: true, contrast: post.contrast, saturation: post.saturation, temperature: post.warm };
     this.env.apply(env);
+  }
+  _drawSpawnMarker(ctx) {
+    if (this.walkPreview || !this.studio.scene) return;
+    const spawn = findSpawn(this.studio.scene);
+    if (spawn.source !== 'entity' && spawn.source !== 'scene') return;
+    const p = this.project([spawn.position[0], spawn.position[1] + 0.9, spawn.position[2]]);
+    const feet = this.project(spawn.position);
+    if (!p || !feet) return;
+    ctx.strokeStyle = '#4ade80'; ctx.fillStyle = '#4ade80'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(feet[0], feet[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.stroke();
+    const yaw = (spawn.yawDeg || 0) * Math.PI / 180;
+    const tip = this.project([spawn.position[0] - Math.sin(yaw) * 1.2, spawn.position[1] + 0.05, spawn.position[2] - Math.cos(yaw) * 1.2]);
+    if (tip) { ctx.beginPath(); ctx.moveTo(feet[0], feet[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke(); }
+    ctx.font = '12px sans-serif'; ctx.fillText('開始位置', p[0] + 10, p[1] + 4);
   }
   _drawAxisWidget(ctx, r) {
     const q = this.cameraQuat(), cx = 44, cy = r.height - 44, L = 26, axes = [[1, 0, 0, '#ef4444', 'X'], [0, 1, 0, '#22c55e', 'Y'], [0, 0, 1, '#3b82f6', 'Z']], inv = [-q[0], -q[1], -q[2], q[3]];
@@ -565,8 +665,8 @@ export class Viewport {
 
   /* ---------------- 切替・破棄 ---------------- */
   /** Play 中は編集用エンジンを止めて GPU を空ける。 */
-  suspend() { this.paused = true; try { this.engine.stop(); } catch (_) { /* 無視 */ } }
+  suspend() { this.stopWalkPreview(); this.paused = true; try { this.engine.stop(); } catch (_) { /* 無視 */ } }
   resume() { this.paused = false; try { this.engine.start(); } catch (_) { /* 無視 */ } this.requestOverlay(); }
-  dispose() { if (this.screenUI) this.screenUI.dispose(); if (this.animations) this.animations.dispose(); if (this.effects) this.effects.dispose(); if (this.env) this.env.dispose(); if (this.instance) this.instance.dispose(); this.terrain.dispose(); this.engine.dispose(); this.host.innerHTML = ''; }
+  dispose() { this.stopWalkPreview(); if (this.screenUI) this.screenUI.dispose(); if (this.animations) this.animations.dispose(); if (this.effects) this.effects.dispose(); if (this.env) this.env.dispose(); if (this.instance) this.instance.dispose(); this.terrain.dispose(); this.engine.dispose(); this.host.innerHTML = ''; }
 }
 export { PRIMITIVE_KINDS };

@@ -135,8 +135,11 @@ export function escapeScript(code) {
  * modules: [{ key, code }]（transformModule 済み）。boot: 起動コード（__require が使える）。
  * data: HTML_DATA_ID の JSON として埋め込む（Studio への再取り込み用）。
  */
-export function buildStandaloneHtml({ title, background = '#000', data, modules, boot }) {
+export function buildStandaloneHtml({ title, background = '#000', data, modules, boot, description = '', helpText = '' }) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const escAttr = s => String(s || '').replace(/[<>&"]/g, '');
+  const desc = escAttr(description).slice(0, 300);
+  const help = escAttr(helpText).slice(0, 300);
   const defs = modules.map(m =>
     '__define(' + JSON.stringify(m.key) + ', function (__require, exports, module) {\n' + escapeScript(m.code) + '\n});'
   ).join('\n');
@@ -144,11 +147,13 @@ export function buildStandaloneHtml({ title, background = '#000', data, modules,
   const safeBg = /^#[0-9a-fA-F]{3,8}$/.test(background) ? background : '#000';
   return '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
+    (desc ? '<meta name="description" content="' + desc + '"><meta property="og:title" content="' + safeTitle + '"><meta property="og:description" content="' + desc + '">\n' : '') +
     '<title>' + safeTitle + '</title>\n' +
     '<style>html,body{margin:0;height:100%;background:' + safeBg + ';color:#fff;font-family:sans-serif}' +
     '#game{position:fixed;inset:0}#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;' +
     'font-size:22px;cursor:pointer;background:#000a;z-index:2;white-space:pre-wrap;text-align:center;padding:24px}</style></head>\n' +
-    '<body><div id="game"></div><div id="start">クリックして開始</div>\n' +
+    '<body><div id="game"></div><div id="start">クリックして開始' + (help ? '\n' + help : '') + '</div>' +
+    '<noscript><div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center">JavaScript が必要です。</div></noscript>\n' +
     '<script type="application/json" id="' + HTML_DATA_ID + '">' + json + '</script>\n' +
     '<script>\n\'use strict\';\n' +
     'const __mods = {}, __cache = {};\n' +

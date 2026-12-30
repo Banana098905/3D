@@ -9,6 +9,8 @@
  */
 import { h, dialog, toast } from './dom.js';
 import { icon } from './icons.js';
+import { SAMPLE_SCENES, MAKING_RECIPES } from '../editor/templates.js';
+import { shareDialog, addSampleScene } from './share-panel.js';
 
 export const GUIDE_STEPS = [
   {
@@ -28,8 +30,8 @@ export const GUIDE_STEPS = [
   },
   {
     id: 'share', icon: 'download', title: '渡す',
-    body: 'Ctrl+S でブラウザ内に保存。友達に渡すときは File > エクスポート >「シーンを単体 HTML で出力」。そのファイルを開くだけで遊べます。',
-    actionLabel: '単体 HTML で書き出す'
+    body: 'Ctrl+S でブラウザ内に保存。友達に渡すときは共有パネルから単体 HTML（開くだけで遊べる）・遊べるリンク・QR・共有パッケージを選べます。版の控えと比較も同じ場所です。',
+    actionLabel: '共有パネルを開く'
   }
 ];
 
@@ -55,7 +57,7 @@ function runGuideAction(app, id) {
   } else if (id === 'play') {
     app.togglePlay();
   } else if (id === 'share') {
-    st.runAction('file.exportHtml');
+    shareDialog(app);
   }
 }
 
@@ -81,6 +83,18 @@ export async function beginnerGuideDialog(app) {
     ])),
     h('div.guide-grid', cards),
     h('p.guide-note.small', '間違えても Ctrl+Z で元に戻せます。視点は右ドラッグで回転、ホイールでズーム。迷ったら Help > 初心者ガイド でいつでも開き直せます（F1 でショートカット一覧）。'),
+    h('div.guide-samples',
+      h('p.guide-card-body', '見本 scene から始める（新しいシーンとして追加され、今のシーンは変わりません）:'),
+      h('div.row', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } },
+        SAMPLE_SCENES.map(sample => h('button.guide-try', {
+          title: sample.description,
+          onclick: () => { if (closeDlg) closeDlg(true); addSampleScene(st, sample.id); toast('見本「' + sample.title + '」を追加しました。自由に変えて大丈夫です'); }
+        }, sample.title)),
+        h('button.guide-try', { onclick: () => { if (closeDlg) closeDlg(true); st.runAction('file.lightSample'); } }, '光の見本'))),
+    h('div.guide-recipes',
+      h('p.guide-card-body', '作り方の案内:'),
+      MAKING_RECIPES.map(recipe => h('details', h('summary.small', recipe.title),
+        h('ol', { style: { margin: '4px 0 8px 18px', padding: 0 } }, recipe.steps.map(step => h('li.small', step)))))),
     h('label.guide-dontshow', dontShow, ' 次からは自動で表示しない'));
   await dialog({
     title: '初心者ガイド', body, width: 640,

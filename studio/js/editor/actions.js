@@ -14,8 +14,10 @@ import { promptDialog, confirmDialog, toast } from '../ui/dom.js';
 import { pickFiles } from '../core/util.js';
 import { createMenuItems } from '../ui/create-menu.js';
 import { SCRIPT_TEMPLATE } from './templates.js';
+import { registerShareActions } from '../ui/share-panel.js';
 
 export function registerActions(app) {
+  registerShareActions(app);
   const st = app.studio, A = (id, label, group, run, extra = {}) => st.registerAction(Object.assign({ id, label, group, run }, extra));
   const hasSel = () => st.selection.length > 0;
   /* ---- File ---- */
@@ -89,7 +91,7 @@ export function registerActions(app) {
   A('play.toggle', 'Play / Stop', 'Play', () => app.togglePlay());
   A('play.pause', '一時停止 / 再開', 'Play', () => app.togglePause(), { enabled: () => !!app.session });
   /* ---- Window / Help ---- */
-  for (const [id, l] of [['hierarchy', 'Hierarchy'], ['foundation', '基盤（右パネル）'], ['inspector', 'Inspector'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']]) A('window.' + id, l + ' の表示切替', 'Window', () => app.layout.toggle(id), { hidden: true });
+  for (const [id, l] of [['hierarchy', 'Hierarchy'], ['foundation', '基盤（右パネル）'], ['walk', '歩行・公開前'], ['inspector', 'Inspector'], ['asset-box', '素材箱'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']]) A('window.' + id, l + ' の表示切替', 'Window', () => app.layout.toggle(id), { hidden: true });
   A('window.reset', 'レイアウトをリセット', 'Window', () => app.layout.reset());
   A('window.plugin', 'プラグインを読み込む…', 'Window', async () => { const url = await promptDialog('プラグインを読み込む', 'ES モジュールの URL（信頼できるものだけ。Studio と同じ権限で実行されます）', ''); if (url) st.plugins.loadFromUrl(url.trim()).catch(e => st.log.error('プラグイン読み込み失敗: ' + e.message, 'plugin')); });
   A('help.guide', '初心者ガイド', 'Help', () => beginnerGuideDialog(app));
@@ -107,7 +109,7 @@ export function buildMenus(app) {
   const vp = () => st.viewport && st.viewport.show;
   const base = [
     { label: 'File', items: [act('file.new'), act('file.open'), act('file.save'), { separator: true }, act('file.newScene'), act('file.lightSample'), act('file.renameScene'), act('file.rename'), act('file.settings'), { separator: true },
-      { label: 'エクスポート', items: [act('file.exportZip'), act('file.exportScene'), act('file.exportEngineScene'), act('file.exportWeb'), act('file.exportHtml')] }, act('file.import'), act('file.aiChat'), act('file.codeExport'), act('file.codeImport'), act('file.importAssets'), { separator: true }, act('file.prefs')] },
+      { label: 'エクスポート', items: [act('file.exportZip'), act('file.exportScene'), act('file.exportEngineScene'), act('file.exportWeb'), act('file.exportHtml')] }, act('file.share'), act('file.screenshot'), act('file.snapshot'), act('file.import'), act('file.aiChat'), act('file.codeExport'), act('file.codeImport'), act('file.importAssets'), { separator: true }, act('file.prefs')] },
     { label: 'Edit', items: [Object.assign(act('edit.undo'), { label: '元に戻す' + (st.undo.undoName ? '：' + st.undo.undoName : '') }), Object.assign(act('edit.redo'), { label: 'やり直し' + (st.undo.redoName ? '：' + st.undo.redoName : '') }), { separator: true }, act('edit.copy'), act('edit.paste'), act('edit.duplicate'), act('edit.delete'), { separator: true }, act('edit.selectAll'), act('edit.deselect'), act('edit.rename'), { separator: true }, act('edit.group'), act('edit.ungroup'), act('edit.prefab')] },
     { label: 'View', items: [act('view.focus'), act('view.maximize'), act('view.cameraView'), { separator: true },
       { label: '視点', items: [act('view.persp'), act('view.top'), act('view.front'), act('view.right')] }, chk('view.wireframe', 'ワイヤーフレーム', () => vp() && vp().wireframe), chk('view.toggle.sceneLights', 'シーンのライトを使う', () => vp() && vp().sceneLights), { separator: true },
@@ -118,7 +120,7 @@ export function buildMenus(app) {
     { label: 'Terrain', items: [act('create.terrain'), { separator: true }, act('terrain.create'), act('terrain.panel'), act('terrain.brush'), act('terrain.scatter'), { separator: true }, act('terrain.disable')] },
     { label: 'Physics', items: [act('physics.panel'), { separator: true }, chk('physics.colliders', 'コライダーを表示', () => vp() && vp().colliders), chk('physics.joints', 'Joint を表示', () => vp() && vp().joints), chk('physics.bodyInfo', 'RigidBody 情報を表示', () => vp() && vp().bodyInfo), { separator: true }, act('physics.physMaterial'), { separator: true }, ...['colliders', 'contacts', 'normals', 'velocity', 'angularVelocity', 'centerOfMass', 'aabb', 'joints'].map(k => ({ label: 'Play 中: ' + ({ colliders: 'コライダー', contacts: '接触点', normals: '接触法線', velocity: '速度', angularVelocity: '角速度', centerOfMass: '重心', aabb: 'AABB', joints: 'Joint' }[k]), checked: () => !!(st.prefs.playDebug || {})[k], run: () => { st.prefs.playDebug = Object.assign({}, st.prefs.playDebug, { [k]: !(st.prefs.playDebug || {})[k] }); st.savePrefs(); st.emit('playDebug'); } }))] },
     { label: 'Script', items: [act('script.new'), act('script.attach'), act('script.panel'), act('script.save'), { separator: true }, act('script.run')] },
-    { label: 'Window', items: [...[['hierarchy', 'Hierarchy'], ['foundation', '基盤（右パネル）'], ['inspector', 'Inspector'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']].map(([id, l]) => ({ label: l, checked: () => app.layout.isVisible(id), run: () => app.layout.toggle(id) })), { separator: true }, act('window.reset'), act('app.palette'), { separator: true }, act('window.plugin'), ...(st.plugins ? st.plugins.menuItems('Window') : [])] },
+    { label: 'Window', items: [...[['hierarchy', 'Hierarchy'], ['foundation', '基盤（右パネル）'], ['walk', '歩行・公開前'], ['inspector', 'Inspector'], ['asset-box', '素材箱'], ['assets', 'Project'], ['console', 'Console'], ['terrain', 'Terrain'], ['environment', 'Environment'], ['physics', 'Physics'], ['script', 'Script']].map(([id, l]) => ({ label: l, checked: () => app.layout.isVisible(id), run: () => app.layout.toggle(id) })), { separator: true }, act('window.reset'), act('app.palette'), { separator: true }, act('window.plugin'), ...(st.plugins ? st.plugins.menuItems('Window') : [])] },
     { label: 'Help', items: [act('help.guide'), act('help.shortcuts'), act('help.docs'), act('help.about')] }
   ];
   if (st.plugins) for (const m of base) { const extra = m.label === 'Window' ? [] : st.plugins.menuItems(m.label); if (extra.length) m.items = m.items.concat([{ separator: true }], extra); }

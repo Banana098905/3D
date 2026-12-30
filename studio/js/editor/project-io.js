@@ -10,6 +10,8 @@ import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.j
 import { ME } from './engine-info.js';
 import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js';
 import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js';
+import { collectUsedAssets, aiPackageFiles, buildManifest, qrSvg, preflightExport } from '../core/share-export.js';
+import { makeSnapshot, isSnapshot, verifySnapshot } from '../core/history-diff.js';
 
 function projectForExport(studio) {
   if (studio.viewport) studio.viewport.storeCameraInScene();
@@ -25,8 +27,7 @@ export async function exportProjectZip(studio) {
 }
 
 export function exportSceneJSON(studio) {
-  const sc = studio.scene, used = new Set();
-  for (const e of Object.values(sc.entities)) { const C = e.components; if (C.Mesh && C.Mesh.asset) used.add(C.Mesh.asset); if (C.Material && C.Material.asset) used.add(C.Material.asset); if (C.Material && C.Material.props.map) used.add(C.Material.props.map); if (C.Material && C.Material.props.normalMap) used.add(C.Material.props.normalMap); if (C.Scripts) C.Scripts.items.forEach(i => used.add(i.script)); if (C.Audio && C.Audio.asset) used.add(C.Audio.asset); if (C.Collider && C.Collider.physMaterial) used.add(C.Collider.physMaterial); }
+  const sc = studio.scene, used = collectUsedAssets(sc);
   const assets = {}; for (const id of used) { const a = studio.project.assets[id]; if (a) assets[id] = a.storage === 'inline' ? clone(a) : Object.assign(clone(a), { note: 'バイナリはシーン JSON に含まれません（ZIP エクスポートを使用）' }); }
   const data = { format: SCENE_FORMAT, version: FORMAT_VERSION, scene: clone(sc), assets };
   download(sanitizeFileName(sc.name) + '.scene.json', JSON.stringify(data, null, 1), 'application/json'); studio.log.info('シーン JSON を出力しました。', 'export');
@@ -40,10 +41,14 @@ export function exportEngineSceneJSON(studio) {
   studio.log.info('エンジン形式のシーン JSON を出力しました（Studio 固有のデータ・地形・物理設定は含みません）。', 'export');
 }
 
-export async function importProjectFile(studio, file) {
+/**
+ * ファイルを開かずに読む（インポート・マージ・比較用）。
+ * 戻り値 { kind:'project', project, blobs:Map } | { kind:'scene', scene, assets }
+ * HTML 内のコードは実行せず、埋め込み JSON だけを読む。
+ */
+export async function parseProjectFile(file) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.html') || name.endsWith('.htm')) {
-    // 単体 HTML 書き出しの再取り込み。HTML 内のコードは実行せず、埋め込み JSON だけを読む。
     const data = parseHtmlExportData(await file.text());
     const p = data.project; checkProject(p);
     const blobs = new Map();
@@ -53,29 +58,42 @@ export async function importProjectFile(studio, file) {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       blobs.set(id, new Blob([bytes], { type: a.mime || '' }));
     }
-    p.id = uid('p'); p.name = p.name + ' (imported)'; studio._attach(p, blobs);
-    for (const id of blobs.keys()) studio.assets.dirty.add(id);
-    studio.dirty = true; studio.emit('dirty');
-    studio.log.info('単体 HTML から「' + p.name + '」をインポートしました（アセット ' + blobs.size + ' 個）。', 'import'); return;
+    return { kind: 'project', project: p, blobs, source: 'html' };
   }
   if (name.endsWith('.zip')) {
     const z = await readZip(await file.arrayBuffer()); const txt = await z.text('project.json'); if (!txt) throw new Error('project.json が見つかりません（Studio のプロジェクト ZIP ではありません）。');
-    const p = JSON.parse(txt); checkProject(p); const blobs = new Map();
+    const p = JSON.parse(txt); checkProject(p); const blobs = new Map(), missing = [];
     for (const a of Object.values(p.assets)) if (a.storage === 'blob') {
-      const key = z.names.find(n => n.startsWith('assets/' + a.id + '/')); if (!key) { studio.log.warn('アセット「' + a.name + '」のデータが ZIP にありません。', 'import'); continue; }
-      blobs.set(a.id, new Blob([await z.get(key)], { type: a.mime || '' })); studio.assets.dirty.add(a.id);
+      const key = z.names.find(n => n.startsWith('assets/' + a.id + '/')); if (!key) { missing.push(a.name); continue; }
+      blobs.set(a.id, new Blob([await z.get(key)], { type: a.mime || '' }));
     }
-    p.id = uid('p'); p.name = p.name + ' (imported)'; studio._attach(p, blobs); for (const id of blobs.keys()) studio.assets.dirty.add(id);
-    studio.dirty = true; studio.emit('dirty'); studio.log.info('「' + p.name + '」をインポートしました。', 'import'); return;
+    return { kind: 'project', project: p, blobs, missing, source: 'zip' };
   }
   const j = JSON.parse(await file.text());
-  if (j.format === PROJECT_FORMAT) { checkProject(j); j.id = uid('p'); studio._attach(j, new Map()); studio.dirty = true; studio.emit('dirty'); return; }
-  if (j.format === SCENE_FORMAT) {
-    const sc = j.scene; sc.id = uid('s'); for (const id in j.assets || {}) if (!studio.project.assets[id]) studio.project.assets[id] = j.assets[id];
-    studio.project.scenes[sc.id] = sc; studio.project.sceneOrder.push(sc.id); studio.markDirty(); studio.emit('project'); studio.openScene(sc.id); studio.log.info('シーン「' + sc.name + '」をインポートしました。', 'import'); return;
+  if (isSnapshot(j)) {
+    const v = verifySnapshot(j); if (!v.ok) throw new Error('スナップショットが壊れています: ' + v.reason);
+    checkProject(j.project);
+    return { kind: 'project', project: j.project, blobs: new Map(), source: 'snapshot', snapshot: j };
   }
+  if (j.format === PROJECT_FORMAT) { checkProject(j); return { kind: 'project', project: j, blobs: new Map(), source: 'json' }; }
+  if (j.format === SCENE_FORMAT) return { kind: 'scene', scene: j.scene, assets: j.assets || {}, source: 'scene-json' };
   throw new Error('未対応の JSON です（format: ' + j.format + '）。');
 }
+
+export async function importProjectFile(studio, file) {
+  const parsed = await parseProjectFile(file);
+  if (parsed.kind === 'scene') {
+    const sc = parsed.scene; sc.id = uid('s'); for (const id in parsed.assets) if (!studio.project.assets[id]) studio.project.assets[id] = parsed.assets[id];
+    studio.project.scenes[sc.id] = sc; studio.project.sceneOrder.push(sc.id); studio.markDirty(); studio.emit('project'); studio.openScene(sc.id); studio.log.info('シーン「' + sc.name + '」をインポートしました。', 'import'); return;
+  }
+  const p = parsed.project, blobs = parsed.blobs;
+  for (const n of parsed.missing || []) studio.log.warn('アセット「' + n + '」のデータが ZIP にありません。', 'import');
+  p.id = uid('p'); p.name = p.name + ' (imported)'; studio._attach(p, blobs);
+  for (const id of blobs.keys()) studio.assets.dirty.add(id);
+  studio.dirty = true; studio.emit('dirty');
+  studio.log.info('「' + p.name + '」をインポートしました（アセット ' + blobs.size + ' 個）。', 'import');
+}
+
 function checkProject(p) {
   if (p.format !== PROJECT_FORMAT) throw new Error('Studio のプロジェクトではありません。');
   if (p.version > FORMAT_VERSION) throw new Error('新しい形式（v' + p.version + '）のプロジェクトです。Studio を更新してください。');
@@ -122,7 +140,7 @@ async function blobToBase64(blob) {
  * 1 ファイルに埋め込む。開くとクリックでシーンが実行でき、Studio の
  * File > インポート（.html）やコード取り込みで戻すこともできる。
  */
-export async function exportHtml(studio) {
+export async function buildHtmlExport(studio) {
   const info = studio.engineInfo();
   if (!info) throw new Error('エンジンが読み込まれていません。');
   const studioRoot = new URL('../../', import.meta.url).href;
@@ -184,10 +202,17 @@ export async function exportHtml(studio) {
   const html = buildStandaloneHtml({
     title: p.settings.playerTitle || p.name,
     background: p.settings.playerBackground || '#000',
+    description: p.settings.playerDescription || '',
+    helpText: p.settings.playerHelpText || '',
     data, modules, boot
   });
-  download(sanitizeFileName(p.name) + '.html', html, 'text/html');
-  studio.log.info('単体 HTML を出力しました（モジュール ' + modules.length + ' 個、アセット ' + Object.keys(assets).length + ' 個、' + (new Blob([html]).size / 1048576).toFixed(2) + ' MB）。', 'export');
+  return { html, moduleCount: modules.length, assetCount: Object.keys(assets).length, project: p };
+}
+
+export async function exportHtml(studio) {
+  const { html, moduleCount, assetCount, project } = await buildHtmlExport(studio);
+  download(sanitizeFileName(project.name) + '.html', html, 'text/html');
+  studio.log.info('単体 HTML を出力しました（モジュール ' + moduleCount + ' 個、アセット ' + assetCount + ' 個、' + (new Blob([html]).size / 1048576).toFixed(2) + ' MB）。', 'export');
   return html;
 }
 
@@ -254,4 +279,71 @@ export async function exportWebPlayer(studio) {
   const blob = z.finish(); download(sanitizeFileName(p.name) + '.web-player.zip', blob);
   studio.log.info('Web プレイヤーを出力しました（エンジン経路: ' + info.kind + '、JS ' + jsCount + ' ファイル、アセット ' + assetCount + ' 個、' + (blob.size / 1048576).toFixed(2) + ' MB）。', 'export');
 }
+/* ---------------- 共有・AI・スナップショット書き出し ---------------- */
+/** プロジェクト JSON（アセット実データは含まない。再読み込み可）。 */
+export function exportProjectJSON(studio) {
+  const p = projectForExport(studio);
+  download(sanitizeFileName(p.name) + '.project.json', JSON.stringify(p, null, 1), 'application/json');
+  studio.log.info('プロジェクト JSON を出力しました（バイナリアセットは含みません。完全な控えは ZIP を使ってください）。', 'export');
+  return p;
+}
+
+/** AI へ渡すパッケージ（ZIP）: PROMPT.md + scene.code.json + README。 */
+export async function exportAiPackage(studio, { instruction = '' } = {}) {
+  const z = new ZipWriter();
+  const files = aiPackageFiles(studio.scene, { project: studio.project, instruction });
+  for (const f of files) await z.add(f.path, f.text);
+  const blob = z.finish();
+  download(sanitizeFileName(studio.scene.name) + '.ai-package.zip', blob);
+  studio.log.info('AI へ渡すパッケージを出力しました（PROMPT.md を AI に貼ってください）。', 'export');
+  return blob;
+}
+
+/** スナップショットをファイルへ（版の控え。File > インポートで戻せる）。 */
+export function exportSnapshotFile(studio, { label = '', author = '' } = {}) {
+  const snap = makeSnapshot(projectForExport(studio), { label: label || studio.project.name + ' の控え', author });
+  download(sanitizeFileName(studio.project.name) + '.snapshot.json', JSON.stringify(snap, null, 1), 'application/json');
+  studio.log.info('スナップショット「' + snap.label + '」を出力しました（バイナリアセットは含みません）。', 'export');
+  return snap;
+}
+
+/**
+ * 共有パッケージ（ZIP）: 遊べる単体 HTML + 編集用 project.json + アセット +
+ * README + manifest（中身の記録）。公開先 URL を渡すと QR（SVG）も入れる。
+ * URL が QR 容量（213 バイト）を超える場合は QR を入れず理由をログに出す。
+ */
+export async function exportSharePackage(studio, { url = '' } = {}) {
+  const pre = preflightExport(studio.project, studio.scene.id, { blobIds: Array.from(studio.assets.blobs.keys()) });
+  for (const i of pre.issues) if (i.level !== 'info') studio.log.warn('書き出し前検査: ' + i.message, 'export');
+  const { html, project: p } = await buildHtmlExport(studio);
+  const z = new ZipWriter(), manifestFiles = [];
+  const addText = async (path, text) => { await z.add(path, text); manifestFiles.push({ path, bytes: new TextEncoder().encode(text).length, text }); };
+  await addText('index.html', html);
+  await addText('project.json', JSON.stringify(p, null, 1));
+  let assetCount = 0;
+  for (const a of Object.values(p.assets)) if (a.storage === 'blob') {
+    const b = studio.assets.blob(a.id);
+    if (b) { await z.add(assetPath(a), b); manifestFiles.push({ path: assetPath(a), bytes: b.size, hash: null }); assetCount++; }
+    else studio.log.warn('アセット「' + a.name + '」の実データが無いため共有パッケージに収録できません。', 'export');
+  }
+  let qrIncluded = false;
+  if (url) {
+    try { await addText('qr.svg', qrSvg(url)); qrIncluded = true; }
+    catch (e) { studio.log.warn('QR を入れられませんでした: ' + e.message, 'export'); }
+  }
+  await addText('README.txt', [
+    'MASSIVE ENGINE STUDIO 共有パッケージ', '',
+    '■ 遊ぶ: index.html を開いてください（クリックで開始。サーバー不要）。',
+    '■ 編集する: Studio の File > インポートで index.html か、この ZIP を選んでください。',
+    url ? '■ 公開先: ' + url + (qrIncluded ? '（qr.svg がその QR です）' : '') : '■ 公開先 URL は未設定です。静的ホスティングに index.html を置くとリンクで渡せます。',
+    '■ manifest.json は中身の記録です（ハッシュは変更検出用で署名ではありません）。', ''
+  ].join('\n'));
+  const manifest = buildManifest({ name: p.name, sceneName: studio.scene.name, url, files: manifestFiles });
+  await z.add('manifest.json', JSON.stringify(manifest, null, 1));
+  const blob = z.finish();
+  download(sanitizeFileName(p.name) + '.share.zip', blob);
+  studio.log.info('共有パッケージを出力しました（アセット ' + assetCount + ' 個、QR ' + (qrIncluded ? 'あり' : 'なし') + '、' + (blob.size / 1048576).toFixed(2) + ' MB）。', 'export');
+  return { blob, manifest, preflight: pre, qrIncluded };
+}
+
 export { extOf };

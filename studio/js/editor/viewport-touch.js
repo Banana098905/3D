@@ -4,6 +4,7 @@
 const SLOP = 8, HOLD = 500;
 
 export function touchPointer(vp, e, type) {
+  if (vp.walkPreview) return; // 歩行中はジョイスティックUI（walk-touch）が受ける
   const map = vp._touches || (vp._touches = new Map()), st = vp.studio, c = vp.controls;
   const clear = () => { clearTimeout(vp._hold); vp._hold = 0; };
   const redraw = () => { c.update(); vp.requestOverlay(); };
