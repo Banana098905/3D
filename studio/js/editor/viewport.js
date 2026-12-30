@@ -6,26 +6,26 @@
  *  描画: 3D はエンジン（グリッド・軸も 3D ノード）、ギズモ・選択枠・アイコン・コライダー表示は 2D オーバーレイ canvas。
  *  編集ビューには物理世界を作らない（コライダーはデータから描画するだけ）。物理は Play で動く。
  */
-import { touchPointer } from './viewport-touch.js';
-import { ME } from '../core/engine-loader.js';
-import { SceneInstance } from '../core/scene-builder.js';
-import { EnvironmentController } from '../core/environment.js';
-import { TerrainSystem } from '../core/terrain-system.js';
-import { PhysicsBinding } from '../core/physics-builder.js';
-import { TerrainEditCommand, SetPathCommand } from '../core/commands.js';
-import { clone } from '../core/util.js';
-import { normalizeTerrainComponent, applyTerrainBrush, sampleTerrainHeight } from '../core/terrain-patch.js';
-import { worldMatrix, forEachEntity, PRIMITIVE_KINDS } from '../core/document.js';
-import { mDecompose, mPoint, mDir, mInvert, rotateVec, v3, rayPlane, DEG, snap as snapv } from '../core/mathx.js';
-import { Gizmo } from './gizmo.js';
-import { EffectEmitters } from '../core/effects.js';
-import { AnimationPlayer } from '../core/animations.js';
-import { ScreenUIOverlay } from '../core/screen-ui.js';
-import { FoundationRuntime } from '../core/foundation-runtime.js';
-import { playBuiltinPreview } from '../core/sounds.js';
-import { findSpawn, buildWalkColliders, checkSpawnClear, WalkController } from '../core/walk-explore.js';
-import { estimateScenePerf, summarizeMeasuredPerf } from '../core/publish-check.js';
-import { attachWalkTouch, isTouchDevice } from '../runtime/walk-touch.js';
+import { touchPointer } from './viewport-touch.js?v=2026-12-30-bootfix1';
+import { ME } from '../core/engine-loader.js?v=2026-12-30-bootfix1';
+import { SceneInstance } from '../core/scene-builder.js?v=2026-12-30-bootfix1';
+import { EnvironmentController } from '../core/environment.js?v=2026-12-30-bootfix1';
+import { TerrainSystem } from '../core/terrain-system.js?v=2026-12-30-bootfix1';
+import { PhysicsBinding } from '../core/physics-builder.js?v=2026-12-30-bootfix1';
+import { TerrainEditCommand, SetPathCommand } from '../core/commands.js?v=2026-12-30-bootfix1';
+import { clone } from '../core/util.js?v=2026-12-30-bootfix1';
+import { normalizeTerrainComponent, applyTerrainBrush, sampleTerrainHeight } from '../core/terrain-patch.js?v=2026-12-30-bootfix1';
+import { worldMatrix, forEachEntity, PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix1';
+import { mDecompose, mPoint, mDir, mInvert, rotateVec, v3, rayPlane, DEG, snap as snapv } from '../core/mathx.js?v=2026-12-30-bootfix1';
+import { Gizmo } from './gizmo.js?v=2026-12-30-bootfix1';
+import { EffectEmitters } from '../core/effects.js?v=2026-12-30-bootfix1';
+import { AnimationPlayer } from '../core/animations.js?v=2026-12-30-bootfix1';
+import { ScreenUIOverlay } from '../core/screen-ui.js?v=2026-12-30-bootfix1';
+import { FoundationRuntime } from '../core/foundation-runtime.js?v=2026-12-30-bootfix1';
+import { playBuiltinPreview } from '../core/sounds.js?v=2026-12-30-bootfix1';
+import { findSpawn, buildWalkColliders, checkSpawnClear, WalkController } from '../core/walk-explore.js?v=2026-12-30-bootfix1';
+import { estimateScenePerf, summarizeMeasuredPerf } from '../core/publish-check.js?v=2026-12-30-bootfix1';
+import { attachWalkTouch, isTouchDevice } from '../runtime/walk-touch.js?v=2026-12-30-bootfix1';
 
 const SHOW_DEFAULT = { grid: true, axes: true, icons: true, localAxes: true, colliders: false, joints: false, bodyInfo: false, wireframe: false, sceneLights: true, stats: true };
 
@@ -48,7 +48,11 @@ export class Viewport {
     this.screenUI = new ScreenUIOverlay(this.host, { edit: true,
       onSelect: (id, ev) => { if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) st.select([id], 'toggle'); else if (!st.selection.includes(id)) st.select([id]); },
       onMove: (id, x, y, commit) => { const e = st.scene.entities[id]; if (!e || !e.components.ScreenUI) return; this._uiDragging = !commit; st.setEntityPath([id], 'components.ScreenUI', Object.assign({}, e.components.ScreenUI, { x, y }), { name: '画面UIを移動', mergeKey: 'screenui.move' }); } });
-    this.engine = ME_.create({ canvas: this.canvas, controls: { distance: 14 }, defaultLights: false, antialias: true, quality: 'medium', maxPixelRatio: 1.5, background: '#1b2a3d', autoStart: true, onError: e => st.log.error((e && e.message) || String(e), 'engine') });
+    // スマホ／軽量モードでは描画負荷を落とす（iOS Safari のタブ落ち対策）。
+    // 環境パネルの品質設定は environment.js 側でも上限を掛ける。
+    const lightBoot = !!st.safeBoot || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) || (typeof innerWidth !== 'undefined' && innerWidth < 820);
+    this.lightBoot = lightBoot;
+    this.engine = ME_.create({ canvas: this.canvas, controls: { distance: 14 }, defaultLights: false, antialias: !lightBoot, quality: lightBoot ? 'low' : 'medium', maxPixelRatio: lightBoot ? 1 : 1.5, background: '#1b2a3d', autoStart: true, onError: e => st.log.error((e && e.message) || String(e), 'engine') });
     this.controls = this.engine.controls; this.controls.detach(); this.controls.maxPitch = 1.55; this.controls.minPitch = -1.55; this.controls.minDistance = 0.1;
     this.helpers = new ME_.Group('EditorHelpers'); this.engine.scene.add(this.helpers);
     this.headAmbient = new ME_.AmbientLight(0xffffff, 0.35); this.headSun = new ME_.DirectionalLight(0xffffff, 0.85, { castShadow: false }); this.helpers.add(this.headAmbient); this.helpers.add(this.headSun);
@@ -497,7 +501,7 @@ export class Viewport {
   /* ---------------- オーバーレイ描画 ---------------- */
   _afterRender() {
     if (!this._overlayDirty && !this.hasPhysicsOverlay) return; this._overlayDirty = false;
-    const r = this._rect = this.host.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    const r = this._rect = this.host.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, this.lightBoot ? 1 : 1.5), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
     if (this.overlay.width !== W || this.overlay.height !== H) { this.overlay.width = W; this.overlay.height = H; }
     const ctx = this.octx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
     const st = this.studio; this.markers.length = 0;

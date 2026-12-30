@@ -3,17 +3,17 @@
  * 取り込み: ファイル選択 / OS からのドラッグ＆ドロップ。対応形式: モデル(.glb .gltf .obj)・画像(.png .jpg .webp .gif .bmp)・音声(.mp3 .ogg .wav .m4a .flac)・スクリプト(.js)・JSON(マテリアル/Prefab)。
  * フォルダ作成・名前変更・移動（ドラッグ）・削除（参照チェックつき）・検索に対応。
  */
-import { h, showMenu, promptDialog, confirmDialog, dialog, toast } from './dom.js';
-import { numberInput, colorInput, sliderInput, checkbox, refInput, selectInput, row } from './fields.js';
-import { ROOT_FOLDER_LIST, ASSET_ROOT_FOLDERS } from '../core/document.js';
-import { pickFiles, download, sanitizeFileName, fmtBytes, clone } from '../core/util.js';
-import { SCRIPT_TEMPLATE, SCRIPT_EXAMPLES } from '../editor/templates.js';
-import { MATERIAL_ASSET_FORMAT, PREFAB_ASSET_FORMAT } from '../core/assets.js';
-import { FnCommand } from '../core/commands.js';
-import { icon, iconLabel } from './icons.js';
-import { ASSET_SORTS, ASSET_TYPE_LABELS, reuseActionFor } from '../core/asset-box.js';
-import { applyReuseAsset } from './asset-box-panel.js';
-import { materialAdvice, roughnessLabel, metallicLabel } from '../core/realism-tuning.js';
+import { h, showMenu, promptDialog, confirmDialog, dialog, toast } from './dom.js?v=2026-12-30-bootfix1';
+import { numberInput, colorInput, sliderInput, checkbox, refInput, selectInput, row } from './fields.js?v=2026-12-30-bootfix1';
+import { ROOT_FOLDER_LIST, ASSET_ROOT_FOLDERS } from '../core/document.js?v=2026-12-30-bootfix1';
+import { pickFiles, download, sanitizeFileName, fmtBytes, clone } from '../core/util.js?v=2026-12-30-bootfix1';
+import { SCRIPT_TEMPLATE, SCRIPT_EXAMPLES } from '../editor/templates.js?v=2026-12-30-bootfix1';
+import { MATERIAL_ASSET_FORMAT, PREFAB_ASSET_FORMAT } from '../core/assets.js?v=2026-12-30-bootfix1';
+import { FnCommand } from '../core/commands.js?v=2026-12-30-bootfix1';
+import { icon, iconLabel } from './icons.js?v=2026-12-30-bootfix1';
+import { ASSET_SORTS, ASSET_TYPE_LABELS, reuseActionFor } from '../core/asset-box.js?v=2026-12-30-bootfix1';
+import { applyReuseAsset } from './asset-box-panel.js?v=2026-12-30-bootfix1';
+import { materialAdvice, roughnessLabel, metallicLabel } from '../core/realism-tuning.js?v=2026-12-30-bootfix1';
 
 /** 表示順 ids の中で anchorId から targetId まで（両端含む）の範囲を返す。anchor が無ければ [targetId]。 */
 export function rangeIds(ids, anchorId, targetId) {

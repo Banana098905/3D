@@ -1,5 +1,5 @@
 /* 「作成」メニューの項目（メニューバー GameObject と Hierarchy の「＋」、右クリックで共用）。 */
-import { PRIM_INFO } from '../core/primitives.js';
+import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix1';
 
 /* 値は icons.js のアイコン名（絵文字ではない）。表示側は icon(CREATE_ICONS[k]) で SVG 化する。 */
 export const CREATE_ICONS = { cube: 'cube', sphere: 'sphere', plane: 'plane', cylinder: 'cylinder', cone: 'cone', capsule: 'capsule', torus: 'torus', empty: 'empty', group: 'folder', directional: 'sun', point: 'bulb', spot: 'bulb', camera: 'camera', audio: 'audio', particles: 'sparkles', scatter: 'tree', terrain: 'mountain', 'ui-text': 'ui-text', 'ui-button': 'ui-button', 'ui-bar': 'ui-bar', 'fog-volume': 'weather-fog', 'ui-panel': 'ui-panel', glass: 'plane', mirror: 'plane', emitter: 'sparkles', beam: 'sparkles', clip: 'play', constraint: 'link', 'state-graph': 'git-branch', 'camera-rig': 'camera' };

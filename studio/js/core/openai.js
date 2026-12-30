@@ -6,7 +6,7 @@
  * 送信するのはユーザーの指示と現在のシーンコードだけ。返ってきたコードの
  * 検証・差分・反映は既存の scene-code.js / code-io-dialog.js に任せる。
  */
-import { aiPrompt } from './scene-code.js';
+import { aiPrompt } from './scene-code.js?v=2026-12-30-bootfix1';
 
 export const OPENAI_STORAGE_KEY = 'massive-studio-openai';
 export const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';

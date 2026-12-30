@@ -3,8 +3,8 @@
  *   set(value): 外部から値を反映（入力中のときは上書きしない）。
  *   onChange(value, live): ユーザー操作の通知。live=true はドラッグ/スライダー操作中（履歴は呼び出し側でまとめる）。
  */
-import { h } from './dom.js';
-import { icon } from './icons.js';
+import { h } from './dom.js?v=2026-12-30-bootfix1';
+import { icon } from './icons.js?v=2026-12-30-bootfix1';
 
 const fmt = (v, p) => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * Math.pow(10, p)) / Math.pow(10, p)) : '');
 

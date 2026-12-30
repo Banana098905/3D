@@ -2,17 +2,17 @@
  * 自分の素材箱パネル: 自分で入れた素材の検索・再利用・部品化・不足/容量表示。
  *
  * 統合フック（親が app.js / layout 側で行う）:
- *   import { AssetBoxPanel } from '../ui/asset-box-panel.js';
+ *   import { AssetBoxPanel } from '../ui/asset-box-panel.js?v=2026-12-30-bootfix1';
  *   const el = document.createElement('div');
  *   this.assetBoxPanel = new AssetBoxPanel(st, el);
  *   L.register({ id: 'asset-box', title: '素材箱', icon: 'box', el, dock: 'left' });
  * 登録しなくても、Project パネル（assets-panel.js）側に同じ検索・集計・
  * 部品化・再利用が入っているので、素材箱の機能自体は使える。
  */
-import { h, confirmDialog, toast } from './dom.js';
-import { fmtBytes } from '../core/util.js';
-import { ASSET_TYPE_LABELS, ASSET_SORTS, reuseActionFor } from '../core/asset-box.js';
-import { icon } from './icons.js';
+import { h, confirmDialog, toast } from './dom.js?v=2026-12-30-bootfix1';
+import { fmtBytes } from '../core/util.js?v=2026-12-30-bootfix1';
+import { ASSET_TYPE_LABELS, ASSET_SORTS, reuseActionFor } from '../core/asset-box.js?v=2026-12-30-bootfix1';
+import { icon } from './icons.js?v=2026-12-30-bootfix1';
 
 /**
  * アセットを「使う」。選択中オブジェクトへ適用する種類は選択が要る。

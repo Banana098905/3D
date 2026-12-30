@@ -18,8 +18,8 @@
  * 段差は stepHeight まで自動で乗り越え、それ以上は壁として止まる。
  * 落下し続けたら開始位置へ戻す（落下復帰）。
  */
-import { worldMatrix } from './document.js';
-import { mPoint, mDecompose, clamp, DEG } from './mathx.js';
+import { worldMatrix } from './document.js?v=2026-12-30-bootfix1';
+import { mPoint, mDecompose, clamp, DEG } from './mathx.js?v=2026-12-30-bootfix1';
 
 export const SPAWN_TAGS = ['spawn', 'player-start', 'playerstart'];
 export const SPAWN_NAMES = ['開始位置', 'スタート地点', 'スタート', 'spawn', 'playerstart', 'player start', 'start'];

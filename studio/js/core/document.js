@@ -2,20 +2,20 @@
  * MASSIVE ENGINE STUDIO — データモデル（純粋な JSON 互換データ + それを操作する関数）。
  * エンジンにも DOM にも依存しない。保存形式の詳細は docs/PROJECT_FORMAT.md。
  */
-import { uid, clone, uniqueName } from './util.js';
-import { eulerToQuat, quatToEuler, mCompose, mMul, mInvert, mDecompose, mIdentity } from './mathx.js';
-import { defaultEffectComponent, normalizeEffects } from './effects.js';
-import { defaultAnimationComponent, normalizeAnimations } from './animations.js';
-import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js';
-import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js';
-import { defaultRulesComponent, normalizeRules } from './rules.js';
-import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js';
-import { defaultLight, defaultToneMapping, defaultBloom, normalizeLightSettings } from './light.js';
-import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignette, defaultColorGrade, normalizeCameraFinish } from './camera-finish.js';
-import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js';
-import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js';
-import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js';
-import { FOUNDATION_COMPONENTS, defaultFoundationComponent, normalizeFoundationComponent, defaultSceneFoundation, normalizeSceneFoundation, remapFoundationRefs } from './foundation.js';
+import { uid, clone, uniqueName } from './util.js?v=2026-12-30-bootfix1';
+import { eulerToQuat, quatToEuler, mCompose, mMul, mInvert, mDecompose, mIdentity } from './mathx.js?v=2026-12-30-bootfix1';
+import { defaultEffectComponent, normalizeEffects } from './effects.js?v=2026-12-30-bootfix1';
+import { defaultAnimationComponent, normalizeAnimations } from './animations.js?v=2026-12-30-bootfix1';
+import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js?v=2026-12-30-bootfix1';
+import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js?v=2026-12-30-bootfix1';
+import { defaultRulesComponent, normalizeRules } from './rules.js?v=2026-12-30-bootfix1';
+import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js?v=2026-12-30-bootfix1';
+import { defaultLight, defaultToneMapping, defaultBloom, normalizeLightSettings } from './light.js?v=2026-12-30-bootfix1';
+import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignette, defaultColorGrade, normalizeCameraFinish } from './camera-finish.js?v=2026-12-30-bootfix1';
+import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js?v=2026-12-30-bootfix1';
+import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js?v=2026-12-30-bootfix1';
+import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix1';
+import { FOUNDATION_COMPONENTS, defaultFoundationComponent, normalizeFoundationComponent, defaultSceneFoundation, normalizeSceneFoundation, remapFoundationRefs } from './foundation.js?v=2026-12-30-bootfix1';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';
@@ -284,6 +284,33 @@ export function validateScene(scene, assets = null) {
       const Mt = e.components.Material; if (Mt && Mt.asset && !assets[Mt.asset]) { warns.push(`「${e.name}」のマテリアルアセットが見つからないため埋め込み値を使用`); Mt.asset = null; }
       const S = e.components.Scripts; if (S) S.items = S.items.filter(it => { const ok = assets[it.script]; if (!ok) warns.push(`「${e.name}」のスクリプト参照が壊れているため除去`); return !!ok; });
     }
+  }
+  // 循環した親子関係（A→B→A）を断つ。放置すると再帰走査が無限ループしてタブが落ちる。
+  for (const id in scene.entities) {
+    const seen = new Set(); let cur = scene.entities[id];
+    while (cur && cur.parent) {
+      if (seen.has(cur.id)) {
+        warns.push(`「${scene.entities[id].name}」の循環した親子関係を解除してルートへ移動`);
+        const p = scene.entities[cur.parent];
+        if (p) p.children = (p.children || []).filter(c => c !== cur.id);
+        cur.parent = null;
+        break;
+      }
+      seen.add(cur.id); cur = scene.entities[cur.parent];
+    }
+  }
+  // 子リストを親ポインタと一致させる（食い違うと再帰走査で循環し得る）
+  for (const id in scene.entities) {
+    const e = scene.entities[id], seen = new Set();
+    e.children = (e.children || []).filter(c => {
+      const ok = scene.entities[c] && scene.entities[c].parent === id && !seen.has(c);
+      if (!ok && scene.entities[c]) warns.push(`「${e.name}」の子リストの不整合（${scene.entities[c].name}）を修復`);
+      seen.add(c); return ok;
+    });
+  }
+  for (const id in scene.entities) {
+    const e = scene.entities[id];
+    if (e.parent && scene.entities[e.parent] && !scene.entities[e.parent].children.includes(id)) scene.entities[e.parent].children.push(id);
   }
   scene.roots = scene.roots.filter(r => { const ok = scene.entities[r] && !scene.entities[r].parent; return !!ok; });
   for (const id in scene.entities) { const e = scene.entities[id]; if (!e.parent && !scene.roots.includes(id)) { scene.roots.push(id); warns.push(`「${e.name}」がルート一覧に無かったため追加`); } }

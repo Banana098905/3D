@@ -2,31 +2,31 @@
  * App: Studio のアプリケーションシェル。Studio（状態）・Layout（ドッキング）・各パネル・メニュー・ツールバー・Play 制御を組み立てる。
  * window.MassiveStudio = { studio, app } として公開（コンソールや外部ツールから API を試せる）。
  */
-import { installTouch } from '../ui/touch.js';
-import { h, showMenu, closeMenus, toast, alertDialog } from '../ui/dom.js';
-import { Studio } from './studio.js';
-import { Layout } from '../ui/layout.js';
-import { HierarchyPanel } from '../ui/hierarchy.js';
-import { InspectorPanel } from '../ui/inspector.js';
-import { AssetsPanel } from '../ui/assets-panel.js';
-import { ConsolePanel } from '../ui/console-panel.js';
-import { ScriptPanel } from '../ui/script-panel.js';
-import { TerrainPanel, EnvironmentPanel, PhysicsPanel } from '../ui/scene-panels.js';
-import { FoundationPanel } from '../ui/foundation-panel.js';
-import { createMenuItems, CREATE_ICONS } from '../ui/create-menu.js';
-import { Viewport } from './viewport.js';
-import { ShortcutManager, prettyCombo } from './shortcuts.js';
-import { registerActions, buildMenus } from './actions.js';
-import { PluginManager } from './plugins.js';
-import { PlaySession } from '../runtime/play-session.js';
-import { icon, iconLabel } from '../ui/icons.js';
-import { maybeShowBeginnerGuide } from '../ui/guide.js';
-import { createWalkPanel } from '../ui/walk-panel.js';
-import { AssetBoxPanel } from '../ui/asset-box-panel.js';
-import { openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js';
+import { installTouch } from '../ui/touch.js?v=2026-12-30-bootfix1';
+import { h, showMenu, closeMenus, toast, alertDialog } from '../ui/dom.js?v=2026-12-30-bootfix1';
+import { Studio } from './studio.js?v=2026-12-30-bootfix1';
+import { Layout } from '../ui/layout.js?v=2026-12-30-bootfix1';
+import { HierarchyPanel } from '../ui/hierarchy.js?v=2026-12-30-bootfix1';
+import { InspectorPanel } from '../ui/inspector.js?v=2026-12-30-bootfix1';
+import { AssetsPanel } from '../ui/assets-panel.js?v=2026-12-30-bootfix1';
+import { ConsolePanel } from '../ui/console-panel.js?v=2026-12-30-bootfix1';
+import { ScriptPanel } from '../ui/script-panel.js?v=2026-12-30-bootfix1';
+import { TerrainPanel, EnvironmentPanel, PhysicsPanel } from '../ui/scene-panels.js?v=2026-12-30-bootfix1';
+import { FoundationPanel } from '../ui/foundation-panel.js?v=2026-12-30-bootfix1';
+import { createMenuItems, CREATE_ICONS } from '../ui/create-menu.js?v=2026-12-30-bootfix1';
+import { Viewport } from './viewport.js?v=2026-12-30-bootfix1';
+import { ShortcutManager, prettyCombo } from './shortcuts.js?v=2026-12-30-bootfix1';
+import { registerActions, buildMenus } from './actions.js?v=2026-12-30-bootfix1';
+import { PluginManager } from './plugins.js?v=2026-12-30-bootfix1';
+import { PlaySession } from '../runtime/play-session.js?v=2026-12-30-bootfix1';
+import { icon, iconLabel } from '../ui/icons.js?v=2026-12-30-bootfix1';
+import { maybeShowBeginnerGuide } from '../ui/guide.js?v=2026-12-30-bootfix1';
+import { createWalkPanel } from '../ui/walk-panel.js?v=2026-12-30-bootfix1';
+import { AssetBoxPanel } from '../ui/asset-box-panel.js?v=2026-12-30-bootfix1';
+import { openShareLinkIfPresent, startRecoveryAutosave } from '../ui/share-panel.js?v=2026-12-30-bootfix1';
 
 export class App {
-  constructor(root) { this.root = root; this.session = null; this.playPending = false; this.studio = new Studio(); }
+  constructor(root, opts = {}) { this.root = root; this.session = null; this.playPending = false; this.safeBoot = !!opts.safeBoot; this.studio = new Studio({ safeBoot: this.safeBoot }); }
 
   async start() {
     const st = this.studio; window.MassiveStudio = { studio: st, app: this };

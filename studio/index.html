@@ -4,11 +4,67 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MASSIVE ENGINE STUDIO</title>
-  <link rel="stylesheet" href="css/studio.css?v=2026-12-30-scriptfix1">
+  <link rel="stylesheet" href="css/studio.css?v=2026-12-30-bootfix1">
 </head>
 <body>
-  <div id="app"><div class="boot">MASSIVE ENGINE STUDIO を読み込み中…</div></div>
+  <div id="app"><div class="boot" id="boot-msg">MASSIVE ENGINE STUDIO を読み込み中…</div></div>
   <noscript>MASSIVE ENGINE STUDIO には JavaScript が必要です。</noscript>
-  <script type="module" src="js/main.js?v=2026-12-30-scriptfix1"></script>
+  <script>
+    /*
+     * 起動ガード（モジュール読み込み前に動く素のスクリプト）。
+     * iPhone Safari で「問題が繰り返し起きています」とタブが落ちると、
+     * 前回プロジェクトの復元や重い描画で毎回同じ所で落ちて開けなくなる。
+     * 前回の起動が完了していなければ、今回は軽量モード（前回プロジェクトを
+     * 開かない・低品質・画素比1）で開き、落ちるループを断ち切る。
+     * ?safe=1 でも軽量モード、?safe=0 で通常起動に戻せる。
+     */
+    (function () {
+      var KEY = 'massive-studio-boot-state';
+      var params = new URLSearchParams(location.search);
+      var safe = false, reason = '';
+      try {
+        if (params.get('safe') === '1') { safe = true; reason = 'URL指定'; }
+        else if (params.get('safe') === '0') { safe = false; localStorage.removeItem(KEY); }
+        else {
+          var prev = JSON.parse(localStorage.getItem(KEY) || 'null');
+          if (prev && !prev.done && prev.t && Date.now() - prev.t < 24 * 60 * 60 * 1000) {
+            safe = true; reason = '前回の起動が完了しなかったため';
+          }
+        }
+        localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), done: false, safe: safe }));
+      } catch (e) { /* localStorage が使えなくても起動は続ける */ }
+      window.__STUDIO_SAFE_BOOT = safe;
+      window.__STUDIO_BOOT_DONE = function () {
+        try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), done: true, safe: safe })); } catch (e) {}
+        var el = document.getElementById('boot-help'); if (el) el.remove();
+      };
+      var msg = document.getElementById('boot-msg');
+      if (safe && msg) msg.textContent = '軽量モードで読み込み中…（' + reason + '。前回プロジェクトは開きません）';
+      // 読み込みが止まった／モジュールが壊れている時に、真っ白のままにしない
+      var shown = false;
+      function help(text) {
+        if (shown || window.__STUDIO_BOOTED) return; shown = true;
+        var app = document.getElementById('app'); if (!app) return;
+        var box = document.createElement('div');
+        box.id = 'boot-help';
+        box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#141a23;color:#e6edf3;border:1px solid #3a4658;border-radius:12px;padding:14px;font:14px/1.6 sans-serif';
+        var p = document.createElement('div'); p.textContent = text; box.appendChild(p);
+        function btn(label, href) {
+          var a = document.createElement('a'); a.textContent = label; a.href = href;
+          a.style.cssText = 'display:inline-block;margin:10px 8px 0 0;padding:10px 14px;border-radius:8px;background:#2f7fe0;color:#fff;text-decoration:none';
+          box.appendChild(a);
+        }
+        var base = location.pathname;
+        btn('軽量モードで開き直す', base + '?safe=1&v=' + Date.now());
+        btn('通常モードで開き直す', base + '?safe=0&v=' + Date.now());
+        document.body.appendChild(box);
+      }
+      window.addEventListener('error', function (e) {
+        if (!window.__STUDIO_BOOTED) help('読み込みでエラーが出ました: ' + (e.message || '不明なエラー') + '。軽量モードで開き直してみてください。');
+      }, true);
+      setTimeout(function () { help('読み込みに時間がかかっています。止まっている場合は軽量モードで開き直してください。'); }, 25000);
+    })();
+  </script>
+  <script type="module" src="js/main.js?v=2026-12-30-bootfix1"></script>
 </body>
 </html>

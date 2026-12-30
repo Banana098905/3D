@@ -13,9 +13,9 @@
  *   子の姿勢まで保持し、部品を反映しても上書きが残る。旧形式
  *   { position, rotation, scale, colors } も読める。
  */
-import { clone, deepEqual } from './util.js';
-import { subtreeIds, worldMatrix } from './document.js';
-import { mPoint } from './mathx.js';
+import { clone, deepEqual } from './util.js?v=2026-12-30-bootfix1';
+import { subtreeIds, worldMatrix } from './document.js?v=2026-12-30-bootfix1';
+import { mPoint } from './mathx.js?v=2026-12-30-bootfix1';
 
 export const BOOLEAN_OPS = {
   union: { status: 'implemented-grouping', label: '合体', note: '1つの親の下へまとめ、色・マテリアルは部品ごとに残ります。描画回数はマテリアルの数だけ残ります（1メッシュへの統合ではありません）。' },

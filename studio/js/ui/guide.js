@@ -7,10 +7,10 @@
  * 自動表示は環境設定 prefs.guideAutoShow（既定 true）で制御する。ガイド内の
  * 「次からは自動で表示しない」を入れたまま閉じると false になる。
  */
-import { h, dialog, toast } from './dom.js';
-import { icon } from './icons.js';
-import { SAMPLE_SCENES, MAKING_RECIPES } from '../editor/templates.js';
-import { shareDialog, addSampleScene } from './share-panel.js';
+import { h, dialog, toast } from './dom.js?v=2026-12-30-bootfix1';
+import { icon } from './icons.js?v=2026-12-30-bootfix1';
+import { SAMPLE_SCENES, MAKING_RECIPES } from '../editor/templates.js?v=2026-12-30-bootfix1';
+import { shareDialog, addSampleScene } from './share-panel.js?v=2026-12-30-bootfix1';
 
 export const GUIDE_STEPS = [
   {

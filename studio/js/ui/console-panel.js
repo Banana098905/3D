@@ -1,7 +1,7 @@
 /* Console パネル: Studio / エンジン / スクリプトのログ（情報・警告・エラー）。レベル絞り込み、検索、クリア、発生元と時刻の表示。 */
-import { h } from './dom.js';
-import { fmtTime } from '../core/util.js';
-import { icon, iconLabel } from './icons.js';
+import { h } from './dom.js?v=2026-12-30-bootfix1';
+import { fmtTime } from '../core/util.js?v=2026-12-30-bootfix1';
+import { icon, iconLabel } from './icons.js?v=2026-12-30-bootfix1';
 
 const ICON = { info: 'info', log: 'info', warn: 'warn', error: 'error' };
 

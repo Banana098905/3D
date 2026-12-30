@@ -4,7 +4,7 @@
  * 形状はすべて「単位サイズ」（cube=1x1x1, sphere 直径1, plane 1x1, cylinder 直径1 高さ1, capsule 直径1 全高2, torus 外径約1）で、
  * 大きさはエンティティの scale で決める（Unity と同じ考え方）。
  */
-import { ME } from './engine-loader.js';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
 
 export const PRIM_INFO = {
   cube:     { label: 'Cube', collider: 'box',     params: [] },
@@ -72,7 +72,7 @@ const cache = new Map();
 export function primitiveGeometry(kind, params = {}) {
   const key = kind + '|' + JSON.stringify(params || {});
   let g = cache.get(key); if (g) return g;
-  const G = ME().Geometry, seg = Math.max(3, Math.floor(params.segments || (kind === 'plane' ? 1 : kind === 'torus' ? 32 : 24)));
+  const G = ME().Geometry, segCap = kind === 'plane' ? 64 : 96, seg = Math.min(segCap, Math.max(3, Math.floor(params.segments || (kind === 'plane' ? 1 : kind === 'torus' ? 32 : 24)))); // 復元値が巨大でも確保で落ちないよう上限
   switch (kind) {
     case 'cube': g = G.box(1, 1, 1); break;
     case 'sphere': g = G.sphere(0.5, seg, Math.max(2, Math.round(seg * 2 / 3))); break;
@@ -80,7 +80,7 @@ export function primitiveGeometry(kind, params = {}) {
     case 'cylinder': g = G.cylinder(0.5, 0.5, 1, seg); break;
     case 'cone': g = G.cylinder(0, 0.5, 1, seg); break;
     case 'capsule': g = capsuleGeometry(seg); break;
-    case 'torus': g = torusGeometry(params.tube === undefined ? 0.18 : params.tube, seg); break;
+    case 'torus': g = torusGeometry(Math.min(0.45, Math.max(0.02, params.tube === undefined ? 0.18 : params.tube)), seg); break;
     default: throw new Error('未知のプリミティブ: ' + kind);
   }
   cache.set(key, g); return g;

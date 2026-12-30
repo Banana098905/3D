@@ -1,7 +1,7 @@
 /* 光の見本シーンを「新しいシーン」として追加する。既存のシーンは上書きしない。 */
-import { confirmDialog, toast } from '../ui/dom.js';
-import { createLightSampleScene } from '../core/light-sample.js';
-import { uniqueName } from '../core/util.js';
+import { confirmDialog, toast } from '../ui/dom.js?v=2026-12-30-bootfix1';
+import { createLightSampleScene } from '../core/light-sample.js?v=2026-12-30-bootfix1';
+import { uniqueName } from '../core/util.js?v=2026-12-30-bootfix1';
 
 export async function openLightSample(studio) {
   if (!await confirmDialog('光の見本シーンを追加', '新しいシーン「光の見本」を追加して開きます。今あるシーンは変わりません。不要になったら削除できます。', { okLabel: '追加して開く' })) return null;

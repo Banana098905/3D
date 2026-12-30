@@ -4,14 +4,14 @@
  *  - シーン JSON: Studio 形式（再読み込み可）/ エンジン形式（MASSIVE ENGINE の loadScene() 用。Studio 専用データは含まない）
  *  - Web プレイヤー: index.html + project.json + assets + 必要な JS モジュール一式（静的ホスティングに置くだけで動く）
  */
-import { ZipWriter, readZip } from '../core/zip.js';
-import { download, sanitizeFileName, uid, clone, extOf } from '../core/util.js';
-import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.js';
-import { ME } from './engine-info.js';
-import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js';
-import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js';
-import { collectUsedAssets, aiPackageFiles, buildManifest, qrSvg, preflightExport } from '../core/share-export.js';
-import { makeSnapshot, isSnapshot, verifySnapshot } from '../core/history-diff.js';
+import { ZipWriter, readZip } from '../core/zip.js?v=2026-12-30-bootfix1';
+import { download, sanitizeFileName, uid, clone, extOf } from '../core/util.js?v=2026-12-30-bootfix1';
+import { PROJECT_FORMAT, SCENE_FORMAT, FORMAT_VERSION } from '../core/document.js?v=2026-12-30-bootfix1';
+import { ME } from './engine-info.js?v=2026-12-30-bootfix1';
+import { transformModule, buildStandaloneHtml, HTML_FORMAT, HTML_VERSION } from '../core/html-bundle.js?v=2026-12-30-bootfix1';
+import { sceneToCode, parseHtmlExportData } from '../core/scene-code.js?v=2026-12-30-bootfix1';
+import { collectUsedAssets, aiPackageFiles, buildManifest, qrSvg, preflightExport } from '../core/share-export.js?v=2026-12-30-bootfix1';
+import { makeSnapshot, isSnapshot, verifySnapshot } from '../core/history-diff.js?v=2026-12-30-bootfix1';
 
 function projectForExport(studio) {
   if (studio.viewport) studio.viewport.storeCameraInScene();
@@ -103,10 +103,12 @@ function checkProject(p) {
 
 /* ---------------- Web プレイヤー出力 ---------------- */
 const IMPORT_RE = /(?:^|[^\w$.])(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|(?:^|[^\w$.])import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-async function crawl(entryUrl, out) {
+const stripQuery = u => { const x = new URL(u); x.search = ''; x.hash = ''; return x.href; };
+async function crawl(entryUrlRaw, out) {
+  const entryUrl = stripQuery(entryUrlRaw); // 版クエリ付き import でも同じファイルとして収集する
   if (out.has(entryUrl)) return; const r = await fetch(entryUrl); if (!r.ok) throw new Error(entryUrl + ' を取得できません (' + r.status + ')'); const text = await r.text(); out.set(entryUrl, text);
   let m; IMPORT_RE.lastIndex = 0; const deps = [];
-  while ((m = IMPORT_RE.exec(text))) { const spec = m[1] || m[2] || m[3]; if (spec && (spec.startsWith('.') || spec.startsWith('/'))) deps.push(new URL(spec, entryUrl).href); }
+  while ((m = IMPORT_RE.exec(text))) { const spec = m[1] || m[2] || m[3]; if (spec && (spec.startsWith('.') || spec.startsWith('/'))) deps.push(stripQuery(new URL(spec, entryUrl).href)); }
   for (const d of deps) await crawl(d, out);
 }
 
@@ -144,13 +146,13 @@ export async function buildHtmlExport(studio) {
   const info = studio.engineInfo();
   if (!info) throw new Error('エンジンが読み込まれていません。');
   const studioRoot = new URL('../../', import.meta.url).href;
-  const keyOf = url => url.startsWith(studioRoot) ? url.slice(studioRoot.length) : url;
+  const keyOf = urlRaw => { const url = stripQuery(urlRaw); return url.startsWith(studioRoot) ? url.slice(studioRoot.length) : url; };
 
   // ランタイムモジュールを import からたどって収集（engine-loader は埋め込み用スタブに差し替え）
   const files = new Map();
   await crawl(new URL('../runtime/play-session.js', import.meta.url).href, files);
   await crawl(new URL('../core/assets.js', import.meta.url).href, files);
-  const loaderUrl = new URL('../core/engine-loader.js', import.meta.url).href;
+  const loaderUrl = stripQuery(new URL('../core/engine-loader.js', import.meta.url).href);
   const modules = [];
   for (const [url, text] of files) {
     if (url === loaderUrl) { modules.push({ key: keyOf(url), code: ENGINE_LOADER_STUB }); continue; }
@@ -236,11 +238,11 @@ export async function exportWebPlayer(studio) {
 
   // 相対パスへ変換（サイトルート外は拒否）
   const rel = new Map();
-  for (const [url, text] of files) { if (!url.startsWith(siteRoot)) throw new Error('サイトルート外のファイルが含まれています: ' + url); rel.set(url.slice(siteRoot.length), text); }
+  for (const [urlRaw, text] of files) { const url = stripQuery(urlRaw); if (!url.startsWith(siteRoot)) throw new Error('サイトルート外のファイルが含まれています: ' + url); rel.set(url.slice(siteRoot.length), text); }
 
   // 収録内容の事前検査: 欠けているとプレイヤーが起動しないファイル
   const need = ['studio/js/runtime/player-main.js', 'studio/js/runtime/play-session.js', 'studio/js/runtime/script-worker.js', 'studio/js/core/engine-loader.js'];
-  const enginePath = info.url.slice(siteRoot.length), engineEntryDir = enginePath.slice(0, enginePath.lastIndexOf('/') + 1);
+  const enginePath = stripQuery(info.url).slice(siteRoot.length), engineEntryDir = enginePath.slice(0, enginePath.lastIndexOf('/') + 1);
   need.push(enginePath);
   if (info.kind !== 'esm') need.push(engineEntryDir + 'generated/worker-source.js', engineEntryDir + 'generated/terrain-worker-source.js');
   const missing = need.filter(p => !rel.has(p));

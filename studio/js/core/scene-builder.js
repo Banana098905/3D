@@ -8,13 +8,13 @@
  *
  * 差分更新: syncStructure()（追加・削除・親子）/ syncTransform(id) / syncVisibility(id) / rebuildEntity(id)。
  */
-import { ME } from './engine-loader.js';
-import { primitiveGeometry, wireGeometry } from './primitives.js';
-import { eulerToQuat, mCompose, mDecompose } from './mathx.js';
-import { worldMatrix, defaultMaterialProps } from './document.js';
-import { buildScatter } from './scatter.js';
-import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js';
-import { normalizeFogVolume } from './sky-cloud-rain.js';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
+import { primitiveGeometry, wireGeometry } from './primitives.js?v=2026-12-30-bootfix1';
+import { eulerToQuat, mCompose, mDecompose } from './mathx.js?v=2026-12-30-bootfix1';
+import { worldMatrix, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix1';
+import { buildScatter } from './scatter.js?v=2026-12-30-bootfix1';
+import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js?v=2026-12-30-bootfix1';
+import { normalizeFogVolume } from './sky-cloud-rain.js?v=2026-12-30-bootfix1';
 
 const scaleHex = (hex, k) => { const n = parseInt(String(hex || '#000000').replace('#', ''), 16); if (!Number.isFinite(n)) return [0, 0, 0]; return [Math.min(1, ((n >> 16) & 255) / 255 * k), Math.min(1, ((n >> 8) & 255) / 255 * k), Math.min(1, (n & 255) / 255 * k)]; };
 
@@ -163,7 +163,7 @@ export class SceneInstance {
     if (L) {
       const col = L.color;
       if (L.kind === 'directional') {
-        const l = new ME_.DirectionalLight(col, L.intensity, { castShadow: !!L.castShadow, shadow: { mapSize: L.shadowMapSize, extent: L.shadowExtent, bias: L.shadowBias, normalBias: L.shadowNormalBias, cascades: L.cascades || 1 } });
+        const l = new ME_.DirectionalLight(col, L.intensity, { castShadow: !!L.castShadow, shadow: { mapSize: Math.min(2048, Math.max(256, L.shadowMapSize || 1024)), extent: L.shadowExtent, bias: L.shadowBias, normalBias: L.shadowNormalBias, cascades: Math.min(4, Math.max(1, L.cascades || 1)) } });
         l.userData.dirLight = true; this._add(e.id, g, l); this.syncLightDirection(e.id);
       } else if (L.kind === 'spot') {
         const l = new ME_.SpotLight(col, L.intensity, Math.max(0.1, L.range), { angle: L.angle === undefined ? 35 : L.angle, penumbra: L.penumbra === undefined ? 0.3 : L.penumbra, castShadow: !!L.castShadow });

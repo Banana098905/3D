@@ -1,10 +1,10 @@
 /* Studio のダイアログ群。ロジックは studio / shortcuts に委譲し、ここは表示と入力だけを担当する。 */
-import { h, dialog, confirmDialog, promptDialog, toast, clear } from './dom.js';
-import { numberInput, checkbox, selectInput, colorInput, textInput, row } from './fields.js';
-import { fmtDate, fmtBytes, pickFiles } from '../core/util.js';
-import { prettyCombo } from '../editor/shortcuts.js';
-import { icon } from './icons.js';
-import { loadOpenAISettings, saveOpenAISettings, clearOpenAIKey, OPENAI_MODEL_SUGGESTIONS } from '../core/openai.js';
+import { h, dialog, confirmDialog, promptDialog, toast, clear } from './dom.js?v=2026-12-30-bootfix1';
+import { numberInput, checkbox, selectInput, colorInput, textInput, row } from './fields.js?v=2026-12-30-bootfix1';
+import { fmtDate, fmtBytes, pickFiles } from '../core/util.js?v=2026-12-30-bootfix1';
+import { prettyCombo } from '../editor/shortcuts.js?v=2026-12-30-bootfix1';
+import { icon } from './icons.js?v=2026-12-30-bootfix1';
+import { loadOpenAISettings, saveOpenAISettings, clearOpenAIKey, OPENAI_MODEL_SUGGESTIONS } from '../core/openai.js?v=2026-12-30-bootfix1';
 
 export async function newProjectDialog(studio) {
   const name = h('input', { type: 'text', value: 'My Project', style: { width: '100%' } });

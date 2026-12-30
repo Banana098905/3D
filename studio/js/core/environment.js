@@ -29,12 +29,12 @@
  *     太陽方向は段階1の連動（_applySun）が反映した SkySystem / DayNightCycle / 方向光から読む。
  * 変更のあった項目だけを差分適用する。
  */
-import { ME } from './engine-loader.js';
-import { hexToRgb } from './util.js';
-import { deriveEnvironment, WeatherParticles } from './weather.js';
-import { normalizeSkyCloudRain } from './sky-cloud-rain.js';
-import { resolveSun, defaultLight, defaultBloom } from './light.js';
-import { normalizeCameraFinish, CAMERA_FINISH_KEYS } from './camera-finish.js';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
+import { hexToRgb } from './util.js?v=2026-12-30-bootfix1';
+import { deriveEnvironment, WeatherParticles } from './weather.js?v=2026-12-30-bootfix1';
+import { normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix1';
+import { resolveSun, defaultLight, defaultBloom } from './light.js?v=2026-12-30-bootfix1';
+import { normalizeCameraFinish, CAMERA_FINISH_KEYS } from './camera-finish.js?v=2026-12-30-bootfix1';
 
 const SKY_SYSTEMS = [
   // [キー, 表示名, エンジンクラス名, 設定を取り出す関数]
@@ -127,6 +127,27 @@ export class EnvironmentController {
   apply(rawEnv) {
     // 天気プリセット有効時は空・霧・昼夜等を上書きした実効環境。旧プロジェクトの新キー無しも補完する。
     const env = normalizeSkyCloudRain(deriveEnvironment(rawEnv));
+    // スマホ／軽量モードでは実効品質に上限を掛ける（保存データ自体は書き換えない）。
+    // iOS Safari で重い環境設定の復元がタブ落ちの原因になるのを防ぐ。
+    const safeBoot = typeof window !== 'undefined' && !!window.__STUDIO_SAFE_BOOT;
+    const lightBoot = safeBoot || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) || (typeof innerWidth !== 'undefined' && innerWidth < 820);
+    if (lightBoot) {
+      env.quality = 'low';
+      if (env.shadows) env.shadows = { ...env.shadows, mapSize: Math.min(1024, env.shadows.mapSize || 1024) };
+      if (env.sky) env.sky = { ...env.sky, starCount: Math.min(2000, env.sky.starCount || 0) };
+      if (env.water) env.water = { ...env.water, segments: Math.min(64, env.water.segments || 48) };
+    }
+    if (safeBoot) {
+      // 軽量モードでは重い系統を止めて、まず開けることを優先する
+      if (env.post) env.post = { ...env.post, enabled: false, toneMapping: { ...(env.post.toneMapping || {}), enabled: false }, bloom: { ...(env.post.bloom || {}), enabled: false } };
+      if (env.light && env.light.ao) env.light = { ...env.light, ao: { ...env.light.ao, enabled: false } };
+      if (env.cloud) env.cloud = { ...env.cloud, enabled: false };
+      if (env.rain) env.rain = { ...env.rain, enabled: false };
+      if (env.snowAccumulation) env.snowAccumulation = { ...env.snowAccumulation, enabled: false };
+      if (env.fog && env.fog.volumetric) env.fog = { ...env.fog, volumetric: { ...env.fog.volumetric, enabled: false } };
+      if (env.sky && env.sky.atmosphere) env.sky = { ...env.sky, atmosphere: { ...env.sky.atmosphere, enabled: false } };
+      if (env.weather) env.weather = { ...env.weather, enabled: false, kind: 'clear' };
+    }
     const eng = this.engine, scene = eng.scene, ME_ = ME();
     if (!env.light) env.light = defaultLight();
     // 太陽まわりの設定が変わったら、連動で書き換えた値を一度元に戻して作り直す

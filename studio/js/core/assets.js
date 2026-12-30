@@ -7,11 +7,11 @@
  *   material / physmaterial / prefab           : storage:'inline'（asset.data に JSON）
  * アセットは不変の ID（'a_xxxx'）で参照される。名前・フォルダを変えても参照は壊れない。
  */
-import { uid, Emitter, extOf, baseName, uniqueName, clone } from './util.js';
-import { ME } from './engine-loader.js';
-import { parseModelFile } from './gltf.js';
-import { ASSET_ROOT_FOLDERS, defaultMaterialProps } from './document.js';
-import { normalizeTags, searchAssetBox, summarizeAssetBox, missingAssets, collectAssetReferences, makePartPrefabData } from './asset-box.js';
+import { uid, Emitter, extOf, baseName, uniqueName, clone } from './util.js?v=2026-12-30-bootfix1';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
+import { parseModelFile } from './gltf.js?v=2026-12-30-bootfix1';
+import { ASSET_ROOT_FOLDERS, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix1';
+import { normalizeTags, searchAssetBox, summarizeAssetBox, missingAssets, collectAssetReferences, makePartPrefabData } from './asset-box.js?v=2026-12-30-bootfix1';
 
 const EXT_TYPE = { glb: 'model', gltf: 'model', obj: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', gif: 'texture', bmp: 'texture', mp3: 'audio', ogg: 'audio', wav: 'audio', m4a: 'audio', flac: 'audio', js: 'script', mjs: 'script' };
 export const MATERIAL_ASSET_FORMAT = 'massive-engine-studio-material', PREFAB_ASSET_FORMAT = 'massive-engine-studio-prefab';

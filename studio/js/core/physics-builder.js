@@ -8,11 +8,11 @@
  *  - Joint: fixed / ball / hinge / spring / distance / slider / cone（いずれもエンジンの「実験的」拘束）。
  *    connected が空なら、ワールド上の固定点（見えない static ボディ）にアンカーされる。
  */
-import { ME } from './engine-loader.js';
-import { eulerToQuat, quatMul, quatInv, rotateVec, mDecompose, DEG, v3 } from './mathx.js';
-import { worldMatrix } from './document.js';
-import { primitiveHalfExtents } from './primitives.js';
-import { normalizeTerrainComponent } from './terrain-patch.js';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
+import { eulerToQuat, quatMul, quatInv, rotateVec, mDecompose, DEG, v3 } from './mathx.js?v=2026-12-30-bootfix1';
+import { worldMatrix } from './document.js?v=2026-12-30-bootfix1';
+import { primitiveHalfExtents } from './primitives.js?v=2026-12-30-bootfix1';
+import { normalizeTerrainComponent } from './terrain-patch.js?v=2026-12-30-bootfix1';
 
 export class PhysicsBinding {
   constructor({ engine, instance, doc, assets, onEvent = () => {}, onWarn = () => {} }) {

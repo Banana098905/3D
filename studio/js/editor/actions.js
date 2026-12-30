@@ -2,19 +2,19 @@
  * アクション登録とメニューバーの構成。メニュー・ショートカット・コマンドパレットは同じアクション ID を共有する。
  * 拡張機能（plugins.js）も studio.registerAction() と addMenuItem() で同じ仕組みに参加できる。
  */
-import { openLightSample } from './light-sample.js';
-import { PRIMITIVE_KINDS } from '../core/document.js';
-import { PRIM_INFO } from '../core/primitives.js';
-import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js';
-import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js';
-import { aiChatDialog } from '../ui/ai-chat-dialog.js';
-import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js';
-import { beginnerGuideDialog } from '../ui/guide.js';
-import { promptDialog, confirmDialog, toast } from '../ui/dom.js';
-import { pickFiles } from '../core/util.js';
-import { createMenuItems } from '../ui/create-menu.js';
-import { SCRIPT_TEMPLATE } from './templates.js';
-import { registerShareActions } from '../ui/share-panel.js';
+import { openLightSample } from './light-sample.js?v=2026-12-30-bootfix1';
+import { PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix1';
+import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix1';
+import { exportProjectZip, exportSceneJSON, exportEngineSceneJSON, importProjectFile, exportWebPlayer, exportHtml } from './project-io.js?v=2026-12-30-bootfix1';
+import { codeExportDialog, codeImportDialog } from '../ui/code-io-dialog.js?v=2026-12-30-bootfix1';
+import { aiChatDialog } from '../ui/ai-chat-dialog.js?v=2026-12-30-bootfix1';
+import { newProjectDialog, openProjectDialog, projectSettingsDialog, preferencesDialog, shortcutsHelp, aboutDialog, commandPalette } from '../ui/dialogs.js?v=2026-12-30-bootfix1';
+import { beginnerGuideDialog } from '../ui/guide.js?v=2026-12-30-bootfix1';
+import { promptDialog, confirmDialog, toast } from '../ui/dom.js?v=2026-12-30-bootfix1';
+import { pickFiles } from '../core/util.js?v=2026-12-30-bootfix1';
+import { createMenuItems } from '../ui/create-menu.js?v=2026-12-30-bootfix1';
+import { SCRIPT_TEMPLATE } from './templates.js?v=2026-12-30-bootfix1';
+import { registerShareActions } from '../ui/share-panel.js?v=2026-12-30-bootfix1';
 
 export function registerActions(app) {
   registerShareActions(app);

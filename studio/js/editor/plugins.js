@@ -5,7 +5,7 @@
  *   ※ プラグインは Studio と同じ権限で動く（サンドボックスなし）。信頼できるコードだけを読み込むこと。
  * api: { studio, registerAction, addMenuItem, addPanel, registerTool, on, log }。詳細は docs/STUDIO_API_REFERENCE.md。
  */
-import { h } from '../ui/dom.js';
+import { h } from '../ui/dom.js?v=2026-12-30-bootfix1';
 
 export class PluginManager {
   constructor(studio, app) { this.studio = studio; this.app = app; this.plugins = new Map(); this.menus = new Map(); this.tools = new Map(); this.activeToolId = null; studio.on('tool', () => { this.activeToolId = studio.tool.startsWith('plugin:') ? studio.tool.slice(7) : null; }); }

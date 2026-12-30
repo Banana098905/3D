@@ -1,5 +1,5 @@
 /* UI の基本部品: DOM ヘルパ h()、ポップアップメニュー、モーダルダイアログ、トースト。フレームワーク不使用。 */
-import { icon, hasIcon } from './icons.js';
+import { icon, hasIcon } from './icons.js?v=2026-12-30-bootfix1';
 
 /** h('div.cls#id', {onclick, style:{}, title}, ...children) */
 export function h(spec, attrs, ...children) {

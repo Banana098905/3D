@@ -10,8 +10,8 @@
  *   既存スライダー範囲に合わせた（新しいエンジン API は使わない）。
  * DOM にもエンジンにも依存しない（Node でテスト可能）。
  */
-import { clone } from './util.js';
-import { sanitizePresetProps } from './material-presets.js';
+import { clone } from './util.js?v=2026-12-30-bootfix1';
+import { sanitizePresetProps } from './material-presets.js?v=2026-12-30-bootfix1';
 
 /** マテリアルの数値つまみ（props のキーと範囲）。UI はこれでスライダーを作れる。 */
 export const MATERIAL_TUNING_FIELDS = [

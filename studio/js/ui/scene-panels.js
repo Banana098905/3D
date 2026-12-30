@@ -3,15 +3,15 @@
  * すべて studio.setScenePath() 経由で編集（Undo/Redo 可、ビューポートへ即時反映）。
  * 表示する項目は MASSIVE ENGINE に実在する機能だけ。（光の土台の項目は core/light.js）未対応機能は注記で明示する。
  */
-import { h, confirmDialog, toast, showMenu } from './dom.js';
-import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sliderInput, row, section } from './fields.js';
-import { getPath, download, pickFiles, clone, sanitizeFileName } from '../core/util.js';
-import { FnCommand } from '../core/commands.js';
-import { defaultTerrain } from '../core/document.js';
-import { icon } from './icons.js';
-import { openLightSample } from '../editor/light-sample.js';
-import { TIME_OF_DAY, WEATHER_KINDS, normalizeWeather } from '../core/weather.js';
-import { applyColorGradePreset } from '../core/camera-finish.js';
+import { h, confirmDialog, toast, showMenu } from './dom.js?v=2026-12-30-bootfix1';
+import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sliderInput, row, section } from './fields.js?v=2026-12-30-bootfix1';
+import { getPath, download, pickFiles, clone, sanitizeFileName } from '../core/util.js?v=2026-12-30-bootfix1';
+import { FnCommand } from '../core/commands.js?v=2026-12-30-bootfix1';
+import { defaultTerrain } from '../core/document.js?v=2026-12-30-bootfix1';
+import { icon } from './icons.js?v=2026-12-30-bootfix1';
+import { openLightSample } from '../editor/light-sample.js?v=2026-12-30-bootfix1';
+import { TIME_OF_DAY, WEATHER_KINDS, normalizeWeather } from '../core/weather.js?v=2026-12-30-bootfix1';
+import { applyColorGradePreset } from '../core/camera-finish.js?v=2026-12-30-bootfix1';
 
 class SceneForm {
   constructor(studio, el, build) { this.studio = studio; this.el = el; this.build = build; this.refreshers = []; this._busy = false; this._raf = 0;

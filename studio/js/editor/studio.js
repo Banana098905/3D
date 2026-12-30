@@ -8,13 +8,13 @@
  *   'tool' ()          ツール・スナップ・空間などの変更        'play' (state)   Play の状態が変わった
  *   'prefs' ()         設定が変わった                          'dirty' ()       未保存状態が変わった   'assets' ()  アセットが変わった
  */
-import { Emitter, uid, clone, deepEqual, getPath, uniqueName, debounce, fmtTime } from '../core/util.js';
-import { loadEngine, engineInfo } from '../core/engine-loader.js';
-import { UndoStack, SetPathCommand, GroupCommand, AddEntitiesCommand, RemoveEntitiesCommand, ReparentCommand, TransformCommand, FnCommand } from '../core/commands.js';
-import { createProject, createScene, createEntity, defaultComponent, defaultMaterialProps, getEntity, subtreeIds, snapshotSubtree, cloneSubtree, instantiatePrefabData, makePrefabData, siblingsOf, isAncestor, worldMatrix, worldTRS, parentWorldMatrix, setWorldMatrix, moveEntity, validateScene, siblingNames, PRIMITIVE_KINDS, FORMAT_VERSION, PROJECT_FORMAT } from '../core/document.js';
-import { mDecompose, mMul, mInvert, mCompose, eulerToQuat, quatToEuler, mPoint } from '../core/mathx.js';
-import { AssetLibrary } from '../core/assets.js';
-import { ProjectStore } from '../core/store.js';
+import { Emitter, uid, clone, deepEqual, getPath, uniqueName, debounce, fmtTime } from '../core/util.js?v=2026-12-30-bootfix1';
+import { loadEngine, engineInfo } from '../core/engine-loader.js?v=2026-12-30-bootfix1';
+import { UndoStack, SetPathCommand, GroupCommand, AddEntitiesCommand, RemoveEntitiesCommand, ReparentCommand, TransformCommand, FnCommand } from '../core/commands.js?v=2026-12-30-bootfix1';
+import { createProject, createScene, createEntity, defaultComponent, defaultMaterialProps, getEntity, subtreeIds, snapshotSubtree, cloneSubtree, instantiatePrefabData, makePrefabData, siblingsOf, isAncestor, worldMatrix, worldTRS, parentWorldMatrix, setWorldMatrix, moveEntity, validateScene, siblingNames, PRIMITIVE_KINDS, FORMAT_VERSION, PROJECT_FORMAT } from '../core/document.js?v=2026-12-30-bootfix1';
+import { mDecompose, mMul, mInvert, mCompose, eulerToQuat, quatToEuler, mPoint } from '../core/mathx.js?v=2026-12-30-bootfix1';
+import { AssetLibrary } from '../core/assets.js?v=2026-12-30-bootfix1';
+import { ProjectStore } from '../core/store.js?v=2026-12-30-bootfix1';
 
 export const DEFAULT_PREFS = {
   theme: 'dark', fontSize: 13, autosave: true, autosaveSec: 30, gridSize: 1, gridExtent: 200, cameraSpeed: 1, scriptTimeoutMs: 2000,
@@ -34,8 +34,9 @@ class ConsoleLog extends Emitter {
 }
 
 export class Studio extends Emitter {
-  constructor() {
+  constructor(opts = {}) {
     super();
+    this.safeBoot = !!opts.safeBoot;
     this.project = null; this.scene = null; this.selection = []; this.assets = new AssetLibrary(); this.undo = new UndoStack();
     this.store = new ProjectStore(); this.log = new ConsoleLog(); this.viewport = null; this.terrain = null; this.play = null; this.plugins = null;
     this.tool = 'move'; this.space = 'world'; this.dirty = false; this.clipboard = null; this.engineVersion = null; this.storeOk = true;
@@ -52,7 +53,11 @@ export class Studio extends Emitter {
     try { await this.store.open(); } catch (e) { this.storeOk = false; this.log.warn('ブラウザ内保存（IndexedDB）を使えません: ' + e.message + ' — ZIP エクスポートで保存してください。', 'studio'); }
     const last = localStorage.getItem('massive-studio-last-project');
     let opened = false;
-    if (last && this.storeOk) { try { await this.openProject(last); opened = true; } catch (e) { this.log.warn('前回のプロジェクトを開けませんでした: ' + e.message, 'studio'); } }
+    if (this.safeBoot) {
+      // 軽量モード: 重い前回プロジェクトの復元で再び落ちないよう、新規で開く。
+      // 前回プロジェクト自体は消していない（File から開き直せる）。
+      this.log.warn('軽量モードで起動しました。前回プロジェクトは自動で開いていません（File メニューから開けます）。通常に戻すには URL の ?safe=0 で開いてください。', 'studio');
+    } else if (last && this.storeOk) { try { await this.openProject(last); opened = true; } catch (e) { this.log.warn('前回のプロジェクトを開けませんでした: ' + e.message, 'studio'); } }
     if (!opened) this.newProject('Untitled Project', 'basic');
     window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
     this._lastSave = Date.now();
