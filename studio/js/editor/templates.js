@@ -1,5 +1,5 @@
 /* スクリプト雛形とサンプル。API の詳細は docs/SCRIPTING_GUIDE.md。 */
-import { createScene, createEntity, addEntity, defaultComponent, defaultMaterialProps } from '../core/document.js?v=2026-12-30-bootfix1';
+import { createScene, createEntity, addEntity, defaultComponent, defaultMaterialProps } from '../core/document.js?v=2026-12-30-bootfix2';
 
 export const SCRIPT_TEMPLATE = `// Studio スクリプト（Worker 内で実行されます。DOM やエディターには触れません）
 // self = このスクリプトが付いたエンティティ、game = ゲーム全体の API

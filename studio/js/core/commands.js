@@ -11,8 +11,8 @@
  *
  * 将来の編集機能を足すには、このファイルの Command を参考に do/undo を実装して studio.execute(cmd) するだけでよい。
  */
-import { Emitter, getPath, setPath, clone } from './util.js?v=2026-12-30-bootfix1';
-import { addEntity, removeEntity, restoreSubtree, moveEntity, subtreeIds, snapshotSubtree } from './document.js?v=2026-12-30-bootfix1';
+import { Emitter, getPath, setPath, clone } from './util.js?v=2026-12-30-bootfix2';
+import { addEntity, removeEntity, restoreSubtree, moveEntity, subtreeIds, snapshotSubtree } from './document.js?v=2026-12-30-bootfix2';
 
 export function aspectOfPath(path) {
   const p = String(path);

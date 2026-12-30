@@ -11,7 +11,7 @@
  *     渡し合ってマージする」形まで。リアルタイム同期は NOT IMPLEMENTED。
  * ハッシュは変更検出用の cyrb53（暗号用途ではない）。
  */
-import { clone, uid, deepEqual } from './util.js?v=2026-12-30-bootfix1';
+import { clone, uid, deepEqual } from './util.js?v=2026-12-30-bootfix2';
 
 export const SNAPSHOT_FORMAT = 'massive-engine-studio-snapshot';
 export const SNAPSHOT_VERSION = 1;

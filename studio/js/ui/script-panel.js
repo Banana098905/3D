@@ -8,12 +8,12 @@
  * - エラー/警告: 構文エラーに加え、知らない game./self. 名前や呼ばれない onXxx を行番号つきで表示。
  * - デバッグ: 構文・静的チェックと、使い捨て Worker での props 評価（probeScript）をまとめて表示。
  */
-import { h, showMenu, dialog } from './dom.js?v=2026-12-30-bootfix1';
-import { CodeEditor } from './code-editor.js?v=2026-12-30-bootfix1';
-import { debounce } from '../core/util.js?v=2026-12-30-bootfix1';
-import { icon } from './icons.js?v=2026-12-30-bootfix1';
-import { checkScriptSyntax, lintScript, completionsAt, SCRIPT_SNIPPETS, SCRIPT_LIFECYCLE } from '../core/script-assist.js?v=2026-12-30-bootfix1';
-import { probeScript } from '../runtime/script-host.js?v=2026-12-30-bootfix1';
+import { h, showMenu, dialog } from './dom.js?v=2026-12-30-bootfix2';
+import { CodeEditor } from './code-editor.js?v=2026-12-30-bootfix2';
+import { debounce } from '../core/util.js?v=2026-12-30-bootfix2';
+import { icon } from './icons.js?v=2026-12-30-bootfix2';
+import { checkScriptSyntax, lintScript, completionsAt, SCRIPT_SNIPPETS, SCRIPT_LIFECYCLE } from '../core/script-assist.js?v=2026-12-30-bootfix2';
+import { probeScript } from '../runtime/script-host.js?v=2026-12-30-bootfix2';
 
 /** 既存の公開 API（構文チェックのみ）。詳細は script-assist.js。 */
 export function checkSyntax(src) {

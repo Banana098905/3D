@@ -20,9 +20,9 @@ let loaded = null;
  * 対策: (1) 単一ファイルの esm を最優先（139 モジュールの部分キャッシュ混在を避け、読み込みも速い）
  *       (2) URL に版クエリを付けて古いキャッシュを回避
  *       (3) Studio が使う全 export の有無を検査し、欠けていたら次の経路へ進む */
-export const ENGINE_BUILD = '2026-12-30-bootfix1';
+export const ENGINE_BUILD = '2026-12-30-bootfix2';
 const bust = u => u + '?v=' + ENGINE_BUILD;
-export const REQUIRED_EXPORTS = ['AmbientLight', 'AtmosphereSky', 'BallSocketConstraint', 'CloudSystem', 'ConeConstraint', 'DayNightCycle', 'DirectionalLight', 'DistanceConstraint', 'FixedConstraint', 'FogSystem', 'FogVolumeSystem', 'Geometry', 'Group', 'HingeConstraint', 'InstancedMesh', 'LocalFogVolume', 'Material', 'Mesh', 'ParticleSystem', 'PointLight', 'QUALITY_PRESETS', 'RainSystem', 'Ray', 'RealisticWater', 'SkySystem', 'SliderConstraint', 'SnowAccumulation', 'SpotLight', 'SpringConstraint', 'StreamingWorld', 'Texture', 'WaterSystem', 'create', 'createGlassMaterial', 'createMirrorMaterial', 'decomposeNodeMatrix', 'parseGLTF', 'parseOBJ', 'serializeScene', 'sunAnglesFromTime', 'sunAnglesFromVector', 'sunLighting', 'sunVector'];
+export const REQUIRED_EXPORTS = ['AmbientLight', 'AtmosphereSky', 'BallSocketConstraint', 'CloudSystem', 'ConeConstraint', 'DayNightCycle', 'DirectionalLight', 'DistanceConstraint', 'FixedConstraint', 'FogSystem', 'FogVolumeSystem', 'GLTFAnimationPlayer', 'Geometry', 'Group', 'HingeConstraint', 'InstancedMesh', 'LocalFogVolume', 'Material', 'Mesh', 'ParticleSystem', 'PointLight', 'QUALITY_PRESETS', 'RainSystem', 'Ray', 'RealisticWater', 'SkySystem', 'SliderConstraint', 'SnowAccumulation', 'SpotLight', 'SpringConstraint', 'StreamingWorld', 'TerrainGenerator', 'Texture', 'WaterSystem', 'create', 'createGlassMaterial', 'createMirrorMaterial', 'decomposeNodeMatrix', 'parseGLTF', 'parseOBJ', 'serializeScene', 'sunAnglesFromTime', 'sunAnglesFromVector', 'sunLighting', 'sunVector'];
 export const ENGINE_CANDIDATES = [
 /*CANDIDATES:BEGIN*/
   { kind: 'esm', label: 'massive-engine.mjs（ビルド済み ESM）', url: new URL('../../../massive-engine.mjs', import.meta.url).href },

@@ -1,5 +1,5 @@
 /* MASSIVE ENGINE STUDIO のエントリポイント。 */
-import { App } from './editor/app.js?v=2026-12-30-bootfix1';
+import { App } from './editor/app.js?v=2026-12-30-bootfix2';
 
 const root = document.getElementById('app');
 const safeBoot = !!window.__STUDIO_SAFE_BOOT;

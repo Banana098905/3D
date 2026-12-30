@@ -7,8 +7,8 @@
  * 複数選択では選択群の重心を中心に回転・移動し、スケールは各オブジェクト自身に適用する。
  * 変形はワールド行列を経由して親の変換を考慮してローカル値へ書き戻す（親子関係でもずれない）。
  */
-import { v3, quatMul, quatAxisAngle, rotateVec, mCompose, mDecompose, closestParamOnLine, rayPlane, snap, quatToEuler, DEG } from '../core/mathx.js?v=2026-12-30-bootfix1';
-import { worldMatrix, setWorldMatrix } from '../core/document.js?v=2026-12-30-bootfix1';
+import { v3, quatMul, quatAxisAngle, rotateVec, mCompose, mDecompose, closestParamOnLine, rayPlane, snap, quatToEuler, DEG } from '../core/mathx.js?v=2026-12-30-bootfix2';
+import { worldMatrix, setWorldMatrix } from '../core/document.js?v=2026-12-30-bootfix2';
 
 const COL = ['#ef4444', '#22c55e', '#3b82f6'], COL_HI = '#fde047', AX = ['X', 'Y', 'Z'];
 const distSeg = (px, py, a, b) => {

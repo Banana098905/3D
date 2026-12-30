@@ -3,11 +3,11 @@
  * 返ってきたコードを差分確認してから反映する（反映は Undo 可能）。
  * APIキー未設定でも、従来のコピー取り込みへの導線は残す。
  */
-import { h, dialog, toast, clear } from './dom.js?v=2026-12-30-bootfix1';
-import { icon } from './icons.js?v=2026-12-30-bootfix1';
-import { sceneToCode, codeToScene, diffScenes } from '../core/scene-code.js?v=2026-12-30-bootfix1';
-import { loadOpenAISettings, requestOpenAIScene } from '../core/openai.js?v=2026-12-30-bootfix1';
-import { applyCode, codeImportDialog } from './code-io-dialog.js?v=2026-12-30-bootfix1';
+import { h, dialog, toast, clear } from './dom.js?v=2026-12-30-bootfix2';
+import { icon } from './icons.js?v=2026-12-30-bootfix2';
+import { sceneToCode, codeToScene, diffScenes } from '../core/scene-code.js?v=2026-12-30-bootfix2';
+import { loadOpenAISettings, requestOpenAIScene } from '../core/openai.js?v=2026-12-30-bootfix2';
+import { applyCode, codeImportDialog } from './code-io-dialog.js?v=2026-12-30-bootfix2';
 
 const diffText = d => {
   const names = l => l.length ? '（' + l.slice(0, 8).join('、') + (l.length > 8 ? '…' : '') + '）' : '';

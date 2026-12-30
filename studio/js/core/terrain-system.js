@@ -7,8 +7,8 @@
  *  - 物理: rigid を渡すと、読み込み済みチャンクの高さ場コライダーが登録される（Play のとき）。見た目と同じ高さ配列なので整合する。
  *  - ストリーミング/LOD: StreamingWorld の loadRadius / lodBias などを scene.terrain から渡す。
  */
-import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
-import { hexToRgb } from './util.js?v=2026-12-30-bootfix1';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix2';
+import { hexToRgb } from './util.js?v=2026-12-30-bootfix2';
 
 function makeBoundedGenerator(opts) {
   const { TerrainGenerator } = ME();

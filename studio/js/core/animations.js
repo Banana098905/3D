@@ -11,7 +11,7 @@
  *   （アニメーションが物理の動きを打ち消さない）。描画直前（beforeRender）に適用する前提。
  * - このファイル自体はエンジンに依存しない。種類定義とオフセット計算は純粋関数なので Node でテストできる。
  */
-import { eulerToQuat, quatMul, quatNorm } from './mathx.js?v=2026-12-30-bootfix1';
+import { eulerToQuat, quatMul, quatNorm } from './mathx.js?v=2026-12-30-bootfix2';
 
 const K = (id, name, icon, o) => ({ id, name, icon, ...o });
 

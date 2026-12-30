@@ -6,23 +6,23 @@
  *   - 値の変更はすべて studio.setEntityPath() 経由（= Undo/Redo 可能）。スライダー/スクラブ中の連続変更は 1 つの履歴にまとまる。
  *   - エンジンが対応していない項目（metallic/roughness・Spot ライトなど）は編集欄を出さず、注記で明示する。
  */
-import { h, showMenu, promptDialog, confirmDialog, toast } from './dom.js?v=2026-12-30-bootfix1';
-import { BUILTIN_PRESETS, LIGHT_PRESETS, loadUserPresets, addUserPreset, removeUserPreset, presetFromProps, applyPresetProps } from '../core/material-presets.js?v=2026-12-30-bootfix1';
-import { EFFECT_KINDS, effectKind, defaultEffectItem, normalizeEffects, STRENGTH_MAX } from '../core/effects.js?v=2026-12-30-bootfix1';
-import { ANIMATION_KINDS, animationKind, defaultAnimationItem, normalizeAnimations, SPEED_MAX, AMOUNT_MAX } from '../core/animations.js?v=2026-12-30-bootfix1';
-import { SCREEN_UI_KINDS, SCREEN_UI_ANCHORS, normalizeScreenUI, defaultScreenUI } from '../core/screen-ui.js?v=2026-12-30-bootfix1';
-import { SOUND_KINDS, soundKind, normalizeAudio, defaultAudioComponent, playBuiltinPreview } from '../core/sounds.js?v=2026-12-30-bootfix1';
-import { RULE_TRIGGERS, RULE_ACTIONS, normalizeRules, defaultRuleItem, describeRule } from '../core/rules.js?v=2026-12-30-bootfix1';
-import { TERRAIN_BRUSH_MODES, TERRAIN_PRESETS, TERRAIN_RESOLUTIONS, normalizeTerrainComponent, generateTerrainHeights, resampleHeights } from '../core/terrain-patch.js?v=2026-12-30-bootfix1';
-import { SetPathCommand, GroupCommand } from '../core/commands.js?v=2026-12-30-bootfix1';
-import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sliderInput, refInput, row, section } from './fields.js?v=2026-12-30-bootfix1';
-import { getPath, clone } from '../core/util.js?v=2026-12-30-bootfix1';
-import { COMPONENT_TYPES, PRIMITIVE_KINDS, worldMatrix, defaultMaterialProps } from '../core/document.js?v=2026-12-30-bootfix1';
-import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix1';
-import { mDecompose, quatToEuler } from '../core/mathx.js?v=2026-12-30-bootfix1';
-import { probeScript } from '../runtime/script-host.js?v=2026-12-30-bootfix1';
-import { SCRIPT_TEMPLATE } from '../editor/templates.js?v=2026-12-30-bootfix1';
-import { icon } from './icons.js?v=2026-12-30-bootfix1';
+import { h, showMenu, promptDialog, confirmDialog, toast } from './dom.js?v=2026-12-30-bootfix2';
+import { BUILTIN_PRESETS, LIGHT_PRESETS, loadUserPresets, addUserPreset, removeUserPreset, presetFromProps, applyPresetProps } from '../core/material-presets.js?v=2026-12-30-bootfix2';
+import { EFFECT_KINDS, effectKind, defaultEffectItem, normalizeEffects, STRENGTH_MAX } from '../core/effects.js?v=2026-12-30-bootfix2';
+import { ANIMATION_KINDS, animationKind, defaultAnimationItem, normalizeAnimations, SPEED_MAX, AMOUNT_MAX } from '../core/animations.js?v=2026-12-30-bootfix2';
+import { SCREEN_UI_KINDS, SCREEN_UI_ANCHORS, normalizeScreenUI, defaultScreenUI } from '../core/screen-ui.js?v=2026-12-30-bootfix2';
+import { SOUND_KINDS, soundKind, normalizeAudio, defaultAudioComponent, playBuiltinPreview } from '../core/sounds.js?v=2026-12-30-bootfix2';
+import { RULE_TRIGGERS, RULE_ACTIONS, normalizeRules, defaultRuleItem, describeRule } from '../core/rules.js?v=2026-12-30-bootfix2';
+import { TERRAIN_BRUSH_MODES, TERRAIN_PRESETS, TERRAIN_RESOLUTIONS, normalizeTerrainComponent, generateTerrainHeights, resampleHeights } from '../core/terrain-patch.js?v=2026-12-30-bootfix2';
+import { SetPathCommand, GroupCommand } from '../core/commands.js?v=2026-12-30-bootfix2';
+import { numberInput, vecInput, checkbox, textInput, selectInput, colorInput, sliderInput, refInput, row, section } from './fields.js?v=2026-12-30-bootfix2';
+import { getPath, clone } from '../core/util.js?v=2026-12-30-bootfix2';
+import { COMPONENT_TYPES, PRIMITIVE_KINDS, worldMatrix, defaultMaterialProps } from '../core/document.js?v=2026-12-30-bootfix2';
+import { PRIM_INFO } from '../core/primitives.js?v=2026-12-30-bootfix2';
+import { mDecompose, quatToEuler } from '../core/mathx.js?v=2026-12-30-bootfix2';
+import { probeScript } from '../runtime/script-host.js?v=2026-12-30-bootfix2';
+import { SCRIPT_TEMPLATE } from '../editor/templates.js?v=2026-12-30-bootfix2';
+import { icon } from './icons.js?v=2026-12-30-bootfix2';
 
 const COMP_LABEL = { Mesh: 'Mesh', Material: 'Material', Light: 'Light', Camera: 'Camera', RigidBody: 'Rigid Body', Collider: 'Collider', Joint: 'Joint', Scripts: 'Scripts', Audio: '音（Audio Source）', Particles: 'Particle Emitter', Scatter: 'Scatter（大量配置）', Effect: 'エフェクト', Animation: 'アニメーション', ScreenUI: '画面UI', Rules: 'ゲームのルール', Terrain: '地形（筆で盛る・削る）', FogVolume: '局所霧', Emitter: '発生器（エフェクト基盤）', Beam: 'ビーム（点と点）', Clip: 'クリップ（アニメーション基盤）', Constraint: '接続と制約', StateGraph: '状態と出来事', CameraRig: 'カメラ基盤' };
 const SHAPES = [['auto', '自動（メッシュに合わせる）'], ['box', 'Box'], ['sphere', 'Sphere'], ['capsule', 'Capsule'], ['plane', 'Plane（無限平面・静的）']];

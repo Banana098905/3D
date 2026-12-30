@@ -5,26 +5,26 @@
  *   - 物理（RigidBodyWorld）・地形（StreamingWorld）・環境・パーティクル・音声・スクリプト（Worker）を連携させる。
  *   - Studio 内の Play と、エクスポートした単体プレイヤー（player-main.js）で同じクラスを使う。
  */
-import { loadEngine, ME } from '../core/engine-loader.js?v=2026-12-30-bootfix1';
-import { clone, hexToRgb } from '../core/util.js?v=2026-12-30-bootfix1';
-import { SceneInstance } from '../core/scene-builder.js?v=2026-12-30-bootfix1';
-import { EnvironmentController } from '../core/environment.js?v=2026-12-30-bootfix1';
-import { PhysicsBinding } from '../core/physics-builder.js?v=2026-12-30-bootfix1';
-import { TerrainSystem } from '../core/terrain-system.js?v=2026-12-30-bootfix1';
-import { ScriptHost } from './script-host.js?v=2026-12-30-bootfix1';
-import { validateScene, createEntity, defaultComponent, defaultMaterialProps, removeEntity, subtreeIds, addEntity, instantiatePrefabData, insertClone, worldMatrix } from '../core/document.js?v=2026-12-30-bootfix1';
-import { mDecompose, mCompose, mMul, mInvert, eulerToQuat, quatToEuler } from '../core/mathx.js?v=2026-12-30-bootfix1';
-import { PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix1';
-import { EffectEmitters } from '../core/effects.js?v=2026-12-30-bootfix1';
-import { AnimationPlayer } from '../core/animations.js?v=2026-12-30-bootfix1';
-import { ScreenUIOverlay } from '../core/screen-ui.js?v=2026-12-30-bootfix1';
-import { normalizeAudio, audioSource, registerBuiltinSounds, SoundRepeater, soundKind, builtinSoundName, isBuiltinSoundName } from '../core/sounds.js?v=2026-12-30-bootfix1';
-import { RuleEngine, describeRule } from '../core/rules.js?v=2026-12-30-bootfix1';
-import { FoundationRuntime } from '../core/foundation-runtime.js?v=2026-12-30-bootfix1';
-import { normalizeSceneFoundation } from '../core/foundation.js?v=2026-12-30-bootfix1';
-import { findSpawn, hasExplicitSpawn, buildWalkColliders, checkSpawnClear, autoColliderIds, WalkController } from '../core/walk-explore.js?v=2026-12-30-bootfix1';
-import { runPublishChecks, summarizeMeasuredPerf, explainError } from '../core/publish-check.js?v=2026-12-30-bootfix1';
-import { attachWalkTouch, isTouchDevice } from './walk-touch.js?v=2026-12-30-bootfix1';
+import { loadEngine, ME } from '../core/engine-loader.js?v=2026-12-30-bootfix2';
+import { clone, hexToRgb } from '../core/util.js?v=2026-12-30-bootfix2';
+import { SceneInstance } from '../core/scene-builder.js?v=2026-12-30-bootfix2';
+import { EnvironmentController } from '../core/environment.js?v=2026-12-30-bootfix2';
+import { PhysicsBinding } from '../core/physics-builder.js?v=2026-12-30-bootfix2';
+import { TerrainSystem } from '../core/terrain-system.js?v=2026-12-30-bootfix2';
+import { ScriptHost } from './script-host.js?v=2026-12-30-bootfix2';
+import { validateScene, createEntity, defaultComponent, defaultMaterialProps, removeEntity, subtreeIds, addEntity, instantiatePrefabData, insertClone, worldMatrix } from '../core/document.js?v=2026-12-30-bootfix2';
+import { mDecompose, mCompose, mMul, mInvert, eulerToQuat, quatToEuler } from '../core/mathx.js?v=2026-12-30-bootfix2';
+import { PRIMITIVE_KINDS } from '../core/document.js?v=2026-12-30-bootfix2';
+import { EffectEmitters } from '../core/effects.js?v=2026-12-30-bootfix2';
+import { AnimationPlayer } from '../core/animations.js?v=2026-12-30-bootfix2';
+import { ScreenUIOverlay } from '../core/screen-ui.js?v=2026-12-30-bootfix2';
+import { normalizeAudio, audioSource, registerBuiltinSounds, SoundRepeater, soundKind, builtinSoundName, isBuiltinSoundName } from '../core/sounds.js?v=2026-12-30-bootfix2';
+import { RuleEngine, describeRule } from '../core/rules.js?v=2026-12-30-bootfix2';
+import { FoundationRuntime } from '../core/foundation-runtime.js?v=2026-12-30-bootfix2';
+import { normalizeSceneFoundation } from '../core/foundation.js?v=2026-12-30-bootfix2';
+import { findSpawn, hasExplicitSpawn, buildWalkColliders, checkSpawnClear, autoColliderIds, WalkController } from '../core/walk-explore.js?v=2026-12-30-bootfix2';
+import { runPublishChecks, summarizeMeasuredPerf, explainError } from '../core/publish-check.js?v=2026-12-30-bootfix2';
+import { attachWalkTouch, isTouchDevice } from './walk-touch.js?v=2026-12-30-bootfix2';
 
 const FRAME_STRIDE = 13;
 

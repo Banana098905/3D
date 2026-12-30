@@ -3,7 +3,7 @@
  * 保存されるのはパラメータだけ（行列は保存しない）ので、1 万個でもプロジェクトは小さいまま。
  * 描画は InstancedMesh（1 ドローコール、チャンク単位のカリング・LOD はエンジン側）。
  */
-import { mCompose, mPoint, mInvert, eulerToQuat, quatMul, quatAxisAngle, DEG } from './mathx.js?v=2026-12-30-bootfix1';
+import { mCompose, mPoint, mInvert, eulerToQuat, quatMul, quatAxisAngle, DEG } from './mathx.js?v=2026-12-30-bootfix2';
 
 export function mulberry32(a) { return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 

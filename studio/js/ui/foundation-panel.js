@@ -5,12 +5,12 @@
  * 地形など）にそのまま効き、編集プレビューと Play の両方で試せる。
  * データは entity component と scene.foundation に保存され、Undo できる。
  */
-import { h, clear, btn } from './dom.js?v=2026-12-30-bootfix1';
-import { row, section, numberInput, sliderInput, checkbox, textInput, selectInput, colorInput, vecInput, refInput } from './fields.js?v=2026-12-30-bootfix1';
-import { FOUNDATION_COMPONENTS, FOUNDATION_LABEL, normalizeEmitter, normalizeBeam, normalizeClip, normalizeConstraint, normalizeStateGraph, normalizeCameraRig, normalizeSceneFoundation, TRACK_PROPERTIES, isColorProperty, perfReport, deepDiff, solveTwoBone, sampleCurve } from '../core/foundation.js?v=2026-12-30-bootfix1';
-import { normalizeAudio } from '../core/sounds.js?v=2026-12-30-bootfix1';
-import { normalizeTerrainComponent, generateHeightsFromGeneration } from '../core/terrain-patch.js?v=2026-12-30-bootfix1';
-import { clone } from '../core/util.js?v=2026-12-30-bootfix1';
+import { h, clear, btn } from './dom.js?v=2026-12-30-bootfix2';
+import { row, section, numberInput, sliderInput, checkbox, textInput, selectInput, colorInput, vecInput, refInput } from './fields.js?v=2026-12-30-bootfix2';
+import { FOUNDATION_COMPONENTS, FOUNDATION_LABEL, normalizeEmitter, normalizeBeam, normalizeClip, normalizeConstraint, normalizeStateGraph, normalizeCameraRig, normalizeSceneFoundation, TRACK_PROPERTIES, isColorProperty, perfReport, deepDiff, solveTwoBone, sampleCurve } from '../core/foundation.js?v=2026-12-30-bootfix2';
+import { normalizeAudio } from '../core/sounds.js?v=2026-12-30-bootfix2';
+import { normalizeTerrainComponent, generateHeightsFromGeneration } from '../core/terrain-patch.js?v=2026-12-30-bootfix2';
+import { clone } from '../core/util.js?v=2026-12-30-bootfix2';
 
 const NORMALIZERS = { Emitter: normalizeEmitter, Beam: normalizeBeam, Clip: normalizeClip, Constraint: normalizeConstraint, StateGraph: normalizeStateGraph, CameraRig: normalizeCameraRig };
 

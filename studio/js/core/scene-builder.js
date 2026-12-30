@@ -8,13 +8,13 @@
  *
  * 差分更新: syncStructure()（追加・削除・親子）/ syncTransform(id) / syncVisibility(id) / rebuildEntity(id)。
  */
-import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
-import { primitiveGeometry, wireGeometry } from './primitives.js?v=2026-12-30-bootfix1';
-import { eulerToQuat, mCompose, mDecompose } from './mathx.js?v=2026-12-30-bootfix1';
-import { worldMatrix, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix1';
-import { buildScatter } from './scatter.js?v=2026-12-30-bootfix1';
-import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js?v=2026-12-30-bootfix1';
-import { normalizeFogVolume } from './sky-cloud-rain.js?v=2026-12-30-bootfix1';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix2';
+import { primitiveGeometry, wireGeometry } from './primitives.js?v=2026-12-30-bootfix2';
+import { eulerToQuat, mCompose, mDecompose } from './mathx.js?v=2026-12-30-bootfix2';
+import { worldMatrix, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix2';
+import { buildScatter } from './scatter.js?v=2026-12-30-bootfix2';
+import { normalizeTerrainComponent, terrainGeometryData } from './terrain-patch.js?v=2026-12-30-bootfix2';
+import { normalizeFogVolume } from './sky-cloud-rain.js?v=2026-12-30-bootfix2';
 
 const scaleHex = (hex, k) => { const n = parseInt(String(hex || '#000000').replace('#', ''), 16); if (!Number.isFinite(n)) return [0, 0, 0]; return [Math.min(1, ((n >> 16) & 255) / 255 * k), Math.min(1, ((n >> 8) & 255) / 255 * k), Math.min(1, (n & 255) / 255 * k)]; };
 

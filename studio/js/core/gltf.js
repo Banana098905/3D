@@ -8,8 +8,8 @@
  *       KHR 拡張（draco, meshopt, texture_transform 等）、metallicRoughness / normal / occlusion テクスチャ（エンジンが未対応）。
  * 全ノードの変換は頂点へ焼き込み、プリミティブごとに 1 つの Geometry を返す。
  */
-import { ME } from './engine-loader.js?v=2026-12-30-bootfix1';
-import { mCompose, mMul, mIdentity } from './mathx.js?v=2026-12-30-bootfix1';
+import { ME } from './engine-loader.js?v=2026-12-30-bootfix2';
+import { mCompose, mMul, mIdentity } from './mathx.js?v=2026-12-30-bootfix2';
 
 const COMP = { 5120: [Int8Array, 1], 5121: [Uint8Array, 1], 5122: [Int16Array, 2], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
 const NCOMP = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };

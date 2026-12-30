@@ -19,7 +19,7 @@
  *   点（score）はエンジンが持ち、画面UIの文字の {score} 置換は呼び出し側が行う。
  * - このファイルはエンジンにも DOM にも依存しない。定義と判定は Node でテストできる。
  */
-import { soundKind } from './sounds.js?v=2026-12-30-bootfix1';
+import { soundKind } from './sounds.js?v=2026-12-30-bootfix2';
 
 const K = (id, name, icon) => ({ id, name, icon });
 

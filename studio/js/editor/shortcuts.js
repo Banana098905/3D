@@ -3,7 +3,7 @@
  * ブラウザ標準操作との衝突を避けるため、保存=Ctrl+S（preventDefault）、新規=Ctrl+Alt+N、Play=Ctrl+Enter などを選んでいる。
  * テキスト入力中は、allowInInput が付いたアクション（保存・Play・パレット）以外は無効。
  */
-import { isMac } from '../core/util.js?v=2026-12-30-bootfix1';
+import { isMac } from '../core/util.js?v=2026-12-30-bootfix2';
 
 export const DEFAULT_COMBOS = {
   'file.save': ['Ctrl+S'], 'file.new': ['Ctrl+Alt+N'], 'file.open': ['Ctrl+O'], 'file.exportZip': ['Ctrl+Shift+E'],

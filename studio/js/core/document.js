@@ -2,20 +2,20 @@
  * MASSIVE ENGINE STUDIO — データモデル（純粋な JSON 互換データ + それを操作する関数）。
  * エンジンにも DOM にも依存しない。保存形式の詳細は docs/PROJECT_FORMAT.md。
  */
-import { uid, clone, uniqueName } from './util.js?v=2026-12-30-bootfix1';
-import { eulerToQuat, quatToEuler, mCompose, mMul, mInvert, mDecompose, mIdentity } from './mathx.js?v=2026-12-30-bootfix1';
-import { defaultEffectComponent, normalizeEffects } from './effects.js?v=2026-12-30-bootfix1';
-import { defaultAnimationComponent, normalizeAnimations } from './animations.js?v=2026-12-30-bootfix1';
-import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js?v=2026-12-30-bootfix1';
-import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js?v=2026-12-30-bootfix1';
-import { defaultRulesComponent, normalizeRules } from './rules.js?v=2026-12-30-bootfix1';
-import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js?v=2026-12-30-bootfix1';
-import { defaultLight, defaultToneMapping, defaultBloom, normalizeLightSettings } from './light.js?v=2026-12-30-bootfix1';
-import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignette, defaultColorGrade, normalizeCameraFinish } from './camera-finish.js?v=2026-12-30-bootfix1';
-import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js?v=2026-12-30-bootfix1';
-import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js?v=2026-12-30-bootfix1';
-import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix1';
-import { FOUNDATION_COMPONENTS, defaultFoundationComponent, normalizeFoundationComponent, defaultSceneFoundation, normalizeSceneFoundation, remapFoundationRefs } from './foundation.js?v=2026-12-30-bootfix1';
+import { uid, clone, uniqueName } from './util.js?v=2026-12-30-bootfix2';
+import { eulerToQuat, quatToEuler, mCompose, mMul, mInvert, mDecompose, mIdentity } from './mathx.js?v=2026-12-30-bootfix2';
+import { defaultEffectComponent, normalizeEffects } from './effects.js?v=2026-12-30-bootfix2';
+import { defaultAnimationComponent, normalizeAnimations } from './animations.js?v=2026-12-30-bootfix2';
+import { defaultScreenUIComponent, normalizeScreenUI } from './screen-ui.js?v=2026-12-30-bootfix2';
+import { defaultAudioComponent, normalizeAudio, soundKind } from './sounds.js?v=2026-12-30-bootfix2';
+import { defaultRulesComponent, normalizeRules } from './rules.js?v=2026-12-30-bootfix2';
+import { defaultTerrainComponent, normalizeTerrainComponent, sanitizeTerrainComponent } from './terrain-patch.js?v=2026-12-30-bootfix2';
+import { defaultLight, defaultToneMapping, defaultBloom, normalizeLightSettings } from './light.js?v=2026-12-30-bootfix2';
+import { defaultAntialias, defaultDepthOfField, defaultMotionBlur, defaultVignette, defaultColorGrade, normalizeCameraFinish } from './camera-finish.js?v=2026-12-30-bootfix2';
+import { defaultWeather, normalizeWeather, sanitizeWeather } from './weather.js?v=2026-12-30-bootfix2';
+import { defaultWaterSettings, defaultGlassSettings, defaultMirrorSettings, normalizeWaterSettings, normalizeGlassSettings, normalizeMirrorSettings } from './surfaces.js?v=2026-12-30-bootfix2';
+import { defaultAtmosphere, defaultCloud, defaultVolumetricFog, defaultRain, defaultSnowAccumulation, defaultFogVolumeComponent, normalizeFogVolume, normalizeSkyCloudRain } from './sky-cloud-rain.js?v=2026-12-30-bootfix2';
+import { FOUNDATION_COMPONENTS, defaultFoundationComponent, normalizeFoundationComponent, defaultSceneFoundation, normalizeSceneFoundation, remapFoundationRefs } from './foundation.js?v=2026-12-30-bootfix2';
 
 export const PROJECT_FORMAT = 'massive-engine-studio-project';
 export const SCENE_FORMAT = 'massive-engine-studio-scene';

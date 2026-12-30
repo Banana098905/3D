@@ -2,7 +2,7 @@
  * 光の見本シーン（段階0）。同じ光で水面・金属・ガラス・白壁・木・石・柱を並べて比べる。
  * 普通のシーンなので自由に編集・削除できる。素材は既存の値の範囲だけを使う。
  */
-import { createScene, createEntity, addEntity, defaultComponent, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix1';
+import { createScene, createEntity, addEntity, defaultComponent, defaultMaterialProps } from './document.js?v=2026-12-30-bootfix2';
 
 export const LIGHT_SAMPLE_CAMERA = { target: [0, 2.2, -1.5], distance: 20, yaw: 0.42, pitch: 0.2 };
 /** 撮り比べ用の条件（Environment の「太陽」で同じ値を入れれば再現できる）。 */
