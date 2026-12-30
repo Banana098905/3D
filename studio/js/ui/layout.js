@@ -8,7 +8,8 @@ import { h, showMenu } from './dom.js';
 import { icon } from './icons.js';
 import { isSmall } from './touch.js';
 
-const DOCKS = ['left', 'center', 'right', 'bottom'], DEFAULT_SIZES = { left: 260, right: 330, bottom: 240 };
+const DOCKS = ['left', 'center', 'right', 'bottom'], DEFAULT_SIZES = { left: 260, right: 360, bottom: 240 };
+const LAYOUT_VERSION = 2; // v2: 基盤パネルを中央から右パネルへ移した
 
 export class Layout {
   constructor(root, studio) {
@@ -51,12 +52,17 @@ export class Layout {
   /** panel: {id, title, icon?, el, dock, closable?, onShow?, onHide?} */
   register(panel) {
     const p = Object.assign({ visible: true, closable: true }, panel); this.panels.set(p.id, p); p.el.classList.add('panel-content');
-    const saved = this.studio.prefs.layout && this.studio.prefs.layout.panels && this.studio.prefs.layout.panels[p.id];
+    const savedLayout = this.studio.prefs.layout;
+    const saved = savedLayout && savedLayout.panels && savedLayout.panels[p.id];
     if (saved) { p.dock = DOCKS.includes(saved.dock) ? saved.dock : p.dock; p.visible = saved.visible !== false; }
+    // 旧レイアウト（v1以前）で中央に置かれていた基盤は、右パネルへ移す。
+    // それ以外のパネルの保存済み配置・表示はそのまま尊重する。
+    if (p.id === 'foundation' && (!savedLayout || (savedLayout.version || 1) < LAYOUT_VERSION)) { p.dock = 'right'; p.visible = true; }
     p.defaultDock = panel.dock; this.docks[p.dock].list.push(p); this.docks[p.dock].body.appendChild(p.el); p.el.style.display = 'none'; return p;
   }
   finish() {
     const L = this.studio.prefs.layout; if (L && L.sizes) Object.assign(this.sizes, L.sizes);
+    if (L && (L.version || 1) < LAYOUT_VERSION && this.sizes.right <= 330) this.sizes.right = DEFAULT_SIZES.right;
     for (const d of Object.values(this.docks)) { const want = L && L.active && L.active[d.name]; const cand = d.list.find(p => p.id === want && p.visible) || d.list.find(p => p.visible); d.active = cand ? cand.id : null; this.renderDock(d); }
     this.apply();
   }
@@ -81,7 +87,7 @@ export class Layout {
   tabMenu(p, pos) {
     showMenu([{ label: '左へ移動', run: () => this.move(p.id, 'left') }, { label: '右へ移動', run: () => this.move(p.id, 'right') }, { label: '下へ移動', run: () => this.move(p.id, 'bottom') }, { label: '中央へ移動', run: () => this.move(p.id, 'center') }, { separator: true }, { label: '非表示', enabled: () => p.closable, run: () => this.toggle(p.id) }], pos);
   }
-  save() { const panels = {}, active = {}; for (const p of this.panels.values()) panels[p.id] = { dock: p.dock, visible: p.visible }; for (const d of Object.values(this.docks)) active[d.name] = d.active; this.studio.prefs.layout = { sizes: Object.assign({}, this.sizes), panels, active }; this.studio.savePrefs(); }
+  save() { const panels = {}, active = {}; for (const p of this.panels.values()) panels[p.id] = { dock: p.dock, visible: p.visible }; for (const d of Object.values(this.docks)) active[d.name] = d.active; this.studio.prefs.layout = { version: LAYOUT_VERSION, sizes: Object.assign({}, this.sizes), panels, active }; this.studio.savePrefs(); }
   reset() {
     this.sizes = Object.assign({}, DEFAULT_SIZES);
     for (const d of Object.values(this.docks)) d.list = [];

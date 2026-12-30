@@ -1,5 +1,8 @@
 /*
  * Inspector: 選択中エンティティの編集。コンポーネントごとのスキーマ（行の定義）から画面を組み立てる。
+ *   - 右パネルはテンプレートの棚ではなく、基盤を数値で調整して自由に作る場所。
+ *     プリセット／種類グリッドは「初期値として使う（任意）」に折りたたみ、数値調整と
+ *     右パネルの「基盤」タブへの入口を主役にする。既存データ形式は変えない。
  *   - 値の変更はすべて studio.setEntityPath() 経由（= Undo/Redo 可能）。スライダー/スクラブ中の連続変更は 1 つの履歴にまとまる。
  *   - エンジンが対応していない項目（metallic/roughness・Spot ライトなど）は編集欄を出さず、注記で明示する。
  */
@@ -127,7 +130,7 @@ export class InspectorPanel {
     if (!ids.length) { root.appendChild(this._emptyState()); return; }
     const e = st.scene.entities[st.primary]; if (!e) return;
     if (ids.length > 1) root.appendChild(h('div.note', ids.length + ' 個を選択中。コンポーネントの値は同じ種類を持つ全オブジェクトへ反映されます（Transform は最後に選んだオブジェクトのみ）。'));
-    root.appendChild(this._header(e)); root.appendChild(this._transform(e, ids));
+    root.appendChild(this._header(e)); root.appendChild(this._foundationEntry('種類の棚から選ぶのではなく、数値と曲線で調整して作ります。細かい作り込みは右パネルの「基盤」タブで。')); root.appendChild(this._transform(e, ids));
     for (const type of COMPONENT_TYPES) if (e.components[type]) root.appendChild(this._component(type, e, ids));
     if (!e.components.Effect) root.appendChild(this._effectSection(e, ids));
     if (!e.components.Animation) root.appendChild(this._animationSection(e, ids));
@@ -137,7 +140,20 @@ export class InspectorPanel {
     root.append(h('div.add-wrap', add), h('div.note.small', '未対応（エンジン側に存在しない）: Spot ライト、metallic/roughness、スケルトンアニメーション（ボーン）、Joint の一般拘束。詳細は STUDIO_LIMITATIONS.md'));
     root.scrollTop = scroll;
   }
-  _emptyState() { return h('div.empty', h('div.empty-ico', icon('puzzle')), h('div', 'オブジェクトを選択すると、ここに設定が表示されます。'), h('div.small', 'Hierarchy で選ぶか、ビューポートをクリックしてください。')); }
+  _emptyState() {
+    return h('div', this._foundationEntry('エフェクト・アニメーション・音・マテリアル・地形などを、種類に縛られず数値と曲線で自由に調整できます。'),
+      h('div.empty', h('div.empty-ico', icon('puzzle')), h('div', 'オブジェクトを選択すると、ここに数値の調整欄が表示されます。'), h('div.small', 'Hierarchy で選ぶか、ビューポートをクリックしてください。')));
+  }
+  /** 右パネルの「基盤」タブへの入口。テンプレートを選ぶのではなく、基盤を調整して作る。 */
+  _foundationEntry(desc) {
+    return h('div.foundation-entry',
+      h('div.foundation-entry-text', h('div.foundation-entry-title', '基盤で自由に作る'), h('div.small.dim', desc)),
+      h('button.primary.foundation-entry-btn', { onclick: () => this.studio.emit('showPanel', 'foundation') }, icon('wrench'), ' 基盤を開く'));
+  }
+  /** プリセット／種類グリッドは主役にせず、初期値ボタンとして折りたたむ。 */
+  _initialValues(label, ...children) {
+    return h('details.initial-values', h('summary', '初期値として使う（任意）: ' + label), h('div.initial-values-body', children));
+  }
 
   _bind(get, ctl) { const f = () => ctl.set(get()); this.refreshers.push(f); return ctl; }
 
@@ -173,7 +189,6 @@ export class InspectorPanel {
     if (type === 'Audio') return this._soundSection(e, ids);
     if (type === 'Rules') return this._rulesSection(e, ids);
     if (type === 'Terrain') return this._terrainSection(e, ids);
-    if (type === 'Light') body.push(this._lightPresets(targets));
     for (const spec of SCHEMA[type] || []) {
       if (spec.show && !spec.show(C)) continue;
       const get = () => getPath(e, 'components.' + type + '.' + spec.key), onC = (v, live) => edit(spec.key, v, live, !!spec.rebuild);
@@ -194,6 +209,7 @@ export class InspectorPanel {
       this._bind(get, ctl); body.push(row(spec.label, ctl, { tip: spec.tip || '' }).el);
       if (type === 'Mesh' && spec.key === 'primitive') this._meshParams(body, e, C, targets, edit);
     }
+    if (type === 'Light') body.push(this._lightPresets(targets));
     if (type === 'Light' && C.kind === 'spot') body.push(h('div.note.small', '向き = このオブジェクトの前方（-Z）。回転で調整します。影は 2 灯まで。'));
     if (type === 'Light' && C.kind === 'point' && C.castShadow) body.push(h('div.note.small', '点光源の影は 6 面を描くため重めです。上限 2 灯を超えた分は影なしになり、Console に警告を出します。'));
     if (type === 'Light' && C.kind === 'directional') body.push(h('div.note.small', '向き = このオブジェクトの前方（-Z）。回転で調整します。'));
@@ -242,7 +258,7 @@ export class InspectorPanel {
     }
     if (!cmds.length) return;
     this._edit(() => st.execute(cmds.length === 1 ? cmds[0] : new GroupCommand(cmds, 'プリセット適用: ' + preset.name)), true);
-    toast('プリセット「' + preset.name + '」を適用しました');
+    toast('初期値「' + preset.name + '」を入れました。以後は数値を自由に変えられます');
   }
   _materialPresets(e, targets, currentProps) {
     const grid = h('div.preset-grid');
@@ -253,13 +269,13 @@ export class InspectorPanel {
       }));
     }
     const save = h('button', { onclick: async () => {
-      const name = await promptDialog('プリセットを保存', '今の色と質感を自作プリセットとして保存します。名前:', e.name + ' の素材');
+      const name = await promptDialog('初期値を保存', '今の色と質感の数値を、自分の初期値として保存します。名前:', e.name + ' の素材');
       if (!name || !name.trim()) return;
       addUserPreset(presetFromProps(name, currentProps));
-      toast('プリセット「' + name.trim() + '」を保存しました'); this._schedule();
-    } }, icon('save'), ' 今の素材をプリセットに保存');
-    return h('div.preset-wrap', h('div.preset-head', '色と素材のプリセット'), grid, save,
-      h('div.small.dim', '選ぶだけで色と質感が変わります（テクスチャはそのまま）。自作プリセットはこのブラウザにだけ保存されます。'));
+      toast('初期値「' + name.trim() + '」を保存しました'); this._schedule();
+    } }, icon('save'), ' 今の数値を初期値として保存');
+    return this._initialValues('色と素材', grid, save,
+      h('div.small.dim', '押すと数値が入るだけです（テクスチャはそのまま）。入れた後は上の数値を自由に変えてください。自分の初期値はこのブラウザにだけ保存されます。'));
   }
   _lightPresets(targets) {
     const st = this.studio, grid = h('div.preset-grid.light');
@@ -274,7 +290,7 @@ export class InspectorPanel {
         if (cmds.length) this._edit(() => st.execute(new GroupCommand(cmds, '光のプリセット: ' + preset.name)), true);
       }));
     }
-    return h('div.preset-wrap', h('div.preset-head', '光の色プリセット'), grid);
+    return this._initialValues('光の色と強さ', grid, h('div.small.dim', '押すと色と強さの数値が入るだけです。入れた後は上の数値を自由に変えてください。'));
   }
 
 
@@ -309,8 +325,8 @@ export class InspectorPanel {
       }, h('span.effect-dot', { style: { background: kind.color } }), icon(kind.icon), h('span.effect-name', kind.name));
       grid.appendChild(chip);
     }
-    const body = [h('div.preset-head', 'エフェクト'), grid];
-    if (!items.length) body.push(h('div.small.dim', '選ぶだけで付けられます。編集画面でも Play 中でも見えます。'));
+    const body = [this._foundationEntry('粒子・画像・ビーム・色の変化・曲線を、種類に縛られず調整できます。ここでは付いている分の強さと色を変えられます。')];
+    if (!items.length) body.push(h('div.small.dim', 'まだ付いていません。基盤で作るか、下の初期値から始めて数値を変えてください。編集画面でも Play 中でも見えます。'));
     for (const item of items) {
       const kind = effectKind(item.kind);
       const en = checkbox({ value: item.enabled, onChange: v => this._editEffects(ids, list => list.map(i => i.kind === item.kind ? { ...i, enabled: v } : i), 'エフェクトの有効/無効') });
@@ -323,6 +339,7 @@ export class InspectorPanel {
         row('色', color).el));
     }
     if (items.length) body.push(h('div.small.dim', '強さ 0 で発生しなくなります。複数選択中は全オブジェクトに反映されます。'));
+    body.push(this._initialValues('エフェクトの出発点', grid, h('div.small.dim', '押すと初期値で付くだけです。付いた後は強さ・色を変え、細かい形は基盤で作ってください。')));
     const targets = ids.filter(id => this.studio.scene.entities[id] && this.studio.scene.entities[id].components.Effect);
     return targets.length ? this._wrap('Effect', body, targets) : section(COMP_LABEL.Effect, body, { key: 'Effect' });
   }
@@ -360,8 +377,8 @@ export class InspectorPanel {
       }, icon(kind.icon), h('span.anim-name', kind.name));
       grid.appendChild(chip);
     }
-    const body = [h('div.preset-head', 'アニメーション'), grid];
-    if (!items.length) body.push(h('div.small.dim', '選ぶだけで付けられます。編集画面でも Play 中でも動きます。元の位置・回転・大きさから相対的に動きます。'));
+    const body = [this._foundationEntry('クリップ制で、関節・部位・キー・緩急をライブで見ながら作れます。ここでは付いている分の速さと大きさを変えられます。')];
+    if (!items.length) body.push(h('div.small.dim', 'まだ付いていません。基盤でクリップを作るか、下の初期値から始めて数値を変えてください。元の位置・回転・大きさから相対的に動きます。'));
     for (const item of items) {
       const kind = animationKind(item.kind);
       const en = checkbox({ value: item.enabled, onChange: v => this._editAnimations(ids, list => list.map(i => i.kind === item.kind ? { ...i, enabled: v } : i), 'アニメーションの有効/無効') });
@@ -374,6 +391,7 @@ export class InspectorPanel {
         row('大きさ（振れ幅）', amount).el));
     }
     if (items.length) body.push(h('div.small.dim', '速さ・大きさ 0 で止まります。複数選択中は全オブジェクトに反映されます。外すと元の姿勢に戻ります。'));
+    body.push(this._initialValues('アニメーションの出発点', grid, h('div.small.dim', '押すと初期値で付くだけです。付いた後は速さ・大きさを変え、動きそのものは基盤のクリップで作ってください。')));
     const targets = ids.filter(id => this.studio.scene.entities[id] && this.studio.scene.entities[id].components.Animation);
     return targets.length ? this._wrap('Animation', body, targets) : section(COMP_LABEL.Animation, body, { key: 'Animation' });
   }
@@ -447,8 +465,8 @@ export class InspectorPanel {
       }, h('span.sound-dot', { style: { background: kind.color } }), icon(kind.icon), h('span.sound-name', kind.name));
       grid.appendChild(chip);
     }
-    const body = [h('div.preset-head', '音'), grid,
-      h('div.small.dim', '音源ファイルなしで使える内蔵の音です。選ぶと試聴が鳴り、Play と単体 HTML でも鳴ります。')];
+    const body = [this._foundationEntry('音は外から追加する形です。切り取り・フェード・音量曲線・3D定位は基盤で調整できます。')];
+    if (!C) body.push(h('div.small.dim', 'まだ音が付いていません。音声ファイルを追加するか、下の初期値から始めてください。'));
     const targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.Audio);
     if (C) {
       const edit = (key, v, rebuild) => this._editSound(targets, old => old ? { ...old, [key]: v } : null, '音の変更', rebuild ? null : 'audio.' + key);
@@ -459,17 +477,18 @@ export class InspectorPanel {
           h('div.sound-item-head', icon(kind.icon), h('span.sound-item-name', C.asset ? kind.name + '（音声ファイルが優先されます）' : kind.name),
             h('button', { title: '試聴する', onclick: () => playBuiltinPreview(kind.id, Math.min(1, C.volume)) }, icon('play'), ' 試聴'))));
       }
-      body.push(row('音声ファイル', bind('asset', refInput({ value: C.asset, options: () => st.assets.list('audio').map(a => [a.id, a.name]), dropAssetTypes: ['audio'], noneLabel: '(なし — 内蔵の音を使う)', onChange: v => edit('asset', v, true) }))).el);
+      body.push(row('音声ファイル（外から追加）', bind('asset', refInput({ value: C.asset, options: () => st.assets.list('audio').map(a => [a.id, a.name]), dropAssetTypes: ['audio'], noneLabel: '(なし — 初期値の音を使う)', onChange: v => edit('asset', v, true) }))).el);
       body.push(row('音量', bind('volume', sliderInput({ value: Math.min(1, C.volume), min: 0, max: 1, step: 0.01, precision: 2, onChange: v => edit('volume', v) }))).el);
       body.push(row('繰り返す（ループ）', bind('loop', checkbox({ value: C.loop, onChange: v => edit('loop', v, true) }))).el);
       if (C.loop) body.push(row('繰り返しの間隔 (秒、0=途切れなく)', bind('repeatInterval', numberInput({ value: C.repeatInterval, min: 0, max: 60, step: 0.5, precision: 1, onChange: v => edit('repeatInterval', v) }))).el);
       body.push(row('高さ（ピッチ）', bind('pitch', sliderInput({ value: C.pitch, min: 0.5, max: 2, step: 0.05, precision: 2, onChange: v => edit('pitch', v) }))).el);
       body.push(row('開始時に再生', bind('playOnStart', checkbox({ value: C.playOnStart, onChange: v => edit('playOnStart', v) }))).el);
       body.push(row('3D 定位', bind('spatial', checkbox({ value: C.spatial, onChange: v => edit('spatial', v) }))).el);
-      if (!C.asset && !C.builtin) body.push(h('div.note.small', '音が選ばれていません。上の内蔵の音か、音声ファイルを選んでください。'));
+      if (!C.asset && !C.builtin) body.push(h('div.note.small', '音が選ばれていません。音声ファイルを追加するか、下の初期値から選んでください。'));
       if (C.loop && C.repeatInterval > 0) body.push(h('div.small.dim', C.repeatInterval + ' 秒ごとに鳴り直します。'));
       else if (C.loop) body.push(h('div.small.dim', '途切れなく繰り返します（水の音などが向いています）。'));
     }
+    body.push(this._initialValues('音の出発点', grid, h('div.small.dim', '音源ファイルなしで使える初期値の音です。選ぶと試聴が鳴ります。本命は外から追加した音声ファイルを調整する形です。')));
     return targets.length ? this._wrap('Audio', body, targets) : section(COMP_LABEL.Audio, body, { key: 'Audio' });
   }
 
@@ -545,7 +564,7 @@ export class InspectorPanel {
     const st = this.studio, targets = ids.filter(id => st.scene.entities[id] && st.scene.entities[id].components.Terrain);
     const C = normalizeTerrainComponent(e.components.Terrain);
     const editBrush = (key, v, merge) => this._editTerrain(targets, c => ({ ...c, brush: { ...c.brush, [key]: v } }), '地形の筆の変更', merge ? 'terrain.brush.' + key : null);
-    const body = [h('div.preset-head', '地形（筆で盛る・削る）')];
+    const body = [this._foundationEntry('高さの彫刻・材質の塗り分け・水面を、数値と曲線で調整できます。ここでは筆の太さと強さを変えられます。')];
     const grid = h('div.terrain-grid');
     for (const mode of TERRAIN_BRUSH_MODES) {
       const on = C.brush.mode === mode.id;
@@ -572,7 +591,7 @@ export class InspectorPanel {
         }
       }, preset.name));
     }
-    body.push(h('div.preset-head', '形の見本'), presets);
+    body.push(this._initialValues('地形の形の出発点', presets, h('div.small.dim', '押すと今の形を置き換えます（Undo できます）。置き換えた後は筆と数値で自由に彫ってください。')));
     body.push(h('div.small.dim', '高さと傾斜で色が付きます（低い所は砂・土、平らな所は草、急な所は岩、高い所は雪）。色味は Material の色で調整できます。Play と単体 HTML でも表示され、当たり判定も付きます（回転・縦横で違う拡大では当たり判定がずれます）。シーン全体の大きな地形は Terrain メニューから別に作れます。'));
     return this._wrap('Terrain', body, targets);
   }
@@ -583,7 +602,6 @@ export class InspectorPanel {
     const sel = refInput({ value: C.asset, options: () => st.assets.list('material').map(a => [a.id, a.name]), dropAssetTypes: ['material'], noneLabel: '(埋め込み — このオブジェクト専用)', onChange: v => this._edit(() => st.setEntityPath(targets, 'components.Material.asset', v, { name: 'マテリアル割り当て' }), true) });
     this._bind(() => C.asset, sel); body.push(row('マテリアルアセット', sel).el);
     const P = asset ? asset.data : C.props, base = asset ? 'data.' : 'components.Material.props.';
-    body.push(this._materialPresets(e, targets, P));
     const set = (key, v) => this._edit(() => { if (asset) st.setAssetPath(asset.id, 'data.' + key, v, { name: 'マテリアルの変更', mergeKey: 'm.' + key }); else st.setEntityPath(targets, base + key, v, { name: 'マテリアルの変更', mergeKey: 'm.' + key }); });
     const get = key => () => getPath(asset ? asset : e.components.Material.props ? { props: e.components.Material.props } : {}, asset ? 'data.' + key : 'props.' + key);
     const add = (label, ctl, key, tip) => { this._bind(get(key), ctl); body.push(row(label, ctl, { tip }).el); };
@@ -621,6 +639,7 @@ export class InspectorPanel {
       add('鏡の反射の強さ', sliderInput({ value: M.strength ?? 1, min: 0, max: 1, step: 0.01, onChange: v => set('mirror.strength', v) }), 'mirror.strength');
       add('鏡の色味', colorInput({ value: M.tintColor || '#ffffff', onChange: v => set('mirror.tintColor', v) }), 'mirror.tintColor');
     }
+    body.push(this._materialPresets(e, targets, P));
     body.push(h('div.note.small', 'PBR は近似で、WebGL2 で確認しています（WebGPU は対象外）。metallicRoughness / emissive / occlusion テクスチャと sRGB 変換には未対応です。'));
     const saveBtn = asset ? h('button', { onclick: () => this._edit(() => { st.setEntityPath(targets, 'components.Material', { asset: null, props: Object.assign(defaultMaterialProps(), clone(asset.data)) }, { name: 'マテリアルを埋め込みに変換' }); }, true) }, 'アセットから切り離す（コピーして埋め込み）')
       : h('button', { onclick: () => { const a = st.assets.addMaterial(e.name + ' Material', clone(e.components.Material.props)); this._edit(() => st.setEntityPath(targets, 'components.Material.asset', a.id, { name: 'マテリアルをアセット化' }), true); } }, 'マテリアルアセットとして保存して再利用');

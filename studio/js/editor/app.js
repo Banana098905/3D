@@ -72,7 +72,9 @@ export class App {
     L.register({ id: 'viewport', title: 'Scene', icon: 'scene', el: this.vpPanel, dock: 'center', closable: false, onShow: () => { if (this.viewport && !this.session) this.viewport.resume(); }, onHide: () => { if (this.viewport) this.viewport.suspend(); } });
     L.register({ id: 'game', title: 'Game', icon: 'game', el: this.gamePanel, dock: 'center' });
     L.register({ id: 'script', title: 'Script', icon: 'script', el: sEl, dock: 'center' });
-    L.register({ id: 'foundation', title: '基盤', icon: 'wrench', el: fEl, dock: 'center' });
+    // 右パネルはテンプレートの棚ではなく、基盤を調整して自由に作る場所にする。
+    // 基盤タブを右ドックの先頭に置き、Inspector は数値調整を主役にする。
+    L.register({ id: 'foundation', title: '基盤', icon: 'wrench', el: fEl, dock: 'right' });
     L.register({ id: 'inspector', title: 'Inspector', icon: 'inspector', el: iEl, dock: 'right' });
     L.register({ id: 'terrain', title: 'Terrain', icon: 'terrain', el: tEl, dock: 'right' });
     L.register({ id: 'environment', title: 'Environment', icon: 'environment', el: eEl, dock: 'right' });

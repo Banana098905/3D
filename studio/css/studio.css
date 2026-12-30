@@ -378,3 +378,24 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
   .field:has(.slider) .flabel { display: block; margin-bottom: 2px; }
   .field .slider input[type=range] { flex: 1; min-width: 0; }
 }
+
+/* ---------------- 右パネル: 基盤を調整する場所 ---------------- */
+/* テンプレートの棚を主役にせず、基盤への入口と数値調整を前に出す。
+   プリセット／種類グリッドは「初期値として使う（任意）」に折りたたむ。 */
+.foundation-entry { display: flex; align-items: center; gap: 8px; margin: 8px; padding: 9px 10px; background: var(--accent-bg); border: 1px solid var(--accent); border-radius: var(--radius); }
+.foundation-entry-text { flex: 1; min-width: 0; }
+.foundation-entry-title { font-weight: 700; color: var(--fg); margin-bottom: 2px; }
+.foundation-entry-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.initial-values { margin: 6px 8px 8px; border: 1px dashed var(--line2); border-radius: var(--radius-s); background: var(--panel2); }
+.initial-values > summary { padding: 7px 9px; cursor: pointer; color: var(--fg2); font-size: .92em; user-select: none; }
+.initial-values > summary:hover { color: var(--fg); }
+.initial-values[open] > summary { border-bottom: 1px dashed var(--line); }
+.initial-values-body { padding: 6px 0 2px; display: flex; flex-direction: column; gap: 6px; }
+.initial-values-body .preset-grid, .initial-values-body .effect-grid, .initial-values-body .anim-grid, .initial-values-body .sound-grid, .initial-values-body .weather-grid { padding-left: 8px; padding-right: 8px; }
+.initial-values-body > button { margin: 0 8px; align-self: flex-start; }
+.panel-foundation { min-height: 0; }
+@media (max-width: 760px) {
+  .foundation-entry { flex-direction: column; align-items: stretch; }
+  .foundation-entry-btn { justify-content: center; min-height: 40px; }
+  .initial-values > summary { min-height: 40px; display: flex; align-items: center; }
+}

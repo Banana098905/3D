@@ -103,25 +103,28 @@ export class EnvironmentPanel {
   constructor(studio, el) { this.f = new SceneForm(studio, el, f => this.build(f)); }
   build(f) {
     const st = f.studio, el = f.el, E = 'environment.', sec = (title, specs, extra, opt) => { const b = h('div.sec-body-pad'); f.fields(b, specs); if (extra) b.append(note(extra)); el.appendChild(section(title, b, opt || { key: title })); };
-    // 昼と夜・天気（チップで選ぶプリセット。空・霧・昼夜・粒子をまとめて切り替える）
+    // 昼と夜・天気（右パネルは基盤を数値で調整する場所。チップは初期値として折りたたむ）
     {
       const w = normalizeWeather(st.scene.environment.weather);
       const set = (patch, name) => { st.setScenePath('environment.weather', { ...normalizeWeather(st.scene.environment.weather), ...patch }, { name }); f.render(); };
       const chip = (item, on, onclick) => h('button.weather-chip' + (on ? '.on' : ''), { title: item.name + 'にする（Undo できます）', onclick }, icon(item.icon), h('span.weather-name', item.name));
+      const initial = h('details.initial-values', h('summary', '初期値として使う（任意）: 時間帯と天気'),
+        h('div.initial-values-body',
+          h('div.weather-head', '時間帯'),
+          h('div.weather-grid', ...TIME_OF_DAY.map(t => chip(t, w.enabled && w.timeOfDay === t.id, () => set({ enabled: true, timeOfDay: t.id }, '時間帯: ' + t.name)))),
+          h('div.weather-head', '天気'),
+          h('div.weather-grid', ...WEATHER_KINDS.map(k => chip(k, w.enabled && w.kind === k.id, () => set({ enabled: true, kind: k.id }, '天気: ' + k.name)))),
+          note('押すと空・霧・昼夜・粒子の数値がまとめて入ります。入れた後は下の数値を自由に変えてください。')));
       const b = h('div.sec-body-pad',
-        h('div.weather-head', '時間帯'),
-        h('div.weather-grid', ...TIME_OF_DAY.map(t => chip(t, w.enabled && w.timeOfDay === t.id, () => set({ enabled: true, timeOfDay: t.id }, '時間帯: ' + t.name)))),
-        h('div.weather-head', '天気'),
-        h('div.weather-grid', ...WEATHER_KINDS.map(k => chip(k, w.enabled && w.kind === k.id, () => set({ enabled: true, kind: k.id }, '天気: ' + k.name)))));
+        h('div.small.dim', '空・雲・霧・雨・太陽は、下の数値を直接調整して作ります。時間帯と天気のチップは出発点の初期値としてだけ置いています。'));
       if (w.enabled) {
         f.fields(b, [
           { path: E + 'weather.strength', label: '天気の強さ', t: 'range', min: 0, max: 2, step: 0.05 },
           { path: E + 'weather.animateTime', label: 'Play 中に時間を進める', t: 'bool' }]);
-        b.append(h('div.row', h('button', { onclick: () => set({ enabled: false }, '天気プリセットを切る') }, '手動設定に戻す')),
-          note('天気プリセットが有効な間、空・霧・昼夜・環境光はプリセットが優先されます（下の手動設定は保持され、切ると戻ります）。雨・雪・霧はカメラの周りに降ります。'));
-      } else {
-        b.append(note('チップを押すと、空の色・光・霧・雨や雪の粒子までまとめて切り替わります。'));
+        b.append(h('div.row', h('button', { onclick: () => set({ enabled: false }, '天気の初期値を切る') }, '手動設定に戻す')),
+          note('天気の初期値が有効な間、空・霧・昼夜・環境光は初期値が優先されます（下の手動設定は保持され、切ると戻ります）。雨・雪・霧はカメラの周りに降ります。'));
       }
+      b.append(initial);
       el.appendChild(section('昼と夜・天気', b, { key: 'weather' }));
     }
     // 空・雲・霧・雨（段階4）。数値はスライダー＋直接入力（sliderInput は数値欄付き）。
@@ -230,7 +233,7 @@ export class EnvironmentPanel {
       const b = h('div.sec-body-pad', h('button', { onclick: () => { const ok = st.viewport && st.viewport.env && st.viewport.env.trialRipple(); if (!ok) toast('水面がまだ描画されていません'); } }, '波紋を試し打ち'));
       el.appendChild(section('波紋', b, { key: 'water-ripple' }));
     }
-    sec('Shadow / 品質', [{ path: E + 'shadows.enabled', label: '影', t: 'bool' }, { path: E + 'shadows.mapSize', label: 'シャドウマップ解像度', t: 'select', options: [[512, '512'], [1024, '1024'], [2048, '2048'], [4096, '4096']], num: true }, { path: E + 'quality', label: '品質プリセット', t: 'select', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] }],
+    sec('Shadow / 品質', [{ path: E + 'shadows.enabled', label: '影', t: 'bool' }, { path: E + 'shadows.mapSize', label: 'シャドウマップ解像度', t: 'select', options: [[512, '512'], [1024, '1024'], [2048, '2048'], [4096, '4096']], num: true }, { path: E + 'quality', label: '品質（上限の初期値）', t: 'select', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] }],
       '影を落とす光は Directional Light の「影」を ON にしたもの（先頭の 1 灯）。ライトごとの設定は Inspector で行います。');
     const P = E + 'post.', bloomOn = s => s.environment.post.bloom.enabled, tm = st.scene.environment.post.toneMapping;
     const on = key => s => !!(s.environment.post[key] && s.environment.post[key].enabled);
@@ -282,7 +285,7 @@ export class EnvironmentPanel {
       if (cg && cg.enabled) {
         const b = h('div');
         const ctl = selectInput({ value: cg.preset || 'custom', options: [['custom', 'カスタム'], ['natural', '自然'], ['warm', '暖かい'], ['cool', '涼しい'], ['vivid', '鮮やか'], ['mono', 'モノクロ']], onChange: v => { const cur = st.scene.environment.post.colorGrade; st.setScenePath(P + 'colorGrade', applyColorGradePreset(cur, v), { name: '色調整プリセットの変更' }); f.render(); } });
-        b.append(row('プリセット', ctl).el);
+        b.append(row('初期値', ctl).el);
         finish.push({ node: b });
       }
       const cgNum = (key, label, min, max, tip) => ({ path: P + 'colorGrade.' + key, whole: P + 'colorGrade', key, also: { preset: 'custom' }, label, t: 'range', min, max, step: 0.01, numMin: key === 'temperature' || key === 'tint' ? -2 : 0, numMax: key === 'temperature' || key === 'tint' ? 2 : 4, show: on('colorGrade'), tip });
