@@ -29,7 +29,7 @@ const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
 export class CodeEditor {
   constructor({ value = '', onChange = () => {}, onSave = () => {}, readOnly = false } = {}) {
     this.onChange = onChange; this.onSave = onSave; this.markers = new Map(); this.findState = { q: '', cs: false, idx: -1 };
-    this.ta = h('textarea.ce-ta', { spellcheck: false, wrap: 'off', autocapitalize: 'off', autocomplete: 'off', readOnly }); this.ta.value = value;
+    this.ta = h('textarea.ce-ta', { spellcheck: false, wrap: 'off', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', inputmode: 'text', enterkeyhint: 'enter', readOnly }); this.ta.value = value;
     this.pre = h('pre.ce-hl'); this.hlWrap = h('div.ce-hlwrap', this.pre); this.gutter = h('div.ce-gutter'); this.gutterInner = h('div.ce-gutter-inner'); this.gutter.appendChild(this.gutterInner);
     this.status = h('div.ce-status'); this.bar = this._findBar();
     this.body = h('div.ce-body', this.gutter, h('div.ce-main', this.hlWrap, this.ta));
@@ -42,6 +42,30 @@ export class CodeEditor {
   get value() { return this.ta.value; }
   setValue(v) { if (v === this.ta.value) return; this.ta.value = v; this._update(); }
   focus() { this.ta.focus(); }
+  /** カーソルの画面上の位置（補完ポップアップをカーソルの近くに出すため）。 */
+  caretPosition() {
+    const ta = this.ta, pos = ta.selectionStart;
+    const cs = getComputedStyle(ta);
+    const lh = parseFloat(cs.lineHeight) || 18;
+    const before = ta.value.slice(0, pos);
+    const line = before.split('\n').length - 1;
+    const colText = before.slice(before.lastIndexOf('\n') + 1);
+    // 等幅フォント前提で文字幅を測る（測れない時は fontSize の 0.6 倍で近似）
+    let charW = (parseFloat(cs.fontSize) || 13) * 0.6;
+    try {
+      const cv = this._measure || (this._measure = document.createElement('canvas'));
+      const ctx = cv.getContext('2d'); ctx.font = cs.font;
+      const w = ctx.measureText('MMMMMMMMMM').width / 10;
+      if (w > 0) charW = w;
+    } catch (_) { /* 近似のまま */ }
+    const padL = parseFloat(cs.paddingLeft) || 0, padT = parseFloat(cs.paddingTop) || 0;
+    const rect = ta.getBoundingClientRect();
+    return {
+      x: rect.left + padL + colText.length * charW - ta.scrollLeft,
+      y: rect.top + padT + line * lh - ta.scrollTop,
+      lineHeight: lh,
+    };
+  }
 
   _update() {
     this.pre.innerHTML = highlight(this.ta.value) + '\n'; const n = this.ta.value.split('\n').length;

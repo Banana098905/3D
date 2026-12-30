@@ -28,7 +28,7 @@ export class ScriptPanel {
     this.tabBar = h('div.stabs'); this.host = h('div.shost', { style: { position: 'relative' } });
     this.empty = h('div.empty', h('div.empty-ico', icon('script')), h('div', 'スクリプトを開いていません。'), h('div.small', 'Project パネルでスクリプトをダブルクリックするか、Inspector の Scripts から「新規スクリプト」を作成してください。'));
     this.status = h('div.small', { style: { padding: '3px 8px', display: 'none', whiteSpace: 'pre-wrap' } });
-    this.compBox = h('div', { style: { position: 'absolute', zIndex: '30', display: 'none', maxHeight: '220px', overflow: 'auto', minWidth: '260px', background: 'var(--panel, #1e2430)', border: '1px solid var(--border, #444)', borderRadius: '6px', boxShadow: '0 6px 24px rgba(0,0,0,.35)' } });
+    this.compBox = h('div', { style: { position: 'absolute', zIndex: '30', display: 'none', maxHeight: 'min(320px, 60dvh)', overflow: 'auto', minWidth: 'min(300px, calc(100% - 16px))', maxWidth: 'calc(100% - 16px)', background: 'var(--panel, #1e2430)', border: '1px solid var(--border, #444)', borderRadius: '6px', boxShadow: '0 6px 24px rgba(0,0,0,.35)', WebkitOverflowScrolling: 'touch' } });
     this.toolbar = h('div.panel-toolbar',
       h('button', { onclick: () => this.save(), title: 'Ctrl+S' }, icon('save'), ' 保存'),
       h('button', { onclick: () => studio.runAction('play'), title: 'Play で実行して確認' }, icon('play'), ' 実行'),
@@ -101,7 +101,7 @@ export class ScriptPanel {
     ta.addEventListener('input', () => {
       if (this.active !== id || this._suppressComp) return;
       const before = ta.value.slice(0, ta.selectionStart);
-      if (/(?:game(?:\.(?:input|physics|audio|math))?|self|other|this\.props)\.[\w$]*$/.test(before)) this.showCompletions(false);
+      if (/(?:game(?:\.(?:input|physics|audio|math|foundation|effect|anim))?|self|other|this\.props|(?:self|other)\.(?:emitter|beam|clip|state))\.[\w$]*$/.test(before)) this.showCompletions(false);
       else this._hideCompletions();
     });
     ta.addEventListener('blur', () => setTimeout(() => this._hideCompletions(), 150));
@@ -116,10 +116,21 @@ export class ScriptPanel {
   _paintCompletions() {
     const c = this._comp; if (!c) return;
     this.compBox.innerHTML = ''; this.compBox.style.display = '';
-    this.compBox.style.left = '12px'; this.compBox.style.top = '8px';
+    // カーソルの近くに出す（下に入らなければ上へ、左右は host 内に収める）
+    const t = this.active && this.tabs.get(this.active);
+    const hostRect = this.host.getBoundingClientRect();
+    let left = 12, top = 8;
+    if (t && t.ed.caretPosition) {
+      const caret = t.ed.caretPosition();
+      left = Math.max(8, Math.min(caret.x - hostRect.left, Math.max(8, hostRect.width - 308)));
+      const below = caret.y - hostRect.top + caret.lineHeight + 4;
+      const boxH = Math.min(320, 44 * c.items.length + 8);
+      top = below + boxH <= hostRect.height ? below : Math.max(8, caret.y - hostRect.top - boxH - 4);
+    }
+    this.compBox.style.left = left + 'px'; this.compBox.style.top = top + 'px';
     c.items.forEach((it, i) => {
       const row = h('div', {
-        style: { padding: '4px 8px', cursor: 'pointer', background: i === c.index ? 'var(--accent-soft, rgba(90,140,255,.25))' : 'transparent' },
+        style: { padding: '10px 10px', minHeight: '44px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', flexWrap: 'wrap', cursor: 'pointer', background: i === c.index ? 'var(--accent-soft, rgba(90,140,255,.25))' : 'transparent' },
         title: it.detail || '',
         onmousedown: e => { e.preventDefault(); c.index = i; this._acceptCompletion(); },
       }, h('span', it.name), it.detail ? h('span.small.dim', '  ' + it.detail) : null);
@@ -162,7 +173,8 @@ export class ScriptPanel {
     const lines = [];
     lines.push(issues.length ? issues.map(i => (i.level === 'error' ? '[エラー]' : '[警告]') + (i.line ? ' ' + i.line + '行目' : '') + ' ' + i.message + (i.hint ? '\n  ヒント: ' + i.hint : '')).join('\n') : '構文・静的チェック: 問題なし');
     if (!issues.some(i => i.level === 'error')) {
-      const probe = await probeScript(a ? a.name : 'script.js', src);
+      const allScripts = Object.values(this.studio.assets.assets || {}).filter(x => x.type === 'script' && x.id !== t.id).map(x => ({ id: x.id, name: x.name, source: x.text }));
+      const probe = await probeScript(a ? a.name : 'script.js', src, 1500, allScripts);
       if (probe.error) lines.push('\nprops 評価（使い捨て Worker）: エラー — ' + probe.error);
       else lines.push('\nprops 評価（使い捨て Worker）: ' + JSON.stringify(probe.props || {}, null, 1));
       lines.push('\n実行時の動きは「実行」(Play) で確認してください。エラーは Console にスクリプト名と行番号つきで出ます。');

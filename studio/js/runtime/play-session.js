@@ -216,7 +216,7 @@ export class PlaySession {
       onWarn: m => this.log('warn', m, 'foundation'),
       onEvent: ev => {
         this.log('info', '基盤イベント: ' + ev.name + (ev.type === 'state' ? '（状態）' : ''), 'foundation');
-        this._events.push({ type: 'foundation', name: ev.name, id: ev.entityId });
+        this._events.push({ type: 'foundation', foundationType: ev.type, name: ev.name, id: ev.entityId, from: ev.from || null, sound: ev.sound || '' });
         if (ev.sound) {
           const audio = this.engine.audio || this.engine.enableAudio();
           if (audio && audio.supported) { audio.unlock(); registerBuiltinSounds(audio); audio.play(builtinSoundName(ev.sound), {}); }
@@ -452,7 +452,7 @@ export class PlaySession {
       timeoutMs: this.project.settings && this.project.settings.scriptTimeoutMs || 2000
     });
     rt.scripts = host;
-    await host.start({ entities: ents.map(e => this._descriptor(rt, e)), scripts, idOrder: rt.idOrder });
+    await host.start({ entities: ents.map(e => this._descriptor(rt, e)), scripts, idOrder: rt.idOrder, foundation: rt.foundation ? rt.foundation.snapshot(rt.doc) : { values: {}, entities: {} } });
   }
 
   _fatal(err) { const x = explainError(err); this.log('error', x.text + '（原文: ' + x.raw + '）', 'play'); this._setState('error'); this.stop(true); }
@@ -501,9 +501,37 @@ export class PlaySession {
         }
         break;
       }
+      case 'foundation': this._foundationCommand(rt, c); break;
       case 'pointerLock': try { if (c.v) this.canvas.requestPointerLock(); else document.exitPointerLock(); } catch (_) { /* ユーザー操作が必要 */ } break;
       case 'loadScene': setTimeout(() => this.switchScene(c.name).catch(e => this.log('error', e.message, 'script')), 0); break;
       default: break;
+    }
+  }
+  /** スクリプト → 基盤（発生器・ビーム・クリップ・状態・名前付き数値・イベント）。 */
+  _foundationCommand(rt, c) {
+    const f = rt.foundation;
+    if (!f) { this.log('warn', '基盤が無いためスクリプトの基盤操作を無視しました: ' + c.op, 'script'); return; }
+    const id = c.id && rt.doc.entities[c.id] ? c.id : null;
+    const needId = () => { if (!id) this.log('warn', '基盤操作の対象がありません: ' + c.op + '（' + c.id + '）', 'script'); return !!id; };
+    switch (c.op) {
+      case 'value.set': if (!f.setValue(c.name, c.value)) this.log('warn', '名前付き数値の名前が不正です: ' + c.name + '（英字と _ で始めてください）', 'script'); break;
+      case 'event.fire': f.fireEvent(c.name); break;
+      case 'emitter.play': if (needId()) f.setEmitterEnabled(id, true); break;
+      case 'emitter.stop': if (needId()) f.setEmitterEnabled(id, false); break;
+      case 'emitter.burst': if (needId()) f.burstEmitter(id, c.count); break;
+      case 'emitter.rateMul': if (needId()) f.setEmitterRateMul(id, c.value); break;
+      case 'beam.play': if (needId()) f.setBeamEnabled(id, true); break;
+      case 'beam.stop': if (needId()) f.setBeamEnabled(id, false); break;
+      case 'beam.restart': if (needId()) f.restartBeam(id); break;
+      case 'beam.widthMul': if (needId()) f.setBeamWidthMul(id, c.value); break;
+      case 'clip.play': if (needId()) f.playClip(id, c.restart); break;
+      case 'clip.pause': if (needId()) f.pauseClip(id); break;
+      case 'clip.stop': if (needId()) f.stopClip(id); break;
+      case 'clip.seek': if (needId()) f.seekClip(id, c.value); break;
+      case 'clip.speed': if (needId()) f.setClipSpeed(id, c.value); break;
+      case 'clip.weight': if (needId()) f.setClipWeight(id, c.value); break;
+      case 'state.set': if (needId() && !f.setState(id, c.name)) this.log('warn', '状態グラフに状態「' + c.name + '」がありません（' + (rt.doc.entities[id] || {}).name + '）。', 'script'); break;
+      default: this.log('warn', '知らない基盤操作です: ' + c.op, 'script'); break;
     }
   }
   _raycast(rt, c) {
@@ -533,7 +561,7 @@ export class PlaySession {
       insertClone(doc, cl, parent, -1, { renameRoot: false }); ids = cl.entities.map(e => e.id);
       if (c.color) { const M = root.components.Material; if (M) { M.asset = null; M.props = Object.assign({}, M.props, { color: c.color }); } }
     }
-    rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(doc); if (rt.animations) rt.animations.sync(doc); if (rt.rules) rt.rules.sync(doc); this._syncScreenUI(rt); if (rt.physics) rt.physics.addEntities(ids);
+    rt.instance.syncStructure(); if (rt.effects) rt.effects.sync(doc); if (rt.animations) rt.animations.sync(doc); if (rt.foundation) rt.foundation.sync(doc); if (rt.rules) rt.rules.sync(doc); this._syncScreenUI(rt); if (rt.physics) rt.physics.addEntities(ids);
     for (const id of ids) { const e = doc.entities[id]; if (e && e.components.Audio && audioSource(e.components.Audio)) { if (!this.engine.audio) this._setupAudio(rt).catch(() => {}); else this._startEntityAudio(rt, e); } }
     rt.idOrder = Object.keys(doc.entities);
     if (rt.scripts) rt.scripts.send({ type: 'entities', entities: ids.map(id => this._descriptor(rt, doc.entities[id])), idOrder: rt.idOrder });
@@ -585,7 +613,7 @@ export class PlaySession {
       xf[o] = d.p[0]; xf[o + 1] = d.p[1]; xf[o + 2] = d.p[2]; xf[o + 3] = d.q[0]; xf[o + 4] = d.q[1]; xf[o + 5] = d.q[2]; xf[o + 6] = d.q[3]; xf[o + 7] = d.s[0]; xf[o + 8] = d.s[1]; xf[o + 9] = d.s[2];
       if (rt.physics) { const v = rt.physics.velocityOf(ids[i]); if (v) { xf[o + 10] = v[0]; xf[o + 11] = v[1]; xf[o + 12] = v[2]; } }
     }
-    const m = this._mouse, ok = rt.scripts.tick({ dt, time: this.engine._time, xf, idOrder: undefined, events: this._events.splice(0), rayResults: this._rayResults.splice(0), input: { down: Array.from(keys), pressed, released, mouse: { x: m.x, y: m.y, dx: m.dx, dy: m.dy, buttons: m.buttons, wheel: m.wheel } } });
+    const m = this._mouse, ok = rt.scripts.tick({ dt, time: this.engine._time, xf, idOrder: undefined, events: this._events.splice(0), rayResults: this._rayResults.splice(0), foundation: rt.foundation ? rt.foundation.snapshot(rt.doc) : undefined, input: { down: Array.from(keys), pressed, released, mouse: { x: m.x, y: m.y, dx: m.dx, dy: m.dy, buttons: m.buttons, wheel: m.wheel } } });
     void ok;
   }
   _beforeRender() {

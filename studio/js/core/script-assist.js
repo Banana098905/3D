@@ -20,6 +20,9 @@ export const GAME_API = [
   M('raycast', 'game.raycast(origin, dir, maxDist, cb)', 'raycast(self.position.toArray(), [0, -1, 0], 100, hit => {})'),
   P('input', '入力（game.input.*）'), P('physics', '物理（game.physics.*）'),
   P('audio', '音（game.audio.*）'), P('math', '計算の小道具（game.math.*）'),
+  P('foundation', '基盤（game.foundation.* 名前付き数値・イベント）'),
+  P('effect', '発生器の近道（game.effect.play(名前|entity)）'),
+  P('anim', 'クリップの近道（game.anim.play(名前|entity)）'),
   M('loadScene', 'game.loadScene(name) シーンを切り替える', "loadScene('')"),
   M('log', 'game.log(...) Console に出す', 'log()'),
   M('warn', 'game.warn(...) 警告を出す', 'warn()'),
@@ -42,8 +45,53 @@ export const GAME_AUDIO_API = [
 export const GAME_MATH_API = [
   M('clamp', 'game.math.clamp(v, min, max)', 'clamp(v, 0, 1)'),
   M('lerp', 'game.math.lerp(a, b, t)', 'lerp(a, b, t)'),
-  P('deg', 'ラジアン→度 の係数'), P('rad', '度→ラジアン の係数'),
+  P('deg', 'ラジアン→度 の係数（180/π）'), P('rad', '度→ラジアン の係数（π/180）'),
+  M('toDeg', 'game.math.toDeg(ラジアン) → 度', 'toDeg(r)'),
+  M('toRad', 'game.math.toRad(度) → ラジアン', 'toRad(d)'),
   M('random', 'game.math.random(min, max)', 'random(0, 1)'),
+];
+export const GAME_FOUNDATION_API = [
+  M('getValue', "game.foundation.getValue('power') 名前付き数値を読む", "getValue('power')"),
+  M('setValue', "game.foundation.setValue('power', 1) 名前付き数値を書く", "setValue('power', 1)"),
+  M('addValue', "game.foundation.addValue('score', 1) 足して新しい値を返す", "addValue('score', 1)"),
+  M('values', 'game.foundation.values() 名前付き数値の一覧', 'values()'),
+  M('fire', "game.foundation.fire('go') 状態グラフのイベント遷移を起こす", "fire('go')"),
+  M('on', "game.foundation.on('名前', ev => {}) 基盤イベントを受ける（'*' で全部）", "on('event', ev => {})"),
+  M('off', 'game.foundation.off(name, cb) 登録を外す', "off('event', cb)"),
+];
+export const GAME_EFFECT_API = [
+  M('play', "game.effect.play('名前' | entity) 発生器を出す", "play('')"),
+  M('stop', "game.effect.stop('名前' | entity) 発生器を止める", "stop('')"),
+  M('burst', "game.effect.burst('名前' | entity, 30) 一気に粒を出す", "burst('', 30)"),
+];
+export const GAME_ANIM_API = [
+  M('play', "game.anim.play('名前' | entity) クリップを再生", "play('')"),
+  M('pause', "game.anim.pause('名前' | entity) 一時停止", "pause('')"),
+  M('stop', "game.anim.stop('名前' | entity) 止めて最初へ", "stop('')"),
+];
+export const EMITTER_API = [
+  P('exists', '発生器が付いているか'), P('enabled', '今出ているか'), P('rate', '発生数/秒'),
+  M('play', 'self.emitter.play() 出す'), M('stop', 'self.emitter.stop() 止める'),
+  M('burst', 'self.emitter.burst(30) 一気に粒を出す', 'burst(30)'),
+  M('setRateMul', 'self.emitter.setRateMul(2) 発生数の倍率', 'setRateMul(1)'),
+];
+export const BEAM_API = [
+  P('exists', 'ビームが付いているか'), P('enabled', '今出ているか'),
+  M('play', 'self.beam.play() 出す'), M('stop', 'self.beam.stop() 止める'),
+  M('restart', 'self.beam.restart() 出始めから'),
+  M('setWidthMul', 'self.beam.setWidthMul(2) 太さの倍率', 'setWidthMul(1)'),
+];
+export const CLIP_API = [
+  P('exists', 'クリップが付いているか'), P('playing', '再生中か'), P('time', '今の時刻（秒）'), P('duration', '長さ（秒）'),
+  M('play', 'self.clip.play() 再生（true で最初から）', 'play()'),
+  M('pause', 'self.clip.pause() 一時停止'), M('stop', 'self.clip.stop() 止めて最初へ'),
+  M('seek', 'self.clip.seek(1.5) 時刻へ移動', 'seek(0)'),
+  M('setSpeed', 'self.clip.setSpeed(2) 速さの倍率', 'setSpeed(1)'),
+  M('setWeight', 'self.clip.setWeight(0.5) 効きの重み', 'setWeight(1)'),
+];
+export const STATE_API = [
+  P('exists', '状態グラフが付いているか'), P('current', '今の状態名'), P('states', '状態名の一覧'),
+  M('set', "self.state.set('歩く') 状態を変える", "set('')"),
 ];
 /** self / other（script-worker.js の Entity クラスと一致させる） */
 export const ENTITY_API = [
@@ -65,6 +113,10 @@ export const ENTITY_API = [
   M('addForce', 'self.addForce(x, y, z)', 'addForce(0, 0, 0)'),
   M('addImpulse', 'self.addImpulse(x, y, z) 一瞬の力', 'addImpulse(0, 5, 0)'),
   M('setColor', "self.setColor('#ff7043') 色を変える", "setColor('#ff7043')"),
+  P('emitter', '基盤の発生器（self.emitter.play() 等）'),
+  P('beam', '基盤のビーム（self.beam.play() 等）'),
+  P('clip', '基盤のクリップ（self.clip.play() 等）'),
+  P('state', '基盤の状態グラフ（self.state.current / set()）'),
   M('destroy', 'self.destroy() 消す'),
 ];
 export const VEC_API = [P('x', 'X 成分'), P('y', 'Y 成分'), P('z', 'Z 成分'), M('set', '.set(x, y, z)', 'set(0, 0, 0)'), M('toArray', '.toArray() → [x, y, z]')];
@@ -79,6 +131,7 @@ export const SCRIPT_LIFECYCLE = [
   { name: 'onTriggerExit', detail: 'onTriggerExit(self, other) トリガーから出た瞬間', insert: 'onTriggerExit(self, other) {\n  \n},' },
   { name: 'onKeyDown', detail: 'onKeyDown(self, key) キーを押した瞬間', insert: 'onKeyDown(self, key) {\n  \n},' },
   { name: 'onUIButton', detail: 'onUIButton(self, target) UI ボタンが押された', insert: 'onUIButton(self, target) {\n  \n},' },
+  { name: 'onFoundationEvent', detail: 'onFoundationEvent(self, ev) 基盤イベント（ev.name / ev.entity）', insert: 'onFoundationEvent(self, ev) {\n  game.log(ev.name);\n},' },
 ];
 
 /** そのまま貼れる例。実 API だけを使う。 */
@@ -89,6 +142,10 @@ export const SCRIPT_SNIPPETS = [
   { name: '相手を探して向く', detail: "game.find + lookAt", text: "onUpdate(self, dt) {\n  const t = game.find('Player');\n  if (t) self.lookAt(t.position.x, t.position.y, t.position.z);\n}," },
   { name: '球を出す', detail: 'game.spawn + 物理', text: "const p = self.position;\ngame.spawn('sphere', { position: [p.x, p.y + 2, p.z], scale: 0.5, color: '#ff7043', physics: { mass: 1, restitution: 0.3 } });" },
   { name: 'ぶつかったら消える', detail: 'onCollisionEnter + destroy', text: 'onCollisionEnter(self, other) {\n  game.log(self.name, \'が\', other.name, \'に衝突\');\n  self.destroy();\n},' },
+  { name: '基盤の発生器を出す', detail: 'self.emitter.burst + play', text: 'onStart(self) {\n  self.emitter.play();\n  self.emitter.burst(40);\n},' },
+  { name: '基盤の数値を増やす', detail: 'game.foundation.addValue', text: "const score = game.foundation.addValue('score', 1);\ngame.log('score', score);" },
+  { name: '基盤イベントを受ける', detail: 'onFoundationEvent', text: "onFoundationEvent(self, ev) {\n  if (ev.name === 'go') self.clip.play(true);\n}," },
+  { name: '別スクリプトを使う', detail: "import helper from 'helper'", text: "import helper from 'helper';\n// helper.js 側: export const speed = 2; / export default { ... }" },
   { name: 'デバッグ表示', detail: 'game.log で値を出す', text: "game.log('pos', self.position.x, self.position.y, self.position.z, 'time', game.time);" },
 ];
 
@@ -139,6 +196,13 @@ export function nearestName(name, candidates) {
 }
 
 const MEMBER_TABLES = [
+  [/game\.foundation\.([\w$]*)$/, GAME_FOUNDATION_API, 'game.foundation'],
+  [/game\.effect\.([\w$]*)$/, GAME_EFFECT_API, 'game.effect'],
+  [/game\.anim\.([\w$]*)$/, GAME_ANIM_API, 'game.anim'],
+  [/(?:self|other)\.emitter\.([\w$]*)$/, EMITTER_API, 'self.emitter'],
+  [/(?:self|other)\.beam\.([\w$]*)$/, BEAM_API, 'self.beam'],
+  [/(?:self|other)\.clip\.([\w$]*)$/, CLIP_API, 'self.clip'],
+  [/(?:self|other)\.state\.([\w$]*)$/, STATE_API, 'self.state'],
   [/game\.input\.([\w$]*)$/, GAME_INPUT_API, 'game.input'],
   [/game\.physics\.([\w$]*)$/, GAME_PHYSICS_API, 'game.physics'],
   [/game\.audio\.([\w$]*)$/, GAME_AUDIO_API, 'game.audio'],
@@ -189,10 +253,22 @@ export function completionsAt(src, cursor) {
 export function checkScriptSyntax(src) {
   const s = String(src || '');
   const clean = stripStringsAndComments(s);
-  if (/(^|\n)\s*(import|export)\s+(?!default\b)/.test(clean) || /(^|\n)\s*import\s*\(/.test(clean)) {
-    return { message: 'import / export 文は使えません（export default { ... } のみ）。', line: lineOfIndex(clean, clean.search(/(^|\n)\s*(import|export)\s/)) };
+  if (/\bimport\s*\(/.test(clean)) {
+    return { message: 'import() は使えません。import x from \'スクリプト名\' の形で、プロジェクト内のスクリプトを使ってください。', line: lineOfIndex(clean, clean.search(/\bimport\s*\(/)) };
   }
-  const replaced = s.replace(/(^|\n)\s*export\s+default\b/, '$1module.exports =');
+  // Worker 側 transformModule と同じ形を、実行せず構文だけ確かめるために写す
+  let replaced = s
+    .replace(/(^|[\n;])[ \t]*import\s+([^'";\n]+?)\s+from\s*['"][^'"]+['"];?/g, (m, pre, clause) => {
+      const names = clause.replace(/\*\s+as\s+/, '').replace(/[{}]/g, ' ').split(',').map(x => x.trim().split(/\s+as\s+/).pop()).filter(Boolean);
+      return pre + names.map(n => 'const ' + n + ' = undefined;').join(' ');
+    })
+    .replace(/(^|[\n;])[ \t]*import\s*['"][^'"]+['"];?/g, '$1')
+    .replace(/(^|[\n;])[ \t]*export\s+default\b/, '$1module.exports.default =')
+    .replace(/(^|[\n;])[ \t]*export\s+(const|let|var|function|class)\s+/g, '$1$2 ')
+    .replace(/(^|[\n;])[ \t]*export\s*\{[^}]*\};?/g, '$1');
+  if (/(^|\n)[ \t]*(import|export)\s/.test(stripStringsAndComments(replaced))) {
+    return { message: 'この import / export の形は使えません。import x from \'スクリプト名\' / export const 名前 / export default { ... } の形を使ってください。', line: lineOfIndex(clean, clean.search(/(^|\n)\s*(import|export)\s/)) };
+  }
   try { new Function('module', 'exports', 'game', 'console', replaced); return null; }
   catch (e) {
     let line = e.lineNumber ? Math.max(1, e.lineNumber - 2) : null;
@@ -223,10 +299,17 @@ export function lintScript(src) {
   const text = String(src || ''), clean = stripStringsAndComments(text), out = [];
   const syntax = checkScriptSyntax(text);
   if (syntax) out.push({ level: 'error', message: syntax.message, line: syntax.line, hint: syntax.hint || '' });
-  if (!/\bexport\s+default\b/.test(clean)) {
-    out.push({ level: 'error', message: 'export default { ... } がありません。この形でないとスクリプトとして読み込まれません。', line: 1, hint: '例: export default { onUpdate(self, dt) { } };' });
+  if (!/\bexport\s+(default|const|let|var|function|class|\{)/.test(clean)) {
+    out.push({ level: 'error', message: 'export がありません。物に付けるスクリプトは export default { ... }、部品用は export const 名前 の形にしてください。', line: 1, hint: '例: export default { onUpdate(self, dt) { } };' });
   }
   const tables = [
+    [/\bgame\.foundation\.([A-Za-z_$][\w$]*)/g, GAME_FOUNDATION_API, 'game.foundation'],
+    [/\bgame\.effect\.([A-Za-z_$][\w$]*)/g, GAME_EFFECT_API, 'game.effect'],
+    [/\bgame\.anim\.([A-Za-z_$][\w$]*)/g, GAME_ANIM_API, 'game.anim'],
+    [/\b(?:self|other)\.emitter\.([A-Za-z_$][\w$]*)/g, EMITTER_API, 'self.emitter'],
+    [/\b(?:self|other)\.beam\.([A-Za-z_$][\w$]*)/g, BEAM_API, 'self.beam'],
+    [/\b(?:self|other)\.clip\.([A-Za-z_$][\w$]*)/g, CLIP_API, 'self.clip'],
+    [/\b(?:self|other)\.state\.([A-Za-z_$][\w$]*)/g, STATE_API, 'self.state'],
     [/\bgame\.input\.([A-Za-z_$][\w$]*)/g, GAME_INPUT_API, 'game.input'],
     [/\bgame\.physics\.([A-Za-z_$][\w$]*)/g, GAME_PHYSICS_API, 'game.physics'],
     [/\bgame\.audio\.([A-Za-z_$][\w$]*)/g, GAME_AUDIO_API, 'game.audio'],
@@ -239,7 +322,8 @@ export function lintScript(src) {
     const names = table.map(it => it.name);
     for (const m of clean.matchAll(re)) {
       const name = m[1];
-      if (ctx === 'game' && ['input', 'physics', 'audio', 'math'].includes(name)) continue;
+      if (ctx === 'game' && ['input', 'physics', 'audio', 'math', 'foundation', 'effect', 'anim'].includes(name)) continue;
+      if (ctx === 'self' && ['emitter', 'beam', 'clip', 'state', 'position', 'rotation', 'scale', 'velocity', 'forward', 'right', 'up'].includes(name)) continue;
       if (names.includes(name)) continue;
       const key = ctx + '.' + name + '@' + lineOfIndex(clean, m.index);
       if (reported.has(key)) continue; reported.add(key);

@@ -59,3 +59,54 @@ Studio の scene の物として実装した。右パネル「基盤」タブは
 - カメラの壁寄せ、共同編集の同時通信、くり抜き/重なりの形の演算は未実装。
 - 重さ表示は scene データからの見積もりで、実GPU計測ではない。
 - 実描画・実音・スマホ実機・操作感は未確認。
+
+## スクリプトから基盤を操作する（Play 中）
+
+スクリプト（Worker）から基盤を操作できる。編集データは書き換えず、Play 中の上書きとして効く。
+コマンドはフレーム終わりに本体へ渡るので、効くのは次のフレームから。現在値（enabled / time / current / 名前付き数値）は毎フレーム届く。
+
+```js
+export default {
+  onStart(self) {
+    self.emitter.play();          // 発生器を出す（stop / burst(30) / setRateMul(2)）
+    self.beam.restart();          // ビーム（play / stop / setWidthMul(2)）
+    self.clip.play(true);         // クリップ（pause / stop / seek(1.5) / setSpeed(2) / setWeight(0.5)）
+    game.foundation.setValue('power', 1);
+    game.foundation.fire('go');   // 状態グラフのイベント遷移
+  },
+  onUpdate(self, dt) {
+    if (self.state.current === '歩く') game.foundation.addValue('score', dt);
+    if (game.input.pressed('space')) game.effect.burst('爆発', 40); // 名前でも Entity でも可
+  },
+  onFoundationEvent(self, ev) {   // クリップ/タイムライン/状態のイベント
+    if (ev.name === 'hit') self.emitter.burst(20);
+  },
+};
+```
+
+- `game.foundation.getValue / setValue / addValue / values / fire / on(name, cb) / off`
+- `game.effect.play|stop|burst(名前|entity)`、`game.anim.play|pause|stop(名前|entity)`
+- `self.emitter / self.beam / self.clip / self.state`（`exists` で付いているか分かる）
+- `game.math.deg` はラジアン→度の係数（180/π）、`game.math.rad` は度→ラジアンの係数（π/180）。`toDeg(r)` / `toRad(d)` もある。
+
+### スクリプト同士の import / export
+
+プロジェクト内のスクリプトアセット同士で分割できる。外部URLやnpmは読み込めない。
+
+```js
+// helper.js
+export const speed = 2;
+export function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+// main.js
+import { speed, clamp01 } from 'helper';
+import helper from 'helper'; // default がある時
+export default { onUpdate(self, dt) { self.rotate(0, speed * dt, 0); } };
+```
+
+循環 import はエラーになる。`import()` は使えない。
+
+### 制限（正直に）
+
+- スクリプトは Worker で動き、DOM・ネットワーク系APIは塞いであるが、悪意あるコードへの防御の保証ではない。知らない人のスクリプト入りプロジェクトは中身を見てから Play すること。
+- Blob Worker が CSP で止まる環境では data: URL の Worker を試す。どちらも駄目な場合は理由を表示して止まる（メインスレッドでは実行しない）。

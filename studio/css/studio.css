@@ -414,3 +414,17 @@ input[type=password] { background: var(--input-bg); border: 1px solid var(--line
   .foundation-grid { grid-template-columns: repeat(2, 1fr); }
   .foundation-grid button, .foundation-row button { min-height: 40px; }
 }
+
+/* スクリプト編集: スマホでも読めて押せる形（iOS の入力時ズーム回避に 16px） */
+@media (pointer: coarse), (max-width: 760px) {
+  .ce-hl, .ce-ta { font-size: 16px; line-height: 22px; }
+  .ce-gutter { font-size: 14px; line-height: 22px; width: 44px; }
+  .ce-gutter .ln { height: 22px; }
+  .ce-ta { touch-action: pan-x pan-y; }
+  .panel-script .panel-toolbar { flex-wrap: wrap; }
+  .panel-script .panel-toolbar button { min-height: 44px; padding: 6px 10px; }
+  .stab { min-height: 44px; }
+  .stab button.icon { min-width: 44px; min-height: 44px; }
+  .ce-find { flex-wrap: wrap; }
+  .ce-find input, .ce-find button { min-height: 44px; font-size: 16px; }
+}

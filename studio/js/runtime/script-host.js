@@ -5,7 +5,20 @@
  * 応答が timeoutMs を超えたら Worker を terminate() し、onFatal を呼ぶ（無限ループ対策）。
  * Worker からのコマンド（transform 変更・spawn・destroy など）は onCommands で PlaySession が解釈する。
  */
-import { createWorkerUrl } from './script-worker.js';
+import { createWorkerUrl, workerMain } from './script-worker.js';
+
+/** Blob Worker が CSP で止まる環境向けに data: URL でも試す。どちらも駄目なら理由を返す。 */
+export function createScriptWorker() {
+  const errors = [];
+  try { const url = createWorkerUrl(); return { worker: new Worker(url), url }; }
+  catch (e) { errors.push('Blob: ' + e.message); }
+  try {
+    const src = '(' + workerMain.toString() + ')();';
+    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(src);
+    return { worker: new Worker(url), url: null };
+  } catch (e) { errors.push('data: ' + e.message); }
+  throw new Error('スクリプト Worker を起動できません（CSP で Worker が禁止されている可能性。worker-src に blob: か data: が必要です）: ' + errors.join(' / '));
+}
 
 export class ScriptHost {
   constructor({ onLog = () => {}, onError = () => {}, onFatal = () => {}, onCommands = () => {}, timeoutMs = 2000 } = {}) {
@@ -16,7 +29,7 @@ export class ScriptHost {
   /** init: { entities:[{id,name,tag,layer,p,q,s,visible,body,scripts:[{script,props}]}], scripts:[{id,name,source}], idOrder:[...] } */
   start(init) {
     return new Promise((resolve, reject) => {
-      try { this.url = createWorkerUrl(); this.worker = new Worker(this.url); } catch (e) { reject(new Error('スクリプト Worker を起動できません（CSP で Blob Worker が禁止されている可能性）: ' + e.message)); return; }
+      try { const made = createScriptWorker(); this.worker = made.worker; this.url = made.url; } catch (e) { reject(e); return; }
       const t = setTimeout(() => { reject(new Error('スクリプト Worker の初期化がタイムアウトしました。')); this.stop(); }, this.timeoutMs + 3000);
       this.worker.onmessage = ev => {
         const m = ev.data;
@@ -61,14 +74,14 @@ export class ScriptHost {
 }
 
 /** スクリプトの既定 props を、使い捨て Worker で評価して取得する（メインスレッドではユーザーコードを実行しない）。 */
-export function probeScript(name, source, timeoutMs = 1500) {
+export function probeScript(name, source, timeoutMs = 1500, scripts = []) {
   return new Promise(resolve => {
     let url, w;
-    try { url = createWorkerUrl(); w = new Worker(url); } catch (e) { resolve({ props: null, error: 'Worker を起動できません: ' + e.message }); return; }
-    const done = r => { clearTimeout(t); try { w.terminate(); } catch (_) { /* 無視 */ } URL.revokeObjectURL(url); resolve(r); };
+    try { const made = createScriptWorker(); w = made.worker; url = made.url; } catch (e) { resolve({ props: null, error: e.message }); return; }
+    const done = r => { clearTimeout(t); try { w.terminate(); } catch (_) { /* 無視 */ } if (url) URL.revokeObjectURL(url); resolve(r); };
     const t = setTimeout(() => done({ props: null, error: '評価がタイムアウトしました（トップレベルに無限ループがある可能性）' }), timeoutMs);
     w.onmessage = ev => { if (ev.data.type === 'probeResult') done({ props: ev.data.props, error: ev.data.error }); };
     w.onerror = ev => done({ props: null, error: ev.message });
-    w.postMessage({ type: 'probe', rid: 1, name, source });
+    w.postMessage({ type: 'probe', rid: 1, name, source, scripts });
   });
 }

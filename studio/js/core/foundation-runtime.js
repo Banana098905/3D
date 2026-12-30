@@ -247,6 +247,10 @@ export class FoundationRuntime {
     this.inputState = new Map(); this.prevKeys = new Set();
     this.pendingEvents = [];
     this.rateMul = new Map(); this.widthMul = new Map();
+    // スクリプトからの上書き（編集データは書き換えず、Play 中だけ効く）
+    this.scriptRateMul = new Map(); this.scriptWidthMul = new Map();
+    this.scriptEnabled = new Map(); // 'emitter:id'|'beam:id'|'clip:id' -> bool
+    this._burstQueue = new Map(); // emitterId -> count
     this.cameraPose = null; this.cameraPreview = false; this.fovOverride = null;
     this.debugLines = [];
     this._bases = new Map(); // entityId -> {material:[...], light:[...]}
@@ -255,7 +259,46 @@ export class FoundationRuntime {
     this.doc = null;
   }
   seek(t) { this.time = Math.max(0, t); this.timelineTime = Math.max(0, t); for (const rec of this.clipState.values()) rec.prevT = null; }
-  fireEvent(name) { this.pendingEvents.push(name); }
+  fireEvent(name) { this.pendingEvents.push(String(name)); }
+  /* ---------- スクリプト連携（Play 中の上書き。編集データは書き換えない） ---------- */
+  setValue(name, value) { const n = String(name || ''); if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return false; const v = Number(value); if (!Number.isFinite(v)) return false; this.stateValues[n] = v; this.values[n] = v; return true; }
+  getValue(name) { const v = this.values[String(name)]; return typeof v === 'number' ? v : 0; }
+  _scriptOn(kind, id, fallback) { const k = kind + ':' + id; return this.scriptEnabled.has(k) ? this.scriptEnabled.get(k) : fallback; }
+  setEmitterEnabled(id, on) { this.scriptEnabled.set('emitter:' + id, !!on); const rec = this.emitters.get(id); if (rec && on) rec.age = 0; return !!rec; }
+  burstEmitter(id, count) { const n = Math.max(0, Math.min(100000, Math.round(Number(count) || 0))); if (!n) return false; this._burstQueue.set(id, (this._burstQueue.get(id) || 0) + n); return true; }
+  setEmitterRateMul(id, mul) { const v = Number(mul); if (!Number.isFinite(v)) return false; this.scriptRateMul.set(id, Math.max(0, v)); return true; }
+  setBeamEnabled(id, on) { this.scriptEnabled.set('beam:' + id, !!on); const rec = this.beams.get(id); if (rec && on) rec.age = 0; return !!rec; }
+  restartBeam(id) { const rec = this.beams.get(id); if (rec) rec.age = 0; this.scriptEnabled.set('beam:' + id, true); return !!rec; }
+  setBeamWidthMul(id, mul) { const v = Number(mul); if (!Number.isFinite(v)) return false; this.scriptWidthMul.set(id, Math.max(0, v)); return true; }
+  _clipRec(id) { let rec = this.clipState.get(id); if (!rec) { rec = { elapsed: 0, prevT: null }; this.clipState.set(id, rec); } return rec; }
+  playClip(id, restart) { const rec = this._clipRec(id); rec.playing = true; if (restart) { rec.elapsed = 0; rec.prevT = null; } return true; }
+  pauseClip(id) { this._clipRec(id).playing = false; return true; }
+  stopClip(id) { const rec = this._clipRec(id); rec.playing = false; rec.elapsed = 0; rec.prevT = null; return true; }
+  seekClip(id, t) { const e = this.doc && this.doc.entities[id]; const clip = e && e.components.Clip ? normalizeClip(e.components.Clip) : null; const rec = this._clipRec(id); const speed = (clip ? clip.speed : 1) * (rec.speedMul || 1); rec.elapsed = (clip ? clip.delay : 0) + Math.max(0, Number(t) || 0) / (speed || 1); rec.prevT = null; return true; }
+  setClipSpeed(id, mul) { const v = Number(mul); if (!Number.isFinite(v)) return false; this._clipRec(id).speedMul = v; return true; }
+  setClipWeight(id, w) { const v = Number(w); if (!Number.isFinite(v)) return false; this._clipRec(id).weightOverride = Math.max(0, v); return true; }
+  setState(id, name) {
+    const e = this.doc && this.doc.entities[id]; if (!e || !e.components.StateGraph) return false;
+    const g = normalizeStateGraph(e.components.StateGraph);
+    if (!g.states.some(st => st.name === name)) return false;
+    let rec = this.graphState.get(id); if (!rec) { rec = { current: g.initial, elapsed: 0 }; this.graphState.set(id, rec); }
+    const from = rec.current; rec.current = name; rec.elapsed = 0; this._enterState(g, name);
+    this.onEvent({ type: 'state', entityId: id, name, from });
+    return true;
+  }
+  /** スクリプト Worker へ渡す基盤の現在値（値・状態・各componentの状態）。 */
+  snapshot(doc) {
+    const d = doc || this.doc; const entities = {};
+    if (d) for (const e of Object.values(d.entities)) {
+      const o = {};
+      if (e.components.Emitter) { const c = normalizeEmitter(e.components.Emitter); o.emitter = { enabled: this._scriptOn('emitter', e.id, c.enabled), rate: c.rate, rateMul: this.scriptRateMul.get(e.id) === undefined ? 1 : this.scriptRateMul.get(e.id), name: c.name }; }
+      if (e.components.Beam) { const c = normalizeBeam(e.components.Beam); o.beam = { enabled: this._scriptOn('beam', e.id, c.enabled), width: c.width, widthMul: this.scriptWidthMul.get(e.id) === undefined ? 1 : this.scriptWidthMul.get(e.id), name: c.name }; }
+      if (e.components.Clip) { const c = normalizeClip(e.components.Clip); const rec = this.clipState.get(e.id); o.clip = { enabled: c.enabled, playing: rec && rec.playing !== undefined ? !!rec.playing : !!(c.enabled && c.autoplay), time: rec ? this._clipLocalTime(c, rec) : 0, duration: c.duration, speed: c.speed * ((rec && rec.speedMul) || 1), weight: rec && rec.weightOverride !== undefined ? rec.weightOverride : c.weight, name: c.name }; }
+      if (e.components.StateGraph) { const g = normalizeStateGraph(e.components.StateGraph); const rec = this.graphState.get(e.id); o.state = { current: (rec && rec.current) || g.initial, states: g.states.map(st => st.name), name: g.name }; }
+      if (Object.keys(o).length) entities[e.id] = o;
+    }
+    return { values: { ...this.values }, entities };
+  }
   mixerGain(doc, groupName) {
     const f = normalizeSceneFoundation(doc && doc.foundation);
     const g = f.mixer.groups.find(x => x.name === groupName);
@@ -434,7 +477,7 @@ export class FoundationRuntime {
     if (dt > 0) for (const ev of this._eventsCrossed(tl.events, prev, next, tl.duration, tl.loop)) this._fireClipEvent(ev, null);
   }
   _clipLocalTime(clip, rec) {
-    return wrapTime(Math.max(0, rec.elapsed - clip.delay) * clip.speed, clip.duration, clip.loop);
+    return wrapTime(Math.max(0, rec.elapsed - clip.delay) * clip.speed * (rec.speedMul || 1), clip.duration, clip.loop);
   }
   _updateClipEvents(doc, dt, suppressed) {
     for (const e of Object.values(doc.entities)) {
@@ -442,7 +485,7 @@ export class FoundationRuntime {
       const clip = normalizeClip(e.components.Clip);
       let rec = this.clipState.get(e.id);
       if (!rec) { rec = { elapsed: 0, prevT: null }; this.clipState.set(e.id, rec); }
-      const active = clip.enabled && clip.autoplay && !suppressed.has(e.id) && !this._hidden(doc, e.id);
+      const active = clip.enabled && (rec.playing !== undefined ? rec.playing : clip.autoplay) && !suppressed.has(e.id) && !this._hidden(doc, e.id);
       const prevT = this._clipLocalTime(clip, rec);
       if (active) rec.elapsed += dt;
       const nextT = this._clipLocalTime(clip, rec);
@@ -464,12 +507,14 @@ export class FoundationRuntime {
       const basis = node && node.updateWorldMatrix ? node.updateWorldMatrix() : null;
       const targetPos = comp.target ? this._worldPos(doc, comp.target) : null;
       const attractorPos = comp.attractorTarget ? this._worldPos(doc, comp.attractorTarget) : origin;
-      const active = comp.enabled && !suppressed.has(id) && !this._hidden(doc, id);
+      const active = this._scriptOn('emitter', id, comp.enabled) && !suppressed.has(id) && !this._hidden(doc, id);
+      const queued = this._burstQueue.get(id) || 0;
+      if (queued) { this._burstQueue.delete(id); rec.ps.emit(queued, origin, basis, comp, targetPos); }
       if (active && dt > 0) {
         rec.age += dt;
         const inWindow = rec.age >= comp.delay && (comp.duration === 0 || rec.age <= comp.delay + comp.duration);
         if (inWindow) {
-          let rate = comp.rate * (this.rateMul.get(id) === undefined ? 1 : this.rateMul.get(id));
+          let rate = comp.rate * (this.rateMul.get(id) === undefined ? 1 : this.rateMul.get(id)) * (this.scriptRateMul.get(id) === undefined ? 1 : this.scriptRateMul.get(id));
           if (comp.rateExpr) {
             const r = evalExpression(comp.rateExpr, this.values, this.time);
             if (!r.error) rate = Math.max(0, r.value);
@@ -522,11 +567,11 @@ export class FoundationRuntime {
   _updateBeams(doc, dt, suppressed) {
     for (const [id, rec] of this.beams) {
       const comp = rec.comp;
-      const active = comp.enabled && !suppressed.has(id) && !this._hidden(doc, id);
+      const active = this._scriptOn('beam', id, comp.enabled) && !suppressed.has(id) && !this._hidden(doc, id);
       if (active) rec.age += dt;
       const env = active ? beamEnvelope(comp, rec.age) : 0;
       const pts = this._beamPoints(doc, id, comp);
-      rec.beam.update(pts, comp, this.time, env, this.widthMul.get(id) === undefined ? 1 : this.widthMul.get(id));
+      rec.beam.update(pts, comp, this.time, env, (this.widthMul.get(id) === undefined ? 1 : this.widthMul.get(id)) * (this.scriptWidthMul.get(id) === undefined ? 1 : this.scriptWidthMul.get(id)));
       rec.points = pts;
       // 終点の着弾粒は発生器側で作る形にし、ここでは点だけ公開する
       rec.endPoint = pts[pts.length - 1];
@@ -554,7 +599,7 @@ export class FoundationRuntime {
       const clip = normalizeClip(e.components.Clip);
       if (!clip.enabled || suppressed.has(e.id) || this._hidden(doc, e.id)) continue;
       const t = rec ? this._clipLocalTime(clip, rec) : 0;
-      for (const track of clip.tracks) this._applyTrack(doc, e.id, track, t, clip.weight);
+      for (const track of clip.tracks) this._applyTrack(doc, e.id, track, t, rec && rec.weightOverride !== undefined ? rec.weightOverride : clip.weight);
     }
     // 全体タイムライン
     if (foundation.timeline.enabled) {
@@ -788,7 +833,7 @@ export class FoundationRuntime {
     for (const rec of this.beams.values()) rec.beam.dispose();
     this.emitters.clear(); this.beams.clear(); this.clipState.clear(); this.graphState.clear();
     this._bases.clear(); this._camSmooth = null; this.time = 0; this.timelineTime = 0;
-    this.stateValues = {}; this.cameraPose = null; this.debugLines = [];
+    this.stateValues = {}; this.values = {}; this.scriptRateMul.clear(); this.scriptWidthMul.clear(); this.scriptEnabled.clear(); this._burstQueue.clear(); this.cameraPose = null; this.debugLines = [];
   }
   dispose() { this.reset(); }
 }
